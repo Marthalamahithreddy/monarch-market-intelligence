@@ -31,3 +31,29 @@ jobs:
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
       - run: bun run build
+      - run: ./.github/make-download.sh
+        working-directory: .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: download
+          path: MMI.zip
+  # What people download, started the way they start it, on computers without uv.
+  start:
+    needs: frontend
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: download
+      - run: unzip -q MMI.zip
+        shell: bash
+      - if: runner.os == 'macOS'
+        run: '"./Monarch Market Intelligence/Start MMI.command" --check < /dev/null'
+      - if: runner.os == 'Windows'
+        run: call "Monarch Market Intelligence\Start MMI.cmd" --check
+        shell: cmd

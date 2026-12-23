@@ -9,6 +9,7 @@ import { GhostRows } from "../components/Skeleton";
 import { type Order, type Practice as Data, request, type Ticket, useApi } from "../lib/api";
 import { day, hour, moment, money, percent } from "../lib/format";
 import { useWhileOpen } from "../lib/open";
+import { Help } from "../components/Help";
 
 type Account = Extract<Data, { started: string }>;
 type Side = Order["side"];
@@ -455,7 +456,7 @@ export function Practice() {
     <>
       <header className="page-head">
         <div className="chart-head">
-          <h1>Practice portfolio</h1>
+          <h1>Practice portfolio <span className="sure not">pretend money</span> <Help id="practice" /></h1>
           <Kinds />
         </div>
         <p>

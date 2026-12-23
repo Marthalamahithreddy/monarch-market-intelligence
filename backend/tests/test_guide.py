@@ -1,0 +1,58 @@
+"""The guide must cover the whole app. These tests read the web app's source, so that nothing new can be missed."""
+
+import json
+import re
+
+import pytest
+
+from app.config import ROOT
+
+SRC = ROOT / "frontend" / "src"
+GUIDE = (SRC / "guide" / "content.ts").read_text()
+COVERED = {name for part in re.findall(r"covers: \[(.*?)\]", GUIDE, re.S) for name in re.findall(r'"([^"]+)"', part)}
+IDS = re.findall(r"^ {8}id: \"([^\"]+)\"", GUIDE, re.M)
+FILES = {p.relative_to(SRC).as_posix(): p.read_text() for p in SRC.rglob("*.tsx")}
+
+
+def test_every_section_with_a_place_in_a_page_menu_is_explained():
+    named = {n for text in FILES.values() for n in re.findall(r'data-part="([^"{}$]+)"', text)}
+    named |= {n for text in FILES.values() for m in re.findall(r"data-part=\{([^}]*)\}", text)
+              for n in re.findall(r'"([^"]+)"', m) if n != "10-K"}  # fmt: skip
+    assert len(named) > 15
+    assert named - COVERED == set()
+
+
+def test_every_page_and_view_is_explained():
+    pages = set(re.findall(r'full: "([^"]+)"', FILES["components/Sidebar.tsx"])) - {"Guide", "Practice portfolio"}
+    views = re.search(r"const VIEWS = \{(.*?)\}", FILES["pages/Portfolio.tsx"])[1]
+    assert pages - COVERED == set()
+    assert set(re.findall(r"(\w+):", views)) - COVERED == set()
+
+
+def test_every_help_mark_leads_somewhere():
+    asked = {i for text in FILES.values() for i in re.findall(r'<Help id="([^"]+)"', text)}
+    assert len(asked) > 15 and asked - set(IDS) == set()
+
+
+def test_every_link_in_the_guide_opens_a_page_that_exists():
+    routes = re.findall(r'<Route path="(/[^"]*)"', FILES["main.tsx"])
+    known = [re.compile(re.sub(r":\w+", "[^/]+", r) + "$") for r in routes]
+    links = [to.split("?")[0] for to in re.findall(r'to: "([^"]+)"', GUIDE)]
+    assert links and all(any(k.match(to) for k in known) for to in links)
+
+
+def test_no_two_entries_share_a_name():
+    assert len(IDS) == len(set(IDS)) > 40
+
+
+def test_the_guide_was_checked_for_this_version():
+    """Read the guide against the changelog before changing its version."""
+    version = json.loads((ROOT / "frontend" / "package.json").read_text())["version"]
+    assert re.search(r'GUIDE_VERSION = "([^"]+)"', GUIDE)[1] == version
+
+
+@pytest.mark.parametrize("field", ["short"])
+def test_short_explanations_stay_short(field):
+    texts = re.findall(rf'^ {{8}}{field}: "((?:[^"\\]|\\.)*)"', GUIDE, re.M)
+    assert len(texts) == len(IDS)
+    assert max(map(len, texts)) <= 200

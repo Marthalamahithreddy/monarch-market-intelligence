@@ -10,9 +10,9 @@ const defaultLook: Plugin = {
   ],
 };
 
-// `--mode demo` builds a static site from saved data. Relative paths let it live at any address.
+// `--mode site` builds the public website from saved data. Relative paths let it live at any address.
 export default defineConfig(({ mode }) => ({
   plugins: [react(), defaultLook],
-  server: { proxy: mode === "demo" ? undefined : { "/api": "http://127.0.0.1:8000" } },
-  ...(mode === "demo" && { base: "./", publicDir: "demo-data", build: { outDir: "dist-demo" } }),
+  server: { proxy: mode === "site" ? undefined : { "/api": "http://127.0.0.1:8000" } },
+  ...(mode === "site" && { base: "./", publicDir: "site-data", build: { outDir: "dist-site" } }),
 }));

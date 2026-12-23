@@ -59,7 +59,8 @@ def test_every_part_can_fail_alone(monkeypatch):
     for place, name in ((screener, "snapshot"), (market, "daily"), (normal, "financials")):
         monkeypatch.setattr(place, name, broken)
     normal.normal.clear()
-    assert normal.normal("AAA") == {"past": None, "similar": None, "day": None, "rank": None, "loss": False}
+    nothing = dict.fromkeys(("past", "similar", "day", "dip", "rank"))
+    assert normal.normal("AAA") == nothing | {"loss": False}
     normal.normal.clear()
 
 
@@ -119,3 +120,25 @@ def test_the_next_opening():
     assert market.next_open(at("2026-12-24 15:00")) == at("2026-12-28 09:30")
     assert market.next_open(at("2026-12-23 08:00")) == at("2026-12-23 09:30")
     assert market.is_open(at("2026-12-23 09:30")) and not market.is_open(at("2026-12-23 16:00"))
+
+
+def fall(*levels):
+    return pd.Series(levels, pd.date_range("2024-01-01", periods=len(levels), freq="D"), dtype=float)
+
+
+def test_a_dip_is_set_against_earlier_ones_as_deep():
+    #           high      -12%          back       -20%, longer            back        now -10%
+    prices = fall(100, 95, 88, 92, 100.5, 101, 90, 80, 85, 90, 95, 102, 100, 91.8)
+    found = normal.dip(prices)
+    assert found["below"] == pytest.approx(-10)
+    assert found["times"] == 2
+    assert found["days"] == 3.5  # 2 and 5 days
+
+
+def test_near_its_high_there_is_no_dip():
+    assert normal.dip(fall(90, 100, 97)) is None
+
+
+def test_a_dip_deeper_than_any_before_has_nothing_to_go_by():
+    found = normal.dip(fall(100, 95, 101, 60))
+    assert (found["times"], found["days"]) == (0, None)

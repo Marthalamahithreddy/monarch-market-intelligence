@@ -1,5 +1,6 @@
 import { useApi, type Returns } from "../lib/api";
 import { percent } from "../lib/format";
+import { Help } from "./Help";
 
 /** One period: two bars on the same scale, growing right for a gain and left for a loss. */
 function Period({ label, bars, reach }: { label: string; bars: { name: string; value: number; main?: boolean }[]; reach: [number, number] }) {
@@ -31,7 +32,7 @@ export function AgainstMarket({ symbol }: { symbol: string }) {
   if (!rows.length) return null;
   return (
     <section>
-      <h2 data-part="Against the market">Against the S&amp;P 500</h2>
+      <h2 data-part="Against the market">Against the S&amp;P 500 <Help id="against-market" /></h2>
       <div className="periods">
         {rows.map((r) => (
           <Period

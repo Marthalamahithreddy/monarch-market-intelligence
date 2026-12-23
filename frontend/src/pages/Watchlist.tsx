@@ -6,9 +6,10 @@ import { SinceLastLook } from "../components/SinceLastLook";
 import { Search } from "../components/Search";
 import { Waiting } from "../components/Skeleton";
 import { Spark } from "../components/Spark";
-import { DEMO, type Reason } from "../lib/api";
+import type { Reason } from "../lib/api";
 import { compact, day, moment, money, percent } from "../lib/format";
 import { useWatchlist } from "../lib/watch";
+import { Help } from "../components/Help";
 
 const SIZES = [2, 3, 5, 10];
 
@@ -69,12 +70,12 @@ export function Watchlist() {
   return (
     <>
       <header className="page-head">
-        <h1>Watchlist</h1>
+        <h1>Watchlist <Help id="watchlist" /></h1>
         <p>
           {old.length > 0 && (
             <strong className="error">Out of date: {old.map((s) => s.symbol).join(", ")}. </strong>
           )}
-          {latest && `${DEMO ? "Simulated prices, saved on" : "Last trade"} ${day(latest)}. `}
+          {latest && `Last trade ${day(latest)}. `}
           {stocks.length > 0 &&
             (big.length
               ? `${big.map((s) => s.symbol).join(", ")} moved ${threshold}% or more that day.`
@@ -112,9 +113,8 @@ export function Watchlist() {
         )}
       </div>
       <p className="fine">
-        {DEMO
-          ? "This demo keeps your list in this browser. The full app updates prices and can send browser notifications."
-          : "Prices update every 5 minutes. Notifications here arrive only while this page is open. For Telegram or email alerts, see the README."}
+        Prices update every 5 minutes. Notifications here arrive only while this page is open. For Telegram or email alerts, see the
+        README.
       </p>
       {problem && <Failed message={problem} />}
       {error && <Failed message={`These prices may be old. ${error}`} retry={reload} />}
@@ -196,26 +196,22 @@ export function Watchlist() {
           <section>
             <h2>Big moves in the last 30 trading days</h2>
             <p className="fine">
-              {DEMO
-                ? "These moves are simulated. The full app also shows the SEC filings and headlines from each day."
-                : "The last column shows what else happened between the previous close and that one. It does not mean one caused the other."}
+              The last column shows what else happened between the previous close and that one. It does not mean one caused the other.
             </p>
             {moves.length === 0 ? (
               <p className="notice">None of these stocks moved {threshold}% or more in a day. Try a smaller size.</p>
             ) : (
               <div className="scroll" tabIndex={0} role="region" aria-label="Big moves">
-                <table className={DEMO ? "ledger narrow" : "ledger tall"}>
+                <table className="ledger tall">
                   <thead>
                     <tr>
                       <th scope="col">Company</th>
                       <th scope="col">Date</th>
                       <th scope="col">Move</th>
                       <th scope="col">Price</th>
-                      {!DEMO && (
-                        <th scope="col" className="wide">
-                          Also that day
-                        </th>
-                      )}
+                      <th scope="col" className="wide">
+                        Also that day
+                      </th>
                     </tr>
                   </thead>
                   <tbody>
@@ -231,17 +227,15 @@ export function Watchlist() {
                           <Change value={m.change_pct} />
                         </td>
                         <td>{money(m.close)}</td>
-                        {!DEMO && (
-                          <td className="wide">
-                            {events?.reasons[`${m.symbol} ${m.date}`] ? (
-                              <SameDay reason={events.reasons[`${m.symbol} ${m.date}`]} />
-                            ) : eventsError ? (
-                              "Could not be checked."
-                            ) : (
-                              "Checking filings."
-                            )}
-                          </td>
-                        )}
+                        <td className="wide">
+                          {events?.reasons[`${m.symbol} ${m.date}`] ? (
+                            <SameDay reason={events.reasons[`${m.symbol} ${m.date}`]} />
+                          ) : eventsError ? (
+                            "Could not be checked."
+                          ) : (
+                            "Checking filings."
+                          )}
+                        </td>
                       </tr>
                     ))}
                   </tbody>

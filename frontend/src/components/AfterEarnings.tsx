@@ -3,6 +3,7 @@ import { day, moment, percent } from "../lib/format";
 import { Change, Failed, Loading } from "./Bits";
 import { ResultsDate } from "./ComingUp";
 import { Forecasts } from "./Forecasts";
+import { Help } from "./Help";
 
 function Next({ of: r }: { of: NextResults }) {
   if (!r.date) return <p className="next-results">No date is known yet for the next results.</p>;
@@ -22,7 +23,7 @@ export function AfterEarnings({ symbol }: { symbol: string }) {
   if (none && !next.data?.date) return null; // a fund has no results
   return (
     <section>
-      <h2 data-part="After earnings">After earnings</h2>
+      <h2 data-part="After earnings">After earnings <Help id="after-earnings" /></h2>
       {next.data && !next.data.fund && <Next of={next.data} />}
       {next.error && <p className="next-results">{next.error}</p>}
       {error ? (

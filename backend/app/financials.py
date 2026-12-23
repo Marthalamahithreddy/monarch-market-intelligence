@@ -523,7 +523,7 @@ def _sec(symbol: str) -> dict:
 def financials(symbol: str) -> dict:
     result, note = None, None
     if not sec_identity():
-        note = "Add your SEC contact to the .env file to see up to 10 years with links to each filing."
+        note = "Add your SEC contact in Settings to see up to 10 years with links to each filing."
     else:
         try:
             result = {"source": "sec", **_sec(symbol)}
@@ -543,6 +543,9 @@ def financials(symbol: str) -> dict:
     result["annual"] = add_ratios([{**r, "sources": dict(r["sources"])} for r in result["annual"]])
     result["quarters"] = add_ratios([{**r, "sources": dict(r["sources"])} for r in result["quarters"]])
     trailing = result.pop("trailing", [])
-    result["valuation"] = valuation(result["annual"], as_traded(market.daily(symbol, 5, False)), trailing)
+    # Figures in another currency cannot be set against a price in dollars.
+    foreign = result["source"] == "yahoo" and market.profile(symbol)["currency"] not in (None, "USD")
+    close = as_traded(market.daily(symbol, 5, False))
+    result["valuation"] = [] if foreign else valuation(result["annual"], close, trailing)
     result["note"] = note
     return result

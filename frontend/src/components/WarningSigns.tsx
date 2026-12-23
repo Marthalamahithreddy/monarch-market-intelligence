@@ -2,6 +2,7 @@ import { useState } from "react";
 import { type Signs, useApi } from "../lib/api";
 import { day } from "../lib/format";
 import { Failed, Loading } from "./Bits";
+import { Help } from "./Help";
 
 function Sign({ sign }: { sign: Signs["signs"][number] }) {
   return (
@@ -36,7 +37,7 @@ export function WarningSigns({ symbol }: { symbol: string }) {
   const shown = older ? data!.signs : recent;
   return (
     <section>
-      <h2 data-part="Warning signs">Warning signs</h2>
+      <h2 data-part="Warning signs">Warning signs <Help id="warning-signs" /></h2>
       {error ? (
         <Failed message={error} retry={reload} />
       ) : !data ? (

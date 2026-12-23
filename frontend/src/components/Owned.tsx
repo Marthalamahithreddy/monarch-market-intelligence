@@ -1,12 +1,14 @@
 import { type CSSProperties, useMemo } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
-import { DEMO, type Holding, type Portfolio as Data, type Trade } from "../lib/api";
+import { type Holding, type Portfolio as Data, type Trade } from "../lib/api";
 import { day, moment, money, number, percent } from "../lib/format";
 import { Change } from "./Bits";
 import { LineChart, type Series } from "./LineChart";
+import { Help } from "./Help";
 
 /* What the real portfolio and the practice one share, so they look and count the same. */
 
+const FUNDS = "Funds and other";
 /** Whole dollars, or cents for small amounts, where they matter. */
 const digits = (value: number) => (value && Math.abs(value) < 100 ? 2 : 0);
 export const dollars = (value: number) => `$${number(value, digits(value))}`;
@@ -18,9 +20,8 @@ export function Gain({ value }: { value: number }) {
   return <span className={`change ${side}`}>{side === "flat" ? "$0" : signedDollars(value)}</span>;
 }
 
-/** Switches between the real trades and the practice ones. The demo has no server to practice with. */
+/** Switches between the real trades and the practice ones. */
 export function Kinds() {
-  if (DEMO) return null;
   const practice = useLocation().pathname.endsWith("/practice");
   return (
     <nav className="segments" aria-label="Portfolios" style={{ "--n": 2, "--i": practice ? 1 : 0 } as CSSProperties}>
@@ -55,17 +56,45 @@ export function Curve({ curve, name, note }: { curve: Data["curve"]; name?: stri
   );
 }
 
+const STOCK = 20; // percent of the money in one company
+const SECTOR = 50;
+const FEW = 5;
+
+/** What a careful friend would point out. Nothing is shown when there is nothing to say. */
+function Worth({ data }: { data: Pick<Data, "holdings" | "sectors"> }) {
+  const alone = data.holdings.filter((h) => h.sector !== FUNDS);
+  const large = alone.filter((h) => (h.weight ?? 0) >= STOCK);
+  const sector = data.sectors.find((s) => s.weight >= SECTOR && s.name !== FUNDS && s.name !== "Cash" && s.name !== "Unknown");
+  const out: string[] = [];
+  if (large.length)
+    out.push(
+      `${large.map((h) => h.symbol).join(" and ")} ${large.length === 1 ? "is" : "are each"} more than a fifth of your money. Trouble at one company would hurt the whole portfolio.`,
+    );
+  if (sector) out.push(`${percent(sector.weight, 0)} is in ${sector.name}. Companies in the same business tend to fall together.`);
+  if (alone.length === data.holdings.length && alone.length < FEW)
+    out.push(`You own ${alone.length === 1 ? "one company" : `${alone.length} companies`} and no fund. A fund of the whole market is the simplest way to spread money.`);
+  if (!out.length) return null;
+  return (
+    <ul className="marks worth">
+      {out.map((o) => (
+        <li key={o}>{o}</li>
+      ))}
+    </ul>
+  );
+}
+
 export function Spread({ data }: { data: Pick<Data, "holdings" | "sectors"> }) {
   const top = data.holdings[0];
   if (top?.weight == null) return null;
   return (
     <section>
-      <h2>How spread out it is</h2>
+      <h2>How spread out it is <Help id="spread" /></h2>
       <p className="prose">
         {data.sectors.length === 1 && data.holdings.length === 1
           ? `Everything is in ${top.symbol}.`
           : `${top.symbol} is your largest holding, at ${percent(top.weight, 0)}. If it fell by half, the whole portfolio would lose ${percent(top.weight / 2, 0)}.`}
       </p>
+      <Worth data={data} />
       <ul className="shares">
         {data.sectors.map((s) => (
           <li key={s.name}>
@@ -75,7 +104,7 @@ export function Spread({ data }: { data: Pick<Data, "holdings" | "sectors"> }) {
           </li>
         ))}
       </ul>
-      {data.sectors.some((s) => s.name === "Funds and other") && (
+      {data.sectors.some((s) => s.name === FUNDS) && (
         <p className="fine">A fund counts under "Funds and other", although it already holds many companies.</p>
       )}
     </section>

@@ -1,5 +1,5 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { DEMO, type Events, request, type Watchlist } from "./api";
+import { SITE, type Events, request, type Watchlist } from "./api";
 import { money, percent } from "./format";
 
 const EVERY = 5 * 60 * 1000;
@@ -8,7 +8,7 @@ const TOLD = "mmi-notified";
 
 type State = {
   data?: Watchlist;
-  /** Loaded after the prices, because filings take longer. Never loaded in the demo. */
+  /** Loaded after the prices, because filings take longer. */
   events?: Events;
   eventsError?: string;
   error?: string;
@@ -62,7 +62,7 @@ function announce({ stocks }: Watchlist, events?: Events) {
 }
 
 export function WatchProvider({ children }: { children: ReactNode }) {
-  const canNotify = !DEMO && "Notification" in window;
+  const canNotify = !SITE && "Notification" in window;
   const [data, setData] = useState<Watchlist>();
   const [events, setEvents] = useState<Events>();
   const [eventsError, setEventsError] = useState<string>();
@@ -82,15 +82,15 @@ export function WatchProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
+    if (SITE) return; // the website keeps no list
     reload();
-    if (DEMO) return;
     const timer = setInterval(reload, EVERY);
     return () => clearInterval(timer);
   }, [reload]);
 
   // The reasons follow the prices. A newer price list replaces a request that is still running.
   useEffect(() => {
-    if (DEMO || !data) return;
+    if (!data) return;
     const abort = new AbortController();
     request<Events>("/watchlist/events", { signal: abort.signal })
       .then((found) => {

@@ -1,0 +1,794 @@
+/**
+ * The guide, and the short explanations behind every "?" in the app.
+ *
+ * Whoever adds or changes a feature changes its entry here. backend/tests/test_guide.py fails if a page or section of
+ * the app is missing from `covers`, or if the version below is not the app's.
+ */
+export const GUIDE_VERSION = "1.4.0";
+
+/** Where the figures of a feature come from. The page Real, estimated and pretend explains each. */
+export type Kind = "real" | "estimate" | "practice";
+export type Entry = {
+  id: string;
+  title: string;
+  /** One or two sentences. Also shown on its own, beside the feature. */
+  short: string;
+  why?: string;
+  /** How to use it, step by step */
+  how?: string[];
+  /** How to understand what it shows */
+  read?: string[];
+  kind?: Kind;
+  /** Other words people may look for. They are in the index too. */
+  words?: string[];
+  /** Names of the sections, pages or views it explains */
+  covers?: string[];
+  open?: { to: string; label: string };
+};
+export type Chapter = { id: string; title: string; about: string; entries: Entry[] };
+
+export const CHAPTERS: Chapter[] = [
+  {
+    id: "start",
+    title: "Start here",
+    about: "What a new investor needs to know, in the order that makes most sense. Each part takes a minute.",
+    entries: [
+      {
+        id: "share",
+        title: "What a share is",
+        short: "A share is a small part of a company. If the company earns more over the years, your part is usually worth more.",
+        why: "It is easy to forget behind the moving numbers. You are not buying a line on a chart. You are buying a part of a business that sells things and makes a profit or a loss.",
+        read: [
+          "The price is what other people will pay for a share right now.",
+          "A $20 share is not cheaper than a $500 one. What counts is what you get for it: how much profit stands behind each share.",
+        ],
+        words: ["stock", "equity", "ownership"],
+      },
+      {
+        id: "why-prices-move",
+        title: "Why prices move",
+        short: "Over days, prices move on news, mood and the whole market. Over many years, they mostly follow the company's profit.",
+        why: "Most daily moves mean nothing for a company's future. Knowing that makes it easier to do nothing.",
+        read: [
+          "A stock can fall on good results, because people had hoped for even better ones.",
+          "On most days, a large part of a stock's move is simply the whole market moving.",
+          "Nobody knows what a price will do tomorrow, and that includes this app.",
+        ],
+        words: ["volatility", "news"],
+        open: { to: "/", label: "See what the market did today" },
+      },
+      {
+        id: "trend",
+        title: "Trends",
+        short: "A trend is the direction a price has moved lately. It describes the past and is a poor guide to what comes next.",
+        why: "Many sites call a stock bullish because its price has risen. MMI tested this on about 500 companies over 15 years. Stocks with rising prices beat the S&P 500 over the next year 50% of the time, and those with falling prices 51% of the time.",
+        read: [
+          "Above its 200-day average: the price has mostly risen for some months. Below: it has mostly fallen.",
+          "That test used companies that are in the index today, which flatters stocks that fell and recovered. Even so, a trend was no advantage.",
+        ],
+        words: ["moving average", "200-day average", "50-day average", "uptrend", "downtrend", "momentum"],
+      },
+      {
+        id: "dip",
+        title: "Dips and crashes",
+        short: "A dip is a fall from a recent high. The whole market falls 10% in about half of all years, and 20% or more every few years.",
+        why: "People lose the most by selling at the bottom. If you know beforehand that falls are normal, you are more likely to sit through one.",
+        read: [
+          "Under the price chart, a second chart shows how far the price is below its highest close.",
+          "The line below it says how often this stock has been that far down in five years, and how long it took to get back.",
+          "The US market has always recovered so far. It took about five years after 2007, and far longer after 1929. A single company may never recover.",
+          "A lower price is only a bargain if the business is as good as before. Look at what changed in its reports first.",
+        ],
+        words: ["drawdown", "crash", "correction", "bear market", "buy the dip", "drop"],
+      },
+      {
+        id: "risk",
+        title: "Risk",
+        short: "Risk is the chance of losing money you need. It grows with how much is in one place and how soon you need it back.",
+        why: "You cannot choose your return, but you can choose your risk.",
+        read: [
+          "Money you need within about five years does not belong in stocks. It may be down on the day you need it.",
+          "One company can go to zero. Hundreds of companies at once never have.",
+          "The Risk view of your portfolio shows what 2008, 2020 and 2022 would have done to the shares you own.",
+        ],
+        words: ["loss", "safety"],
+        open: { to: "/portfolio?view=risk", label: "See your own risk" },
+      },
+      {
+        id: "spreading",
+        title: "Spreading your money",
+        short: "Owning many companies in different businesses means that no single one can ruin you. It is also called diversification.",
+        why: "It lowers your risk a great deal without lowering what you should expect to earn by the same amount.",
+        read: [
+          "One stock above a fifth of your money is a lot. If it halves, a tenth of everything is gone.",
+          "Ten technology companies are not well spread. They tend to fall together.",
+          "A fund of the whole market is the simplest way to own hundreds of companies.",
+        ],
+        words: ["diversification", "concentration", "allocation"],
+      },
+      {
+        id: "fund",
+        title: "Funds and index funds",
+        short: "A fund holds many companies, and one share of it owns a little of each. An index fund holds a whole list, such as the S&P 500.",
+        why: "Most people who pick stocks, professionals included, earn less than an index fund over many years. That is why MMI compares you with one.",
+        read: [
+          "The S&P 500 is about 500 of the largest US companies. Funds that follow it include VOO, SPY and IVV.",
+          "Look at a fund's yearly cost. Large index funds charge less than 0.1% a year.",
+          "MMI covers funds that trade like stocks, called exchange-traded funds or ETFs.",
+        ],
+        words: ["ETF", "index fund", "S&P 500", "VOO", "SPY", "mutual fund"],
+      },
+      {
+        id: "first-look",
+        title: "How to look at a company",
+        short: "Read a company page from top to bottom, and ask five questions on the way.",
+        how: [
+          "What does it do? If you cannot explain how it makes money, stop there. See About, at the bottom of the page.",
+          "Is it growing? Look at revenue and free cash flow in Financials.",
+          "Is it in trouble? Look at Warning signs, and at how debt has changed.",
+          "Is the price high? Look at Price to earnings and at Outlook.",
+          "What would prove you wrong? Write it down under Your reason, before you buy.",
+        ],
+        words: ["checklist", "research", "analysis"],
+        open: { to: "/company/KO", label: "Try it with Coca-Cola" },
+      },
+      {
+        id: "buy-sell",
+        title: "Deciding to buy or sell",
+        short: "Decide on the business, not on the last week's price. Write your reason down before you buy, and read it again before you sell.",
+        why: "Buying after a rise because others got rich, and selling after a fall because it hurts, are the two most expensive habits there are.",
+        read: [
+          "Good reasons to sell: your reason to own it turned out wrong, it has grown to too large a part of your money, or you need the money.",
+          "Poor reasons to sell: it fell, it rose, or a headline scared you.",
+          "Try an idea in the practice portfolio first. It costs nothing.",
+        ],
+        words: ["mistakes", "timing", "emotions"],
+        open: { to: "/portfolio/practice", label: "Practise first" },
+      },
+      {
+        id: "costs-tax",
+        title: "Costs and tax",
+        short: "Fees and tax come out of your return every time you trade. Trading less is the easiest way to pay less.",
+        read: [
+          "In the US, gains on shares held for more than a year are usually taxed less than those held for a shorter time.",
+          "A loss can lower your tax, but usually not if you buy the same stock again within 30 days before or after selling.",
+          "MMI knows only the general US rules. For your own case, ask a tax adviser.",
+        ],
+        words: ["fees", "capital gains", "long-term", "short-term", "wash sale", "commission"],
+      },
+    ],
+  },
+  {
+    id: "market",
+    title: "Market",
+    about: "The whole S&P 500 on one page, and the way to find companies in it.",
+    entries: [
+      {
+        id: "market-map",
+        title: "Market map",
+        short: "Every S&P 500 company as a tile. A larger tile is a larger company. Blue rose, orange fell, and a stronger colour is a bigger move.",
+        why: "It shows in one look whether everything moved or only a few companies.",
+        how: [
+          "Press a tile to open that company.",
+          "Press a sector's name to see only that sector.",
+          "Switch the colours between today's change and the distance from the 50-day or 200-day average.",
+        ],
+        read: ["If nearly every tile has the same colour, your stock's move probably had little to do with the company itself."],
+        kind: "real",
+        words: ["heatmap", "sector", "treemap"],
+        covers: ["Market", "MarketMap"],
+        open: { to: "/", label: "Open the market" },
+      },
+      {
+        id: "screener",
+        title: "Filters and saved screens",
+        short: "Filters narrow 500 companies down to the ones you want, by size, price to earnings, moves and more.",
+        how: [
+          "Press a filter above the map and choose a step, or type your own range.",
+          "Combine as many as you like. If nothing is left, the app names the filter to drop.",
+          "Save the filters as a screen. The app checks it every 15 minutes while it is running, and shows who joined or left.",
+        ],
+        read: [
+          "Company value and Price to earnings are explained under Words.",
+          "vs 50-day and vs 200-day: how far the price is above or below its average of those days.",
+          "Momentum: the 14-day RSI, from 0 to 100. Above 70 the price has risen fast, below 30 it has fallen fast.",
+          "Volume: today's trading next to a usual day. Below high: how far under the highest price of the past year.",
+        ],
+        kind: "real",
+        words: ["screener", "RSI", "volume", "momentum", "filter", "saved screen"],
+        covers: ["FilterBar"],
+        open: { to: "/", label: "Open the filters" },
+      },
+    ],
+  },
+  {
+    id: "company",
+    title: "Company page",
+    about: "Everything about one company, from its price today to ten years of its accounts.",
+    entries: [
+      {
+        id: "price-chart",
+        title: "Price chart",
+        short: "The share price from the last day to five years. The line is blue above the price at the start, and orange below it.",
+        how: ["Choose a range above the chart.", "Move over the chart to read the price on any day."],
+        read: [
+          "A longer range tells you more about a company. A single day tells you almost nothing.",
+          "The second chart shows how far the price was below its highest close until then.",
+          "Marks on the line show days on which the company's own leaders bought shares.",
+          "Beside the price, a small text says how large a move is usual for this stock in a day.",
+        ],
+        kind: "real",
+        words: ["chart", "range", "graph"],
+        covers: ["Price", "Company"],
+        open: { to: "/company/AAPL", label: "Open Apple" },
+      },
+      {
+        id: "warning-signs",
+        title: "Warning signs",
+        short: "Five serious events that companies must report to the regulator, such as past results that were wrong or an auditor who quit.",
+        why: "These are rare, and they often come before large losses. They are easy to miss inside long filings.",
+        read: [
+          "Each shows its date, the company's own words and a link to the filing.",
+          "The five are: past results withdrawn, a late report, a stock exchange problem, an auditor resigning, and an auditor's doubt that the company can stay in business.",
+          "No signs does not mean that a stock is safe. The rules that find them can miss one.",
+        ],
+        kind: "real",
+        words: ["auditor", "restatement", "delisting", "late filing", "going concern", "red flag"],
+        covers: ["Warning signs"],
+      },
+      {
+        id: "outlook",
+        title: "Outlook: bullish or bearish",
+        short: "An estimate of what the share could return a year over five years. Bullish means more than the S&P 500 has usually returned. Bearish means less than a government bond pays.",
+        why: "Everyone has an opinion on where a stock is going. This one shows the two numbers it rests on, so you can disagree with it.",
+        how: [
+          "Read the sentence: if profit grows by so much, and people pay so many times that profit in five years, this is the return.",
+          "Change either number to what you believe. The answer changes at once and is kept for that company in this browser.",
+          "Read what speaks for it, what speaks against it, and what could go wrong.",
+        ],
+        read: [
+          "The bar matters more than the number. It shows what happens if the guesses are somewhat off, and it is wide.",
+          "Confidence is low or medium, never high. The page says why it is low.",
+          "MMI's own growth figure is pulled towards 6% a year, because fast growth seldom lasts.",
+          "The price trend is shown but does not count. See Trends.",
+          "There is no outlook for funds, or without a steady profit. For property companies, profit is the wrong yardstick.",
+        ],
+        kind: "estimate",
+        words: ["bullish", "bearish", "forecast", "price target", "prediction", "confidence", "valuation", "bull", "bear"],
+        covers: ["Outlook"],
+        open: { to: "/company/MSFT", label: "See Microsoft's" },
+      },
+      {
+        id: "against-market",
+        title: "Against the S&P 500",
+        short: "What the stock returned next to an S&P 500 fund, over this year and over 1, 3 and 5 years, with dividends.",
+        why: "A stock that gained 40% sounds good until you see that the market gained 60%.",
+        read: ["If a stock has not beaten the fund over five years, ask what will be different from now on."],
+        kind: "real",
+        words: ["return", "benchmark", "performance"],
+        covers: ["Against the market"],
+      },
+      {
+        id: "drivers",
+        title: "What moves this stock",
+        short: "Whether the stock has moved with the whole market, oil, interest rates or the dollar over the past ten years.",
+        why: "News about oil or interest rates matters a lot to some companies and not at all to others.",
+        read: [
+          "The bars count big weeks. \"It rose in 56 of 71 weeks\" is a strong habit. About half would be chance.",
+          "For oil, interest rates and the dollar, the market's own move is taken out first.",
+          "No clear link is a common and honest answer. A link must be strong, hold in both halves of the ten years, and show in most of the big weeks. In 1,500 made-up stocks, this found 5 false links in 4,500 chances.",
+          "A link can fade when a company changes, and does not prove a cause.",
+        ],
+        kind: "real",
+        words: ["oil", "interest rates", "dollar", "beta", "correlation", "sensitivity"],
+        covers: ["What moves it"],
+        open: { to: "/company/XOM", label: "See ExxonMobil's" },
+      },
+      {
+        id: "after-earnings",
+        title: "After earnings",
+        short: "Four times a year a company reports its results. This shows the next date, and how the price moved after the last eight.",
+        why: "Prices often jump on results. If a stock usually moves 8% that day, you should know before you own it.",
+        read: [
+          "The chart sets the profit per share next to what analysts had expected.",
+          "A date is marked confirmed only if it passes several checks. Otherwise it is expected, and may change.",
+          "Past moves do not tell you the direction of the next one.",
+        ],
+        kind: "real",
+        words: ["earnings", "results", "quarter", "analysts", "expected", "confirmed"],
+        covers: ["After earnings"],
+      },
+      {
+        id: "dividends",
+        title: "Dividends",
+        short: "A dividend is cash that a company pays its owners, often every three months. Here you see how much, for how long, and whether it can afford it.",
+        why: "Dividends are a real part of your return. A very high one is often a warning that people expect a cut.",
+        read: [
+          "Share of the price, a year: also called the yield. 3% means $30 a year on $1,000.",
+          "Takes up: how much of its spare cash the dividend uses. Above 100% it cannot go on for long.",
+          "You must own the shares before the date shown to get the next payment. The price usually drops by about the dividend that day.",
+        ],
+        kind: "real",
+        words: ["yield", "payout", "ex-dividend date", "income", "payout ratio"],
+        covers: ["Dividends"],
+        open: { to: "/company/KO", label: "See Coca-Cola's" },
+      },
+      {
+        id: "insiders",
+        title: "Insider buying",
+        short: "When a company's own executives and directors bought its shares with their own money, legally and in public.",
+        why: "People sell for many reasons, but they mostly buy for one: they think the price will rise.",
+        read: [
+          "Several people buying at about the same time says more than one small purchase.",
+          "Share awards, gifts and automatic trades are left out.",
+          "Shares often fall after insiders buy. It is a hint and not a signal.",
+        ],
+        kind: "real",
+        words: ["insider trading", "executives", "directors", "Form 4"],
+        covers: ["Insider buying"],
+      },
+      {
+        id: "financials",
+        title: "Financials",
+        short: "Up to ten years of a company's accounts. Each number links to the official filing that it comes from.",
+        why: "Prices are opinions. These are the closest thing to facts about a company.",
+        read: [
+          "Revenue: everything it sold. It should grow over the years.",
+          "Margins: how much of each dollar sold is left as profit. Steady or rising is good.",
+          "Free cash flow: cash left after running and investing in the business. Profit without cash is suspicious.",
+          "Share count: if it falls, your part of the company grows. If it rises, your part shrinks.",
+          "Latest quarter: the last three months next to the same months a year earlier.",
+        ],
+        kind: "real",
+        words: ["revenue", "sales", "profit", "margin", "free cash flow", "debt", "shares", "income statement", "balance sheet"],
+        covers: ["Financials", "Latest quarter"],
+      },
+      {
+        id: "valuation",
+        title: "What investors paid for it",
+        short: "How many times its profit, and its sales, people have paid for the company over five years.",
+        why: "It shows whether today's price is high or low for this company, not only in dollars.",
+        read: [
+          "If the line rises while profit stays the same, people have simply become more hopeful.",
+          "Each point uses only reports that were already out on that day.",
+        ],
+        kind: "real",
+        words: ["valuation", "EV/sales", "multiple"],
+        covers: ["Valuation"],
+      },
+      {
+        id: "filings",
+        title: "Recent filings, headlines and About",
+        short: "The company's latest official documents, news about it, and a plain description of what it does.",
+        read: [
+          "Form 10-K is the yearly report, 10-Q the quarterly one, and 8-K an important event in between.",
+          "Headlines come from Yahoo Finance and are chosen by it, not by MMI.",
+        ],
+        kind: "real",
+        words: ["SEC", "10-K", "10-Q", "8-K", "news", "description"],
+        covers: ["Filings", "Headlines", "About"],
+      },
+      {
+        id: "your-reason",
+        title: "Your reason",
+        short: "Write down why you own a stock and what would prove you wrong. MMI checks that against every new report.",
+        why: "Without a written reason, it is easy to change the story after the price has moved.",
+        how: [
+          "Say in a sentence or two why you own it.",
+          "Add conditions, such as \"debt grows more than 50% in a year\" or \"price falls below $80\".",
+          "Look at the marks: True now means that one of them has happened.",
+        ],
+        read: ["A condition that comes true is a reason to look again. It does not mean that you must sell."],
+        kind: "real",
+        words: ["journal", "notes", "thesis", "conditions"],
+        covers: ["Your reason"],
+      },
+    ],
+  },
+  {
+    id: "watch",
+    title: "Watchlist and news",
+    about: "Follow companies without owning them, and hear about what matters.",
+    entries: [
+      {
+        id: "watchlist",
+        title: "Watchlist",
+        short: "The stocks you follow, with their price, their past month, and a mark on any big move.",
+        how: [
+          "Type a name or ticker to add a stock. You can also press Watch on its page.",
+          "Choose what counts as a big move, from 2% to 10%.",
+          "Turn on notifications to hear about big moves while the page is open.",
+        ],
+        read: ["For each big move, the last table shows what else happened that day. It does not say that one caused the other."],
+        kind: "real",
+        words: ["follow", "alerts", "notifications", "big move"],
+        covers: ["Watchlist"],
+        open: { to: "/watchlist", label: "Open your watchlist" },
+      },
+      {
+        id: "since-last-look",
+        title: "Since you last looked",
+        short: "One short list of what is new at the companies you follow or own since your last visit.",
+        read: [
+          "It holds reports, results, insider purchases, warning signs, big moves, and reasons of yours that turned out wrong.",
+          "Coming up, below it, lists the results due in the next 30 days.",
+        ],
+        kind: "real",
+        words: ["news", "coming up", "calendar"],
+        covers: ["SinceLastLook", "ComingUp"],
+        open: { to: "/watchlist", label: "See what is new" },
+      },
+      {
+        id: "alerts",
+        title: "Alerts by Telegram or email",
+        short: "Messages about big moves, warning signs and insider purchases, sent even when no page is open.",
+        how: [
+          "Set up Telegram or email as the README describes. This is done once, on the computer that runs MMI.",
+          "In Settings, under Reminders, choose whether to be told on the last trading day before a company you own reports.",
+        ],
+        kind: "real",
+        words: ["Telegram", "email", "reminder", "message"],
+        covers: ["Reminders"],
+        open: { to: "/settings", label: "Open Settings" },
+      },
+    ],
+  },
+  {
+    id: "portfolio",
+    title: "Portfolio",
+    about: "The shares you really own. MMI reads your trades and never places one.",
+    entries: [
+      {
+        id: "add-trades",
+        title: "Adding your trades",
+        short: "Type in what you bought and sold, or drop in the CSV file that your broker lets you download.",
+        how: [
+          "Open Portfolio, then Trades.",
+          "For a file: you see what was read before anything is saved, and importing it again adds only what is new.",
+          "Press Save a copy now and then. The file can be read back in.",
+        ],
+        read: ["It covers US stocks and funds in dollars. Cash, options and tax are left out."],
+        kind: "real",
+        words: ["import", "CSV", "broker", "export", "backup", "save a copy"],
+        covers: ["trades"],
+        open: { to: "/portfolio?view=trades", label: "Add trades" },
+      },
+      {
+        id: "overview",
+        title: "Portfolio overview",
+        short: "What your shares are worth, what you gained, and what the same money would be worth in an S&P 500 fund.",
+        why: "It answers the question that brokers rarely do: was picking stocks worth it?",
+        read: [
+          "Ahead or behind compares you with a fund that got the same payments on the same days.",
+          "Yearly return counts when you put money in, so it is fair to large and small payments. It appears after one year.",
+          "Total gain includes dividends and fees, before tax.",
+        ],
+        kind: "real",
+        words: ["gain", "yearly return", "XIRR", "benchmark"],
+        covers: ["overview", "Portfolio"],
+        open: { to: "/portfolio", label: "Open your portfolio" },
+      },
+      {
+        id: "falls",
+        title: "What if it falls?",
+        short: "Takes the shares you own today through the falls of 2008, 2020 and 2022, and shows what you would have lost.",
+        why: "It is better to find out now how large a fall you can stand than in the middle of one.",
+        how: ["Choose a year.", "Look at the dollar amount, and ask whether you would have kept your shares."],
+        read: [
+          "It uses the real prices from those years, with dividends.",
+          "A company that was not listed yet is marked as an estimate. It follows the S&P 500, by as much as the share usually moves with it.",
+          "The next fall will have another cause and will hit other companies.",
+        ],
+        kind: "estimate",
+        words: ["crash", "stress test", "2008", "2020", "2022", "covid", "recession"],
+        covers: ["risk"],
+        open: { to: "/portfolio?view=risk", label: "Test your shares" },
+      },
+      {
+        id: "really-own",
+        title: "What you really own",
+        short: "Opens up your funds and adds the companies inside them to the shares you own directly.",
+        why: "Owning Apple and an S&P 500 fund means owning Apple twice.",
+        read: [
+          "The dark part of a bar is owned directly, and the light part sits inside your funds.",
+          "Funds publish their lists some weeks late, so the weights are brought up to today with price moves since.",
+        ],
+        kind: "estimate",
+        words: ["overlap", "holdings", "look-through"],
+        open: { to: "/portfolio?view=risk", label: "Open it" },
+      },
+      {
+        id: "spread",
+        title: "How spread out it is",
+        short: "Your largest holding, and how your money is divided between kinds of business.",
+        read: ["One stock above a fifth of your money, or one kind of business above half, deserves a second thought."],
+        kind: "real",
+        words: ["sector", "diversification", "largest holding"],
+        open: { to: "/portfolio?view=risk", label: "Open it" },
+      },
+      {
+        id: "income",
+        title: "Dividend calendar",
+        short: "What your shares should pay you over the next year, month by month.",
+        read: [
+          "Announced means that the company has set the date. Everything else is expected.",
+          "Expected payments repeat the past year at the newest amount. One-off extras are left out.",
+          "A company can raise, cut or stop a dividend at any time.",
+        ],
+        kind: "estimate",
+        words: ["dividend calendar", "passive income", "announced", "expected"],
+        covers: ["dividends"],
+        open: { to: "/portfolio?view=dividends", label: "See your calendar" },
+      },
+      {
+        id: "sell-check",
+        title: "Sell check",
+        short: "What to know before you sell: your gain, how long you held the shares, the dates coming up, and why you bought them.",
+        why: "Most regretted sales are made in a hurry. This takes ten seconds.",
+        how: ["Choose the stock and how many shares.", "Read your own reason, and ask whether it is still true."],
+        read: [
+          "Over a year and A year or less matter for US tax. If waiting a few weeks changes that, it tells you the date.",
+          "The oldest shares count as sold first, as most brokers do unless you choose others.",
+          "It never says whether to sell.",
+        ],
+        kind: "real",
+        words: ["selling", "tax", "wash sale", "long-term gain", "cost basis"],
+        covers: ["selling"],
+        open: { to: "/portfolio?view=selling", label: "Check a sale" },
+      },
+    ],
+  },
+  {
+    id: "practice",
+    title: "Practice portfolio",
+    about: "Pretend money at real prices, kept apart from the shares you really own.",
+    entries: [
+      {
+        id: "practice",
+        title: "Practising with pretend money",
+        short: "Buy and sell US stocks and funds with money that does not exist, at the prices that do. Nothing reaches a broker.",
+        why: "It is the cheapest way to learn how orders work and how a fall feels.",
+        how: [
+          "Open Portfolio, then Practice, and choose how much to start with.",
+          "Find a stock, choose dollars or shares, and place the order.",
+          "Leave it alone for some months, then compare yourself with the S&P 500 fund on the same page.",
+        ],
+        read: [
+          "Practice trades never mix with your real ones. They have their own page and their own file.",
+          "Doing well with pretend money is easier, because it does not hurt to lose it.",
+        ],
+        kind: "practice",
+        words: ["paper trading", "simulated", "pretend money", "demo account"],
+        covers: ["Practice"],
+        open: { to: "/portfolio/practice", label: "Start practising" },
+      },
+      {
+        id: "orders",
+        title: "Market and limit orders",
+        short: "A market order buys at the next real price. A limit order waits until the price is as good as the one you chose.",
+        read: [
+          "Placed while the market is closed, a market order gets the next opening price, which can differ from the one you saw.",
+          "A limit order may never be filled. In practice it lapses after 90 days.",
+          "You buy a little above the last price and sell a little below it. That gap is an estimate, and it is larger for small companies.",
+        ],
+        kind: "practice",
+        words: ["market order", "limit order", "spread", "opening price"],
+      },
+    ],
+  },
+  {
+    id: "research",
+    title: "Digging deeper",
+    about: "Three tools for when a company page is not enough.",
+    entries: [
+      {
+        id: "changes",
+        title: "What changed",
+        short: "Compares a company's newest report with the one before, and highlights only the sentences that are new, gone or reworded.",
+        why: "Reports are over 100 pages and mostly repeat last year's words. The new sentences are where the news is.",
+        how: ["Choose a company.", "Start with the passages at the top. Lawsuits, debt and similar subjects come first."],
+        read: ["New wording is not always a new risk. Companies also rewrite for clarity."],
+        kind: "real",
+        words: ["annual report", "quarterly report", "risk factors", "10-K", "10-Q"],
+        covers: ["What changed", "Annual report", "Quarterly report", "Numbers"],
+        open: { to: "/changes", label: "Compare two reports" },
+      },
+      {
+        id: "compare",
+        title: "Compare",
+        short: "Up to five companies side by side, over ten years.",
+        read: ["Compare companies in the same business. A bank and a software company have little to compare."],
+        kind: "real",
+        words: ["side by side", "peers", "competitors"],
+        covers: ["Compare"],
+        open: { to: "/compare", label: "Compare companies" },
+      },
+      {
+        id: "tester",
+        title: "Strategy tester",
+        short: "Checks whether a trading rule would have beaten simply holding the stock, on years that it had not seen.",
+        why: "Almost any rule looks good on the past it was made from. Few survive years that they were not made for.",
+        how: ["Choose a stock, a rule and a fee, and press Run test."],
+        read: [
+          "Look at the result next to buy and hold. Most rules lose.",
+          "The last table shows every setting with hindsight. It is there to show how easy it is to fool yourself.",
+        ],
+        kind: "real",
+        words: ["backtest", "breakout", "trend following", "trading rule", "buy and hold"],
+        covers: ["Strategy tester"],
+        open: { to: "/test", label: "Test a rule" },
+      },
+    ],
+  },
+  {
+    id: "words",
+    title: "Words",
+    about: "The terms that appear most often, in plain English.",
+    entries: [
+      {
+        id: "company-value",
+        title: "Company value",
+        short: "The share price times the number of shares: what it would cost to buy the whole company. Also called market cap.",
+        read: ["It says how large a company is. The price of one share does not."],
+        words: ["market cap", "market capitalisation", "size"],
+      },
+      {
+        id: "pe",
+        title: "Price to earnings",
+        short: "What you pay for each $1 of the company's yearly profit. At 20, you pay $20 for $1.",
+        why: "It is the quickest way to tell whether a price is high or low.",
+        read: [
+          "Large US companies have mostly been between 15 and 25.",
+          "High often means that people expect profit to grow. Low often means that they expect trouble.",
+          "Press the text below the figure to compare it with the company's own past and with similar companies.",
+          "Without a profit there is no such figure.",
+        ],
+        words: ["P/E", "PE ratio", "multiple", "is that normal"],
+      },
+      {
+        id: "eps",
+        title: "Earnings per share",
+        short: "The company's profit divided by its number of shares: your part of the profit for each share you own.",
+        words: ["EPS", "profit per share"],
+      },
+      {
+        id: "bond",
+        title: "Government bond",
+        short: "A loan to the US government that pays a known rate. It is close to safe, so any stock should be expected to do better.",
+        read: ["MMI uses the yield of the 10-year bond as the lowest return that is worth taking a risk for."],
+        words: ["treasury", "10-year", "yield", "interest rate"],
+      },
+      {
+        id: "ticker",
+        title: "Ticker",
+        short: "The short code of a stock on an exchange, such as AAPL for Apple.",
+        words: ["symbol", "exchange", "Nasdaq", "NYSE"],
+      },
+      {
+        id: "split",
+        title: "Stock split",
+        short: "One share becomes several smaller ones. You own more shares, each worth less, and nothing else changes.",
+        read: ["MMI restates old trades and prices for splits, so your gain stays right."],
+        words: ["reverse split", "spin-off"],
+      },
+    ],
+  },
+  {
+    id: "app",
+    title: "The app itself",
+    about: "Finding your way, making it yours, and knowing what to trust.",
+    entries: [
+      {
+        id: "real-or-not",
+        title: "Real, estimated and pretend",
+        short: "Real figures carry no mark. Estimates and pretend money always do.",
+        why: "A guess that looks like a fact is worse than no answer.",
+        read: [
+          "Real: prices, company accounts, filings and your own trades, as their source gives them. Real can still be delayed or wrong.",
+          "Estimate: a figure that MMI works out about the future, or about what might have been. It carries a dashed mark that says estimate or expected.",
+          "Practice: real prices, but pretend money. It appears only on the Practice page, under a mark that says pretend money.",
+          "The public website has no prices of its own. Its charts are TradingView's: real prices, but delayed, and a map of the last full trading day.",
+        ],
+        words: ["accuracy", "estimate", "expected", "pretend", "trust", "TradingView"],
+      },
+      {
+        id: "starting",
+        title: "Starting and updating MMI",
+        short: "Double-click Start MMI in the folder you downloaded. It opens in your browser and runs only on your own computer.",
+        how: [
+          "Keep the small window that opens. Closing it stops MMI.",
+          "Once, add your name and email under Settings, then SEC filings. The SEC asks every program for them, and gives its filings for free.",
+          "To update, download the newest copy and start that one. Your trades and notes are kept outside the folder, so they stay.",
+        ],
+        read: [
+          "Prices are read while MMI runs. Alerts need it running too, unless you set up the background check described in the README.",
+        ],
+        words: ["install", "update", "download", "start", "stop", "SEC contact", "setup"],
+        covers: ["SEC filings", "Get the live app"],
+      },
+      {
+        id: "sources",
+        title: "Where the data comes from",
+        short: "Prices, dividends and forecasts come from Yahoo Finance. Company accounts and filings come from the US regulator, the SEC.",
+        how: ["Open Data status, at the bottom of every page, to see when each source last worked."],
+        read: [
+          "Each price shows when it is from. An old one is marked as out of date.",
+          "Accounts link to the filing they come from, so you can check any of them.",
+          "Your trades, notes and settings stay on the computer that runs MMI. Only tickers are sent out, to look up prices, and your name and email to the SEC.",
+        ],
+        words: ["Yahoo Finance", "SEC", "delayed", "privacy", "data status"],
+        covers: ["Data status"],
+      },
+      {
+        id: "finding",
+        title: "Finding things",
+        short: "Press ⌘K, or Ctrl K, on any page to find a company, a fund, a page or an entry in this guide.",
+        words: ["search", "shortcut", "keyboard"],
+      },
+      {
+        id: "settings",
+        title: "Settings",
+        short: "Choose the colours, light or dark, text size, spacing, the clock, and which page opens first.",
+        how: [
+          "Pick a ready-made theme or any colour on the wheel. MMI keeps text readable whatever you choose.",
+          "The clock at the top right can show up to four places. Stock times always stay on New York time.",
+          "Under Personalisation, you can hide the small ? marks once you no longer need them.",
+        ],
+        words: ["theme", "dark mode", "clock", "time zone", "text size", "colour blind", "accessibility"],
+        covers: ["Settings", "Appearance", "Personalisation", "Clock", "Accessibility"],
+        open: { to: "/settings", label: "Open Settings" },
+      },
+      {
+        id: "name",
+        title: "Why Monarch",
+        short: "Where the name comes from, and what a butterfly has to do with markets.",
+        covers: ["Why Monarch"],
+        open: { to: "/name", label: "Read the story" },
+      },
+      {
+        id: "limits",
+        title: "What MMI cannot do",
+        short: "It cannot see the future, does not know your situation, and never places a real trade.",
+        read: [
+          "Nothing here is advice to buy or sell.",
+          "Sources can be late or wrong. Before a large decision, check the figure at its source.",
+          "It covers US-listed stocks and funds, in dollars.",
+        ],
+        words: ["advice", "disclaimer", "limits"],
+      },
+    ],
+  },
+];
+
+export const ENTRIES = CHAPTERS.flatMap((c, i) => c.entries.map((e, j) => ({ ...e, chapter: c, number: `${i + 1}.${j + 1}` })));
+export type Numbered = (typeof ENTRIES)[number];
+export const entry = (id: string) => ENTRIES.find((e) => e.id === id);
+
+/** Everything in an entry that can be searched. */
+const text = (e: Entry) =>
+  [e.title, e.short, e.why, ...(e.how ?? []), ...(e.read ?? []), ...(e.words ?? [])].join(" ").toLowerCase();
+
+/** Entries that contain every word, those with the words in their title or index words first. */
+export function find(query: string): Numbered[] {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return ENTRIES;
+  const near = (e: Entry) => {
+    const names = [e.title, ...(e.words ?? [])].join(" ").toLowerCase();
+    return words.every((w) => e.title.toLowerCase().includes(w)) ? 0 : words.every((w) => names.includes(w)) ? 1 : 2;
+  };
+  return ENTRIES.filter((e) => words.every((w) => text(e).includes(w))).sort((a, b) => near(a) - near(b));
+}
+
+/** Titles and other words from A to Z, each with the entries it leads to. */
+export function index(): { word: string; at: Numbered[] }[] {
+  const found = new Map<string, { word: string; at: Numbered[] }>();
+  for (const e of ENTRIES) {
+    for (const word of [e.title, ...(e.words ?? [])]) {
+      const key = word.toLowerCase();
+      const old = found.get(key);
+      if (!old) found.set(key, { word: word[0].toUpperCase() + word.slice(1), at: [e] });
+      else if (!old.at.includes(e)) old.at.push(e);
+    }
+  }
+  return [...found.values()].sort((a, b) => a.word.localeCompare(b.word));
+}

@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { Link } from "react-router-dom";
 import { Failed, Loading } from "../components/Bits";
 import { type Status as Data, useApi } from "../lib/api";
 import { moment } from "../lib/format";
@@ -52,7 +53,20 @@ export function Status() {
             Alerts outside the browser:{" "}
             {data.alerts.length ? `on, by ${data.alerts.join(" and ")}.` : "off. Add Telegram or email settings to .env to turn them on."}
           </li>
-          <li>SEC filings: {data.sec ? "on." : "off. Add your SEC contact to .env to turn them on."}</li>
+          <li>
+            SEC filings:{" "}
+            {data.sec ? (
+              "on."
+            ) : (
+              <>
+                off.{" "}
+                <Link to="/settings" state={{ part: "SEC filings" }}>
+                  Add your name and email
+                </Link>{" "}
+                to turn them on.
+              </>
+            )}
+          </li>
         </ul>
       </section>
     </>

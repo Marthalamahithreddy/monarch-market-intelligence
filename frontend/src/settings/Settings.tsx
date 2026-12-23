@@ -1,13 +1,14 @@
 import { useEffect } from "react";
 import { useLocation } from "react-router-dom";
 import { SectionBar } from "../components/SectionBar";
-import { DEMO } from "../lib/api";
+import { SITE } from "../lib/api";
 import { resetAll, useTheme } from "../theme/theme";
 import { AccessibilitySettings } from "./AccessibilitySettings";
 import { AppearanceSettings } from "./AppearanceSettings";
 import { ClockSettings } from "./ClockSettings";
 import { PersonalisationSettings } from "./PersonalisationSettings";
 import { ReminderSettings } from "./ReminderSettings";
+import { SecSettings } from "./SecSettings";
 import { Setting } from "./Setting";
 
 export function Settings() {
@@ -22,6 +23,8 @@ export function Settings() {
     const frame = requestAnimationFrame(() => document.querySelector(`[data-part="${state.part}"]`)?.scrollIntoView());
     return () => cancelAnimationFrame(frame);
   }, [state]);
+  // Whoever comes from the setup note came for this one.
+  const first = !SITE && state?.part === "SEC filings" ? <SecSettings /> : null;
   return (
     <>
       <header className="page-head">
@@ -33,13 +36,15 @@ export function Settings() {
         </p>
       </header>
       <SectionBar />
+      {first}
       <AppearanceSettings />
       <PersonalisationSettings />
       <ClockSettings />
       <AccessibilitySettings />
-      {!DEMO && <ReminderSettings />}
+      {!SITE && <ReminderSettings />}
+      {!SITE && !first && <SecSettings />}
       <section>
-        <Setting title="Reset every setting" hint="Your saved themes, watchlist, portfolio and reminders stay.">
+        <Setting title="Reset every setting" hint={SITE ? "Your saved themes stay." : "Your saved themes, watchlist, portfolio and reminders stay."}>
           <button type="button" onClick={resetAll}>
             Reset everything
           </button>

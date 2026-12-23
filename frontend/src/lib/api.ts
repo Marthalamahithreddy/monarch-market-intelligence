@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
-/** True in the public demo, which uses saved data and simulated prices. */
-export const DEMO = import.meta.env.MODE === "demo";
+/** True on the public website, which has no server: saved SEC data, and TradingView's own price charts. */
+export const SITE = import.meta.env.MODE === "site";
 
 export type Row = {
   symbol: string;
@@ -72,9 +72,54 @@ export type Normal = {
   past: { low: number; high: number; place: "low" | "usual" | "high"; above: number; years: number; gaps: boolean } | null;
   similar: { name: string; typical: number; count: number } | null;
   day: { typical: number; big: boolean } | null;
+  dip?: { below: number; times: number; days: number | null; years: number } | null;
   /** By company value, within the S&P 500. */
   rank: number | null;
   loss: boolean;
+};
+export type BigWeeks = { weeks: number; usual: number; typical: number };
+export type Driver = "oil" | "rates" | "dollar";
+export type Drivers = {
+  years: number | null;
+  market: { times: number; sure: boolean; fall: number; bad: BigWeeks } | null;
+  /** Null where there is no clear link */
+  links: Partial<
+    Record<Driver, { with: boolean; rose: BigWeeks; fell: BigWeeks; big: number; reason: string | null; month: number } | null>
+  >;
+};
+type Cases = { low: number; middle: number; high: number };
+type Guesses = { growth: number; later: number };
+export type Outlook = {
+  guess: {
+    lean: "bullish" | "neutral" | "bearish";
+    confidence: "low" | "medium";
+    doubts: string[];
+    years: number;
+    /** Percent a year, with dividends */
+    yearly: Cases;
+    price: Cases;
+    /** The numbers used here, and the app's own */
+    used: Guesses;
+    ours: Guesses;
+    own: boolean;
+    now: number;
+    pays: number;
+    safe: number;
+    usual_return: number;
+    from: {
+      ahead: number | null;
+      past: number | null;
+      past_years: number;
+      usual: number | null;
+      alike: number | null;
+      alike_name: string | null;
+    };
+  } | null;
+  why_not: "fund" | "loss" | "property" | "figures" | null;
+  reasons: { up: boolean; text: string }[];
+  risks: string[];
+  /** How far the price is from its 200-day average, in percent */
+  trend: number | null;
 };
 export type Dividends = {
   /** null for a company that never paid any. */
@@ -373,6 +418,52 @@ export type Inside = {
   /** False when some of the money could not be followed, so the figures are the least it can be. */
   full: boolean;
 } | null;
+/** Today's holdings taken through a past market fall. null without any. */
+export type Falls = {
+  value: number;
+  falls: Record<
+    "2020" | "2022" | "2008",
+    {
+      from: string;
+      low: { day: string; pct: number };
+      lost: number;
+      /** From the start until nothing was lost any more. null when that has not happened. */
+      months: number | null;
+      market: { pct: number; months: number | null };
+      points: { date: string; value: number; market: number }[];
+      holdings: { symbol: string; pct: number; lost: number; stand_in: boolean }[];
+      /** The part of the money whose share was not listed yet, in percent */
+      estimated: number;
+    }
+  >;
+} | null;
+export type Income = {
+  total: number;
+  yield: number | null;
+  months: { month: string; amount: number }[];
+  payments: { symbol: string; day: string; each: number; announced: boolean; amount: number }[];
+  none: string[];
+  failed: string[];
+} | null;
+export type SalePart = { shares: number; cost: number; value: number; gain: number };
+export type SellCheck = {
+  symbol: string;
+  name: string;
+  owned: number;
+  price: number;
+  price_time: number;
+  sale: SalePart & {
+    /** Held for more than a year, and for less */
+    long: SalePart | null;
+    short: SalePart | null;
+    all_long_on: string | null;
+    loss: boolean;
+    bought_lately: string | null;
+  };
+  spun_off: string | null;
+  reason: Note | null;
+  coming: { kind: "dividend" | "results"; day: string; confirmed: boolean }[];
+};
 export type Order = {
   id: number;
   symbol: string;
@@ -442,6 +533,8 @@ export type Status = {
   alerts: string[];
   backup: boolean;
   sec: boolean;
+  /** Where the SEC contact is kept. */
+  contact: "env" | "app" | null;
 };
 export type Strategy = { label: string; rule: string; settings: number[]; setting_label: string };
 export type Stats = {
@@ -471,9 +564,9 @@ export type Backtest = {
 };
 
 export async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
-  if (DEMO) {
-    const { demoRequest } = await import("./demo");
-    const data = (await demoRequest(path, options)) as T;
+  if (SITE) {
+    const { siteRequest } = await import("./site");
+    const data = (await siteRequest(path)) as T;
     options.signal?.throwIfAborted();
     return data;
   }

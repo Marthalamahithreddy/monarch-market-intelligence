@@ -380,7 +380,7 @@ def _add_numbers(report: dict, rows: list[dict]) -> None:
 @ttl_cache(3600)
 def changes(symbol: str) -> dict:
     if not sec_identity():
-        raise market.DataUnavailable("Add your SEC contact to the .env file to compare reports.")
+        raise market.DataUnavailable("Add your SEC contact in Settings to compare reports.")
     import edgar
 
     edgar.set_identity(sec_identity())

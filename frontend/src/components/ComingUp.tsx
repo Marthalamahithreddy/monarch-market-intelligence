@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
-import { DEMO, type NextResults, type Upcoming, useApi, type Watchlist } from "../lib/api";
+import { type NextResults, type Upcoming, useApi, type Watchlist } from "../lib/api";
 import { day, moment, weekday } from "../lib/format";
 import { Failed, Loading } from "./Bits";
 
@@ -16,20 +16,16 @@ export function ResultsDate({ of: r, full = false }: { of: NextResults; full?: b
         {full ? day(r.date!) : weekday(r.date!)}
         {r.confirmed && r.time && HOURS[r.time]}
       </time>{" "}
-      {DEMO ? (
-        <span className={look}>{sure}</span> // a made-up date has no source
-      ) : (
-        <a
-          className={look}
-          href={`https://finance.yahoo.com/quote/${encodeURIComponent(r.symbol)}/`}
-          target="_blank"
-          rel="noreferrer"
-          title={`${r.symbol} on Yahoo Finance`}
-        >
-          {sure}
-          <span className="hidden">, see {r.symbol} on Yahoo Finance</span>
-        </a>
-      )}
+      <a
+        className={look}
+        href={`https://finance.yahoo.com/quote/${encodeURIComponent(r.symbol)}/`}
+        target="_blank"
+        rel="noreferrer"
+        title={`${r.symbol} on Yahoo Finance`}
+      >
+        {sure}
+        <span className="hidden">, see {r.symbol} on Yahoo Finance</span>
+      </a>
     </>
   );
 }
@@ -53,7 +49,7 @@ export function ComingUp({ checked }: { checked: Watchlist }) {
   return (
     <section className="since coming" aria-label="Coming up">
       <div className="since-head">
-        <h2>{DEMO ? "Coming up (sample dates)" : "Coming up"}</h2>
+        <h2>Coming up</h2>
       </div>
       {items.length > 0 ? (
         <ul>
@@ -81,9 +77,7 @@ export function ComingUp({ checked }: { checked: Watchlist }) {
         </p>
       )}
       <p className="fine">
-        {DEMO
-          ? "These dates are made up to show how the list works. The full app shows real ones."
-          : "Results dates from Yahoo Finance. Expected dates are estimates and often change."}
+        Results dates from Yahoo Finance. Expected dates are estimates and often change.
         {unknown.length > 0 && ` No date yet for ${names(unknown)}.`}
         {failed.length > 0 && ` Could not check ${names(failed)}.`}
         {old.map((r) => ` ${r.symbol} was last checked ${moment(r.checked)}.`)}

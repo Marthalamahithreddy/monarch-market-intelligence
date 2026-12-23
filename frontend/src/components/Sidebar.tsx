@@ -1,11 +1,12 @@
 import { Link, NavLink, useNavigate } from "react-router-dom";
-import { DEMO } from "../lib/api";
+import { ENTRIES } from "../guide/content";
+import { SITE } from "../lib/api";
 import { useWatchlist } from "../lib/watch";
 import { switchMode, update, useTheme } from "../theme/theme";
 import { Icon, Mark } from "./Icons";
 import { Search } from "./Search";
 
-const PAGES = [
+const APP_PAGES = [
   { to: "/", icon: "market", full: "Market", short: "Market" },
   { to: "/watchlist", icon: "watchlist", full: "Watchlist", short: "Watch" },
   { to: "/portfolio", icon: "portfolio", full: "Portfolio", short: "Portfolio" },
@@ -13,12 +14,19 @@ const PAGES = [
   { to: "/compare", icon: "compare", full: "Compare", short: "Compare" },
   { to: "/test", icon: "test", full: "Strategy tester", short: "Test" },
 ] as const;
+const SITE_PAGES = [
+  ...APP_PAGES.filter((p) => ["/", "/changes", "/compare"].includes(p.to)),
+  { to: "/get", icon: "get", full: "Get the live app", short: "Get app" },
+] as const;
+const PAGES = SITE ? SITE_PAGES : APP_PAGES;
 const FINDABLE = [
   ...PAGES,
-  ...(DEMO ? [] : [{ to: "/portfolio/practice", full: "Practice portfolio" }]),
+  ...(SITE ? [] : [{ to: "/portfolio/practice", full: "Practice portfolio" }]),
   { to: "/settings", full: "Settings" },
+  { to: "/guide", full: "Guide" },
   { to: "/name", full: "Why Monarch" },
 ];
+const EXPLAINED = ENTRIES.map((e) => ({ to: `/guide/${e.id}`, full: e.title, words: e.words }));
 
 /** Navigation and search. styles.css gives it its three shapes: names, icons only, and tabs on a phone. */
 export function Sidebar() {
@@ -38,6 +46,7 @@ export function Sidebar() {
         label="Find a company"
         placeholder="Find a company"
         pages={FINDABLE}
+        guide={EXPLAINED}
         onPick={(s) => navigate(`/company/${s}`)}
         onPage={navigate}
       />
@@ -57,6 +66,10 @@ export function Sidebar() {
         ))}
       </nav>
       <div className="rail-foot">
+        <NavLink to="/guide" className="item" data-tip="Guide" aria-label="Guide">
+          <Icon name="guide" />
+          <span className="full">Guide</span>
+        </NavLink>
         <NavLink to="/settings" className="item" data-tip="Settings" aria-label="Settings">
           <Icon name="settings" />
           <span className="full">Settings</span>

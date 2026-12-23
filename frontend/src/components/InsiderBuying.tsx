@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { Insiders } from "../lib/api";
 import { compact, day, money, number } from "../lib/format";
 import { Failed, Loading } from "./Bits";
+import { Help } from "./Help";
 
 const FEW = 5;
 const people = (n: number) => `${n} insider${n === 1 ? "" : "s"}`;
@@ -11,7 +12,7 @@ export function InsiderBuying({ data, error, reload }: { data?: Insiders; error?
   const [all, setAll] = useState(false);
   return (
     <section>
-      <h2 data-part="Insider buying">Insider buying</h2>
+      <h2 data-part="Insider buying">Insider buying <Help id="insiders" /></h2>
       {error ? (
         <Failed message={error} retry={reload} />
       ) : !data ? (

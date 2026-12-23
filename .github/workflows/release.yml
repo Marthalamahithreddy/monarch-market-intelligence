@@ -10,10 +10,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - name: Pack the app, with its web pages built
+        run: |
+          (cd frontend && bun install --frozen-lockfile && bun run build)
+          ./.github/make-download.sh
       - name: Create the release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           awk -v tag="## $GITHUB_REF_NAME" '$0 == tag {on = 1; next} /^## / {on = 0} on' CHANGELOG.md > notes.md
           test -s notes.md
-          gh release create "$GITHUB_REF_NAME" --verify-tag --title "Monarch Market Intelligence $GITHUB_REF_NAME" --notes-file notes.md
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "Monarch Market Intelligence $GITHUB_REF_NAME" --notes-file notes.md MMI.zip

@@ -5,9 +5,10 @@ import { FilterBar } from "../components/FilterBar";
 import { MarketMap } from "../components/MarketMap";
 import { NoMatch } from "../components/NoMatch";
 import { Ghost, GhostRows } from "../components/Skeleton";
-import { DEMO, type Filters, type Market as MarketData, request, type Row, type Screen, useApi } from "../lib/api";
+import { type Filters, type Market as MarketData, request, type Row, type Screen, useApi } from "../lib/api";
 import { active, matching, toFilters, toParams } from "../lib/filters";
-import { compact, day, moment, money, number, percent } from "../lib/format";
+import { compact, moment, money, number, percent } from "../lib/format";
+import { Help } from "../components/Help";
 
 const COLUMNS: { key: keyof Row; label: string; show: (r: Row) => React.ReactNode }[] = [
   { key: "price", label: "Price", show: (r) => money(r.price) },
@@ -149,13 +150,11 @@ function Day({ data }: { data: MarketData }) {
     <header className="page-head day">
       <div>
         <h1>
-          {rose} of {known.length} {DEMO ? "large US stocks" : "S&P\u00a0500 stocks"} rose
+          {rose} of {known.length} S&amp;P&nbsp;500 stocks rose <Help id="market-map" />
         </h1>
         <p>
           {data.old && <strong className="error">These prices are out of date. </strong>}
-          {DEMO
-            ? `Simulated prices, saved on ${day(data.as_of)}`
-            : `${data.market_open ? "Market open. Prices may be delayed" : "Market closed"}. Last trade ${moment(data.as_of)}`}
+          {data.market_open ? "Market open. Prices may be delayed" : "Market closed"}. Last trade {moment(data.as_of)}
         </p>
       </div>
       {known.length > 0 && (
@@ -187,14 +186,14 @@ function DayWaiting() {
     <header className="page-head day">
       <div>
         <h1>
-          {`250 of 500 ${DEMO ? "large US stocks" : "S&P\u00a0500 stocks"} rose`.split(" ").map((word, i) => (
+          {"250 of 500 S&P\u00a0500 stocks rose".split(" ").map((word, i) => (
             <Fragment key={i}>
               <Ghost>{word}</Ghost>{" "}
             </Fragment>
           ))}
         </h1>
         <p role="status">
-          {DEMO ? "Loading companies." : "Loading 500 companies. The first load of the day takes about 30 seconds."}
+          Loading 500 companies. The first load of the day takes about 30 seconds.
         </p>
       </div>
       <div aria-hidden="true">

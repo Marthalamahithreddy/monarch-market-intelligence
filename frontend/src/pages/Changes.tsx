@@ -14,6 +14,7 @@ import {
 } from "../lib/api";
 import { day, LINES, lineValue, number, percent } from "../lib/format";
 import { useWatchlist } from "../lib/watch";
+import { Help } from "../components/Help";
 
 /** Passages shown before the reader asks for more. The server puts those most likely to matter first. */
 const FIRST = 3;
@@ -177,7 +178,7 @@ function Pick() {
   return (
     <>
       <header className="page-head">
-        <h1>What changed</h1>
+        <h1>What changed <Help id="changes" /></h1>
         <p>Companies repeat most of each report word for word. See only the parts that are new.</p>
       </header>
       <div className="picker">

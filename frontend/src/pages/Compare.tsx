@@ -3,8 +3,9 @@ import { Link, useSearchParams } from "react-router-dom";
 import { Change, Failed, Loading } from "../components/Bits";
 import { Search } from "../components/Search";
 import { YearBars } from "../components/YearBars";
-import { type Compared, type Line, useApi } from "../lib/api";
+import { type Compared, type Line, SITE, useApi } from "../lib/api";
 import { compact, day, LINES, lineValue, money, number } from "../lib/format";
+import { Help } from "../components/Help";
 
 const MAX = 5;
 const LATEST: Line[] = [
@@ -32,7 +33,7 @@ export function Compare() {
   return (
     <>
       <header className="page-head">
-        <h1>Compare companies</h1>
+        <h1>Compare companies <Help id="compare" /></h1>
         <p>Put up to five side by side, using each one's latest annual report.</p>
       </header>
       <div className="picker">
@@ -80,32 +81,36 @@ export function Compare() {
                 </tr>
               </thead>
               <tbody>
-                <tr>
-                  <th scope="row">Price</th>
-                  {good.map((c) => (
-                    <td key={c.symbol}>{money(c.price)}</td>
-                  ))}
-                </tr>
-                <tr>
-                  <th scope="row">Today</th>
-                  {good.map((c) => (
-                    <td key={c.symbol}>
-                      <Change value={c.change_pct} />
-                    </td>
-                  ))}
-                </tr>
-                <tr>
-                  <th scope="row">Company value</th>
-                  {good.map((c) => (
-                    <td key={c.symbol}>{compact(c.market_cap, "$")}</td>
-                  ))}
-                </tr>
-                <tr>
-                  <th scope="row">Price to earnings</th>
-                  {good.map((c) => (
-                    <td key={c.symbol}>{number(c.pe, 1)}</td>
-                  ))}
-                </tr>
+                {!SITE && (
+                  <>
+                    <tr>
+                      <th scope="row">Price</th>
+                      {good.map((c) => (
+                        <td key={c.symbol}>{money(c.price)}</td>
+                      ))}
+                    </tr>
+                    <tr>
+                      <th scope="row">Today</th>
+                      {good.map((c) => (
+                        <td key={c.symbol}>
+                          <Change value={c.change_pct} />
+                        </td>
+                      ))}
+                    </tr>
+                    <tr>
+                      <th scope="row">Company value</th>
+                      {good.map((c) => (
+                        <td key={c.symbol}>{compact(c.market_cap, "$")}</td>
+                      ))}
+                    </tr>
+                    <tr>
+                      <th scope="row">Price to earnings</th>
+                      {good.map((c) => (
+                        <td key={c.symbol}>{number(c.pe, 1)}</td>
+                      ))}
+                    </tr>
+                  </>
+                )}
                 <tr>
                   <th scope="row">Year ending</th>
                   {good.map((c) => (

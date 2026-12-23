@@ -16,8 +16,8 @@ export function Name() {
         <h2>Small changes matter</h2>
         <p className="prose">
           The meteorologist Edward Lorenz asked whether a butterfly's wings in Brazil could set off a tornado in Texas. His point
-          was that tiny changes can have large effects that nobody can predict. So MMI does not predict. It shows you the small
-          changes: a reworded risk, a new debt, a director buying shares. <Link to="/changes">See what changed at a company</Link>
+          was that tiny changes can have large effects that nobody can predict. So MMI shows you the small changes: a reworded risk, a new
+          debt, a director buying shares. Its one look ahead, the Outlook, is marked as an estimate and says how far off it could be. <Link to="/changes">See what changed at a company</Link>
         </p>
       </section>
       <section>

@@ -1,10 +1,14 @@
-import { useEffect, useState } from "react";
+import { type CSSProperties, useEffect, useState } from "react";
+import { NavLink, useSearchParams } from "react-router-dom";
 import { Failed, Loading } from "../components/Bits";
+import { Falls } from "../components/Falls";
+import { Income } from "../components/Income";
 import { Curve, dollars, Gain, Holdings, Kinds, Spread, Trades } from "../components/Owned";
 import { ReallyOwned } from "../components/ReallyOwned";
 import { Reason } from "../components/Reason";
+import { SellCheck } from "../components/SellCheck";
 import { Waiting } from "../components/Skeleton";
-import { DEMO, type Import, type Portfolio as Data, request, useApi } from "../lib/api";
+import { type Import, type Portfolio as Data, request, useApi } from "../lib/api";
 import { percent } from "../lib/format";
 
 function Summary({ data }: { data: Data }) {
@@ -251,11 +255,33 @@ function ImportFile({ done }: { done: () => void }) {
   );
 }
 
+const VIEWS = { overview: "Overview", risk: "Risk", dividends: "Dividends", selling: "Selling", trades: "Trades" };
+type View = keyof typeof VIEWS;
+
+function Views({ view }: { view: View }) {
+  const keys = Object.keys(VIEWS) as View[];
+  return (
+    <nav
+      className="segments views"
+      aria-label="Parts of your portfolio"
+      style={{ "--n": keys.length, "--i": keys.indexOf(view) } as CSSProperties}
+    >
+      {keys.map((k) => (
+        <NavLink key={k} to={k === "overview" ? "/portfolio" : `/portfolio?view=${k}`} aria-current={k === view ? "page" : undefined}>
+          {VIEWS[k]}
+        </NavLink>
+      ))}
+    </nav>
+  );
+}
+
 export function Portfolio() {
   const { data: fresh, error, reload } = useApi<Data>("/portfolio");
   // Keep showing the last result while a change is being worked out.
   const [data, setData] = useState<Data>();
   const [problem, setProblem] = useState<string | null>(null);
+  const asked = useSearchParams()[0].get("view");
+  const view = asked && asked in VIEWS ? (asked as View) : "overview";
   useEffect(() => {
     if (fresh) setData(fresh);
   }, [fresh]);
@@ -280,6 +306,7 @@ export function Portfolio() {
     }
   }
   const empty = data.trades.length === 0;
+  const on = (part: View) => (empty ? part === "trades" : part === view);
   return (
     <>
       <header className="page-head">
@@ -288,9 +315,7 @@ export function Portfolio() {
           <Kinds />
         </div>
         <p>
-          {DEMO
-            ? "A made-up example with simulated prices. The full app works out your own trades."
-            : "Your trades are saved only on this computer. Only the tickers are sent out, to look up prices and filings."}
+          Your trades are saved only on this computer. Only the tickers are sent out, to look up prices and filings.
         </p>
       </header>
       {error && <Failed message={error} retry={reload} />}
@@ -301,47 +326,64 @@ export function Portfolio() {
           ))}
         </ul>
       )}
-      <Summary data={data} />
-      <Curve curve={data.curve} name={data.market?.name} />
-      <Holdings rows={data.holdings} />
-      <ReallyOwned path="/portfolio/inside" holdings={data.holdings} />
-      <Spread data={data} />
-      {data.holdings.length > 0 && (
-        <section>
-          <h2>Why you own them</h2>
+      {!empty && <Views view={view} />}
+      {on("overview") && !empty && (
+        <>
+          <Summary data={data} />
+          <Curve curve={data.curve} name={data.market?.name} />
+          <Holdings rows={data.holdings} />
+          <Holdings rows={data.sold} sold />
           <p className="fine">
-            Write down your reason, and what would prove you wrong. It is easier to decide now than when the price is
-            moving.
+            Dividends count on the day the price drops for them, before tax. The average cost is a plain average, which may
+            differ from the figure your broker uses for tax. Cash in your account is not included.
           </p>
-          {data.holdings.map((h) => (
-            <Reason key={h.symbol} symbol={h.symbol} heading={<h3>{h.symbol}</h3>} />
-          ))}
-        </section>
+        </>
       )}
-      <Holdings rows={data.sold} sold />
-      <section>
-        <div className="chart-head">
-          <h2>{empty ? "Add your trades" : "Trades"}</h2>
-          {!DEMO && !empty && (
-            <a href="/api/portfolio/copy" download>
-              Save a copy
-            </a>
-          )}
-        </div>
-        {!DEMO && (
-          <>
-            <AddTrade done={reload} />
-            <ImportFile done={reload} />
-          </>
-        )}
-        {problem && <Failed message={problem} />}
-        {!empty && (
-          <details>
-            <summary>
-              All {data.trades.length} {data.trades.length === 1 ? "trade" : "trades"}
-            </summary>
-            <Trades trades={data.trades} remove={DEMO ? undefined : (t) => remove(`/portfolio/trades/${t.id}`)} />
-            {!DEMO && (
+      {on("risk") && (
+        <>
+          <Falls holdings={data.holdings} />
+          <ReallyOwned path="/portfolio/inside" holdings={data.holdings} />
+          <Spread data={data} />
+        </>
+      )}
+      {on("dividends") && <Income holdings={data.holdings} />}
+      {on("selling") && data.holdings.length > 0 && (
+        <>
+          <SellCheck holdings={data.holdings} />
+          <section>
+            <h2>Why you own them</h2>
+            <p className="fine">
+              Write down your reason, and what would prove you wrong. It is easier to decide now than when the price is
+              moving.
+            </p>
+            {data.holdings.map((h) => (
+              <Reason key={h.symbol} symbol={h.symbol} heading={<h3>{h.symbol}</h3>} />
+            ))}
+          </section>
+        </>
+      )}
+      {!empty && !data.holdings.length && view !== "overview" && view !== "trades" && (
+        <p>You own no shares now, so there is nothing to show here.</p>
+      )}
+      {on("trades") && (
+        <section>
+          <div className="chart-head">
+            <h2>{empty ? "Add your trades" : "Trades"}</h2>
+            {!empty && (
+              <a href="/api/portfolio/copy" download>
+                Save a copy
+              </a>
+            )}
+          </div>
+          <AddTrade done={reload} />
+          <ImportFile done={reload} />
+          {problem && <Failed message={problem} />}
+          {!empty && (
+            <details>
+              <summary>
+                All {data.trades.length} {data.trades.length === 1 ? "trade" : "trades"}
+              </summary>
+              <Trades trades={data.trades} remove={(t) => remove(`/portfolio/trades/${t.id}`)} />
               <p className="actions">
                 <button
                   type="button"
@@ -352,14 +394,10 @@ export function Portfolio() {
                   Delete all trades
                 </button>
               </p>
-            )}
-          </details>
-        )}
-      </section>
-      <p className="fine">
-        Dividends count on the day the price drops for them, before tax. The average cost is a plain average, which may
-        differ from the figure your broker uses for tax. Cash in your account is not included.
-      </p>
+            </details>
+          )}
+        </section>
+      )}
     </>
   );
 }

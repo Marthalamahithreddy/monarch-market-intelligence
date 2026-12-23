@@ -5,6 +5,14 @@ import time
 from collections.abc import Callable
 from functools import wraps
 
+_all: list[dict] = []
+
+
+def clear_all() -> None:
+    """Forget every answer, for when a setting changes what the answers should be."""
+    for values in _all:
+        values.clear()
+
 
 def ttl_cache(seconds: float, maxsize: int = 128) -> Callable:
     """Cache results per argument set. Concurrent calls for the same key share one fetch.
@@ -33,6 +41,7 @@ def ttl_cache(seconds: float, maxsize: int = 128) -> Callable:
                 return result
 
         wrapper.clear = values.clear
+        _all.append(values)
         return wrapper
 
     return decorate

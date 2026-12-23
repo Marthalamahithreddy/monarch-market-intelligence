@@ -2,10 +2,11 @@ import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Change, Failed, Loading } from "../components/Bits";
 import { LineChart, type Series } from "../components/LineChart";
-import { type Backtest, DEMO, request, type Strategy, useApi } from "../lib/api";
+import { type Backtest, request, type Strategy, useApi } from "../lib/api";
 import { day, money, number, percent } from "../lib/format";
+import { Help } from "../components/Help";
 
-const FIRST = DEMO ? "AAPL" : "SPY";
+const FIRST = "SPY";
 const dollars = (v: number) => `$${number(v, 0)}`;
 
 function heat(value: number | null): string {
@@ -60,7 +61,7 @@ function Results({ symbol, info, test }: { symbol: string; info: Strategy; test:
       <section>
         <h2 className="verdict">{verdict(symbol, info.label, test)}</h2>
         <p className="prose">
-          {DEMO && "Run on simulated prices. "}Tested from {day(test.curve[1].date)} to {day(test.curve.at(-1)!.date)}, using only settings picked from earlier
+          Tested from {day(test.curve[1].date)} to {day(test.curve.at(-1)!.date)}, using only settings picked from earlier
           years. {test.trades.length} trades
           {test.win_rate != null && `, ${percent(test.win_rate, 0)} made money`}. Each buy and sell cost{" "}
           {percent(test.fee_pct, 2)}.
@@ -196,7 +197,6 @@ function Results({ symbol, info, test }: { symbol: string; info: Strategy; test:
 
 export function Tester() {
   const { data: strategies, error: listError, reload } = useApi<Record<string, Strategy>>("/strategies");
-  const { data: tests } = useApi<string[]>(DEMO ? "/tests" : null);
   const [params, setParams] = useSearchParams();
   const [symbol, setSymbol] = useState(params.get("symbol") ?? FIRST);
   const [name, setName] = useState(params.get("strategy") ?? "breakout");
@@ -229,7 +229,7 @@ export function Tester() {
   return (
     <>
       <header className="page-head">
-        <h1>Strategy tester</h1>
+        <h1>Strategy tester <Help id="tester" /></h1>
         <p>See whether a trading rule would have beaten simply holding the stock, on years it had not seen.</p>
       </header>
       <form
@@ -241,23 +241,15 @@ export function Tester() {
       >
         <label>
           Ticker
-          {DEMO ? (
-            <select value={symbol} onChange={(e) => setSymbol(e.target.value)}>
-              {tests?.map((t) => (
-                <option key={t}>{t}</option>
-              ))}
-            </select>
-          ) : (
-            <input
-              value={symbol}
-              onChange={(e) => setSymbol(e.target.value)}
-              required
-              pattern="[A-Za-z][A-Za-z0-9.\-]{0,9}"
-              title="A US ticker, such as SPY or AAPL"
-              autoCapitalize="characters"
-              spellCheck={false}
-            />
-          )}
+          <input
+            value={symbol}
+            onChange={(e) => setSymbol(e.target.value)}
+            required
+            pattern="[A-Za-z][A-Za-z0-9.\-]{0,9}"
+            title="A US ticker, such as SPY or AAPL"
+            autoCapitalize="characters"
+            spellCheck={false}
+          />
         </label>
         <label>
           Strategy
@@ -269,28 +261,16 @@ export function Tester() {
             ))}
           </select>
         </label>
-        {!DEMO && (
-          <label>
-            Fee per trade, %
-            <input
-              type="number"
-              min="0"
-              max="1"
-              step="0.01"
-              value={fee}
-              onChange={(e) => setFee(e.target.value)}
-              required
-            />
-          </label>
-        )}
+        <label>
+          Fee per trade, %
+          <input type="number" min="0" max="1" step="0.01" value={fee} onChange={(e) => setFee(e.target.value)} required />
+        </label>
         <button type="submit" className="primary" disabled={state.busy}>
           {state.busy ? "Testing" : "Run test"}
         </button>
       </form>
       {strategies?.[name] && <p className="prose rule">{strategies[name].rule}</p>}
-      {state.busy && (
-        <Loading>{DEMO ? "Testing." : "Testing. The first run after starting the app takes about 10 seconds."}</Loading>
-      )}
+      {state.busy && <Loading>Testing. The first run after starting the app takes about 10 seconds.</Loading>}
       {state.error && <Failed message={state.error} />}
       {shown && <Results symbol={state.symbol!} info={shown} test={state.test!} />}
     </>

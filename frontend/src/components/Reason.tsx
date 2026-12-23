@@ -1,5 +1,5 @@
 import { type ReactNode, useState } from "react";
-import { type ConditionKind, DEMO, type Note, request, useApi } from "../lib/api";
+import { type ConditionKind, type Note, request, useApi } from "../lib/api";
 import { compact, day, money, percent } from "../lib/format";
 import { Failed } from "./Bits";
 
@@ -22,7 +22,7 @@ function latest(kind: ConditionKind, value: number): string {
   return KINDS[kind].unit === "money" ? money(value) : percent(value, 1, change);
 }
 
-function Conditions({ note }: { note: Note }) {
+export function Conditions({ note }: { note: Note }) {
   return (
     <ul className="plain conditions">
       {note.conditions.map((c) => (
@@ -151,7 +151,6 @@ export function Reason({ symbol, heading }: { symbol: string; heading: ReactNode
   const [editing, setEditing] = useState(false);
   if (loading) return null;
   if (error) return <Failed message={error} retry={reload} />;
-  if (DEMO && !data) return null;
   return (
     <div className="reason">
       {heading}
@@ -168,11 +167,9 @@ export function Reason({ symbol, heading }: { symbol: string; heading: ReactNode
         <>
           {data && <p className="prose own-words">{data.text}</p>}
           {data && <Conditions note={data} />}
-          {!DEMO && (
-            <button type="button" className={data ? "link" : undefined} onClick={() => setEditing(true)}>
-              {data ? "Edit" : "Write down your reason"}
-            </button>
-          )}
+          <button type="button" className={data ? "link" : undefined} onClick={() => setEditing(true)}>
+            {data ? "Edit" : "Write down your reason"}
+          </button>
         </>
       )}
     </div>

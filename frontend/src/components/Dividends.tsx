@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { DEMO, type Dividends as Data, type Profile, useApi } from "../lib/api";
+import { SITE, type Dividends as Data, type Profile, useApi } from "../lib/api";
 import { compact, day, money, number, percent } from "../lib/format";
+import { Help } from "./Help";
 
 const TIMES: Record<number, string> = { 1: "once a year", 2: "twice a year", 4: "every three months", 12: "every month" };
 const OF = {
@@ -32,7 +33,7 @@ function Years({ years, stopped }: { years: Pays["years"]; stopped: boolean }) {
           {now.extra > 0 && `, ${money(now.extra)} of it extra`}{" "}
           <time>
             {now.year}
-            {!DEMO && shown === years.length - 1 && !stopped && " so far"}
+            {!SITE && shown === years.length - 1 && !stopped && " so far"}
           </time>
         </span>
       </figcaption>
@@ -90,7 +91,7 @@ function points(name: string, pays: Pays, data: Data): string[] {
 }
 
 /** Whether the company pays its owners, whether it has cut that, and whether it can afford it. */
-export function Dividends({ symbol, profile }: { symbol: string; profile: Profile }) {
+export function Dividends({ symbol, profile }: { symbol: string; profile: Pick<Profile, "name"> }) {
   const { data } = useApi<Data>(`/company/${symbol}/dividends`);
   const pays = data?.pays;
   if (!data || !pays) return null;
@@ -100,7 +101,7 @@ export function Dividends({ symbol, profile }: { symbol: string; profile: Profil
   const often = TIMES[pays.times];
   return (
     <section>
-      <h2 data-part="Dividends">Dividends</h2>
+      <h2 data-part="Dividends">Dividends <Help id="dividends" /></h2>
       <div className="payout">
         <div>
           <p className="prose">
@@ -108,6 +109,10 @@ export function Dividends({ symbol, profile }: { symbol: string; profile: Profil
               <>
                 {profile.name} pays no dividend now. The last one was {money(pays.last.amount)} a share in{" "}
                 {day(pays.last.day, "month")}.
+              </>
+            ) : SITE ? (
+              <>
+                It paid <strong>{money(pays.last12)}</strong> a share in its financial year to {day(pays.last.day, "month")}.
               </>
             ) : (
               <>
@@ -118,10 +123,12 @@ export function Dividends({ symbol, profile }: { symbol: string; profile: Profil
           </p>
           {!pays.stopped && (
             <dl className="facts">
-              <div>
-                <dt>Share of the price, a year</dt>
-                <dd>{percent(pays.yield, 2)}</dd>
-              </div>
+              {!SITE && (
+                <div>
+                  <dt>Share of the price, a year</dt>
+                  <dd>{percent(pays.yield, 2)}</dd>
+                </div>
+              )}
               {pays.raised > 1 && (
                 <div>
                   <dt>Raised every year for</dt>
@@ -167,8 +174,8 @@ export function Dividends({ symbol, profile }: { symbol: string; profile: Profil
             .{" "}
           </>
         )}
-        {DEMO
-          ? "Payments are each financial year's total from SEC filings, set against a simulated price."
+        {SITE
+          ? "Payments are each financial year's total, from SEC filings."
           : "Payments are from Yahoo Finance, adjusted for later stock splits."}
       </p>
     </section>

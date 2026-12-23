@@ -2,9 +2,32 @@
 
 [![Tests](https://github.com/Marthalamahithreddy/monarch-market-intelligence/actions/workflows/tests.yml/badge.svg)](https://github.com/Marthalamahithreddy/monarch-market-intelligence/actions/workflows/tests.yml)
 
-A stock research app for everyday investors. Screen the S&P 500, see what a company changed in its latest SEC reports, read its financials with a link from each number to its filing, get alerts that show what else happened that day, track your own trades and the reasons behind them, practise with pretend money at real prices, and test trading rules on years they have not seen.
+A stock research app for everyday investors, with live US prices. It runs on your own computer, is free, and explains itself as you go: every section has a small **?**, and a searchable guide covers the rest.
 
-**[Try the live demo](https://marthalamahithreddy.github.io/monarch-market-intelligence/)**, or go straight to [what changed at Meta](https://marthalamahithreddy.github.io/monarch-market-intelligence/#/changes/META). The demo uses real SEC reports and financials for 48 large companies, and simulated prices. Alerts and live prices need the full app. See the [latest release](https://github.com/Marthalamahithreddy/monarch-market-intelligence/releases/latest) for what is new.
+See what moves a stock, what it could return and why that may be wrong, what a company changed in its latest SEC reports, and what your own shares would have lost in the last three big falls.
+
+## Get the live app
+
+1. Download **MMI.zip** for Mac or Windows from the [releases page](https://github.com/Marthalamahithreddy/monarch-market-intelligence/releases), and unzip it. It comes with the next release. Until then, [run it from the code](#run-it-from-the-code).
+2. Double-click **Start MMI**. The first time, it downloads about 300 MB and takes a few minutes. Then it opens in your browser.
+3. Add your name and email when the app asks. The SEC wants a contact from every program that reads its filings, and it is the only one to receive them.
+
+There is no account to create and no key to buy. Your trades and notes stay on your computer, outside the downloaded folder, so a newer copy finds them again.
+
+**If your computer blocks it:** MMI is not signed with a paid Apple or Microsoft certificate. On a Mac, open System Settings, then Privacy & Security, scroll down and choose Open Anyway. On Windows, choose More info, then Run anyway.
+
+**Just looking?** The [website](https://marthalamahithreddy.github.io/monarch-market-intelligence/) needs no download. It shows the S&P 500 at its last close and a delayed price chart of any US stock, both by TradingView, and what 48 large companies told the SEC: their accounts, warning signs, insider buying and [what changed in their reports](https://marthalamahithreddy.github.io/monarch-market-intelligence/#/changes/META). Everything else on this page needs the app.
+
+[![The website, with the S&P 500 in TradingView's map](docs/mmi-website.png)](https://marthalamahithreddy.github.io/monarch-market-intelligence/)
+
+### What is real
+
+| | Where | How it is marked |
+|---|---|---|
+| **Real** | The app's prices, company accounts, filings and your own trades | No mark. Accounts link to their filing |
+| **Estimate** | Outlook, What if it falls, What you really own, coming dividends and dates | A dashed mark: estimate or expected |
+| **Pretend money** | The practice portfolio only, at real prices | "Pretend money" beside its title |
+| **Delayed** | TradingView's charts, on the website only. Its map shows the last full trading day | "Delayed" or "end of day" under each |
 
 ![Market map filtered to large companies above their 200-day average](docs/mmi-market.png)
 
@@ -12,7 +35,7 @@ A stock research app for everyday investors. Screen the S&P 500, see what a comp
 
 A monarch butterfly is a good picture of how markets work, and of what this app tries to do.
 
-- **Small changes matter.** The meteorologist Edward Lorenz asked whether a butterfly's wings in Brazil could set off a tornado in Texas. His point was that tiny changes can have large effects that nobody can predict. So MMI does not predict. It shows you the small changes: a reworded risk, a new debt, a director buying shares.
+- **Small changes matter.** The meteorologist Edward Lorenz asked whether a butterfly's wings in Brazil could set off a tornado in Texas. His point was that tiny changes can have large effects that nobody can predict. So MMI shows you the small changes: a reworded risk, a new debt, a director buying shares. Its one look ahead, the Outlook, is marked as an estimate and says how far off it could be.
 - **The journey is longer than one life.** Monarchs migrate up to 3,000 miles, and it takes several generations to complete the round trip. Investing rewards the same patience, so MMI shows ten years of a company, not only today's price.
 - **Companies change form.** A caterpillar becomes a butterfly out of sight. A company can change just as quietly, in the pages of its reports. The app compares each report with the last one, and checks your own reasons against it.
 
@@ -25,6 +48,12 @@ The market map borrows the monarch's wing: cells of colour that shrink to small 
 **Company pages.** A price chart from the last day to five years, coloured by whether the price is above or below where it started. The stock's return next to the S&P 500's. Up to ten years of statements from SEC filings, margins, free cash flow, share count, and how its valuation has changed. A short profile says what the company does, when it was founded, where it is based and how many people work there, with its products, divisions and customers sorted into lists. Compare up to five companies side by side.
 
 ![Apple's page, with its price to earnings shown as high next to its own past](docs/mmi-company.png)
+
+**Outlook.** Bullish, about average or bearish, over the next five years. It is an estimate built on two numbers you can change: how fast profit grows, and what people will pay for it. Beside the answer stand its range, how sure it is, what speaks for and against it, and what could go wrong. Confidence is never better than medium.
+
+![Microsoft's outlook, with the two numbers behind it](docs/mmi-outlook.png)
+
+**What moves this stock.** Whether oil, interest rates or the dollar have really moved it over ten years, after taking out what the whole market did. If there is no steady link, it says so.
 
 **Is that normal?** Under the headline numbers, the company page says whether they are usual. The price to earnings is set against the company's own past five years and against similar companies, the day's move against how far the price usually goes, and the company's value against the rest of the S&P 500.
 
@@ -50,6 +79,14 @@ The market map borrows the monarch's wing: cells of colour that shrink to small 
 
 **Portfolio.** Import your trades from a CSV file or type them in. See your true yearly return with dividends and fees, what the same money would be worth in an S&P 500 fund, and how much depends on one stock. Your trades stay in a file on your computer, and you can save a copy at any time.
 
+**What if it falls?** Takes the shares you own today through 2008, 2020 and 2022, and shows what you would have lost and how long it took to recover.
+
+![A made-up portfolio in the 2020 crash](docs/mmi-falls.png)
+
+**Dividend calendar.** What your shares should pay you over the next year, month by month, with announced payments told apart from expected ones.
+
+**Sell check.** Before you sell: your gain, which shares are held for over a year, the dates coming up, and the reason you wrote when you bought. It never says whether to sell.
+
 If you own funds, **What you really own** opens them up. Owning Apple and an S&P 500 fund means owning Apple twice, so it shows how much of your money is in each company, directly and through funds.
 
 ![A made-up portfolio with its two funds opened up](docs/mmi-inside.png)
@@ -64,6 +101,10 @@ If you own funds, **What you really own** opens them up. Owning Apple and an S&P
 
 **Strategy tester.** Three trading rules, each tested against buying and holding the stock after fees.
 
+**Guide.** What every part of the app does, why it matters and how to read it, starting with what a share is. It has contents, a search and an index, prints as a PDF, and is one click away from every **?**. A test fails if a feature is missing from it.
+
+![The guide](docs/mmi-guide.png)
+
 **Make it your own.** Fold the sidebar down to icons, or move it to the right. In Settings, pick a theme or any colour on the wheel, and set the background, spacing, text size, corners, animation and contrast. MMI works out readable shades for light and dark, whatever colour you choose. Prices keep their own colours, and two of the three pairs suit red-green colour blindness.
 
 A clock at the top right shows your own time. Settings can add up to three more places, or replace it with one: someone in California can keep New York time in view. It never changes the times shown with stocks, which are always New York's.
@@ -76,20 +117,19 @@ Press ⌘K, or Ctrl K, to find any company or page. The app works on phones.
 
 ![Ten years of Nvidia financials, each number linked to its SEC filing](docs/mmi-financials.png)
 
-## Run it
+## Run it from the code
 
 You need [uv](https://docs.astral.sh/uv/) and [Bun](https://bun.sh).
 
 ```sh
-cp .env.example .env    # then put your name and email in it
-./start.sh              # http://127.0.0.1:8000
+./start.sh              # builds the pages and serves http://127.0.0.1:8000
 ```
 
-The SEC asks automated clients for a contact, so `SEC_IDENTITY` is sent to the SEC with each request and nowhere else. Without it, the app uses Yahoo Finance's shorter history and says so. No API keys are needed.
+Add your SEC contact in Settings, or copy `.env.example` to `.env` and put it there. Without one, the app uses Yahoo Finance's shorter history and says so. A copy made with git keeps its trades and notes in its own `data` folder. A downloaded one keeps them in `~/Library/Application Support/MMI` on a Mac and `%LOCALAPPDATA%\MMI` on Windows.
 
 ### Alerts when the browser is closed
 
-Add the Telegram or email settings from `.env.example` to your `.env` file. While the app is running, it checks every 15 minutes. To get alerts when it is not:
+Copy `.env.example` to `.env`, in the app's folder or in the folder with your trades, and add the Telegram or email settings. While the app is running, it checks every 15 minutes. To get alerts when it is not:
 
 ```sh
 cd backend
@@ -108,13 +148,13 @@ uv run pytest                   # tests, no network needed
 uv run python check_feeds.py    # calls every data source once
 ```
 
-### The demo
+### The website
 
-`frontend/demo-data` holds saved data for a static version that needs no server. Its company financials are real, from SEC filings. **Its prices are simulated**, because Yahoo's may not be republished. The numbers come from this same Python code, run on simulated prices by `backend/make_demo.py`.
+The app's own prices come from Yahoo, which may not be republished, so the website has none. Its map and charts are [TradingView's free widgets](https://www.tradingview.com/widget/), which load from their servers. Everything else is saved data from SEC filings in `frontend/site-data`, made by the same Python code as the app's.
 
 ```sh
-cd backend && uv run python make_demo.py     # rebuild the data (needs SEC_IDENTITY). Add --changes, --insiders or --signs for one part
-cd frontend && bun run build:demo            # writes a static site to dist-demo/
+cd backend && uv run python make_site.py     # rebuild the data. Add --companies, --changes, --insiders or --signs for one part
+cd frontend && bun run build:site            # writes the website to dist-site/
 ```
 
 ## How it works
@@ -143,6 +183,8 @@ flowchart LR
     PR[practice.py]
     FU[funds.py]
     NO[normal.py + dividends.py]
+    OU[outlook.py + drivers.py]
+    PL[falls.py + income.py + selling.py]
     AL[alerts.py]
     DB[(SQLite: screens, watchlist, trades, practice, notes)]
     P[(Parquet: price history)]
@@ -152,7 +194,8 @@ flowchart LR
   SEC --> FIN & CH & WL & IN & SG & EA
   Y --> M & FIN & EA
   WL & PF & IN & SG --> NW
-  M & FIN --> PF & NO
+  M & FIN --> PF & NO & OU
+  M & PF --> PL
   SEC --> FU
   M & PF --> PR
   PF & PR --> FU
@@ -161,7 +204,7 @@ flowchart LR
   M --> SC & ST & FIN & WL
   M <--> P
   SC & WL & PF & PR <--> DB
-  FIN & SC & ST & WL & CH & PF & IN & SG & EA & NW & TR & PR & FU & NO --> UI
+  FIN & SC & ST & WL & CH & PF & IN & SG & EA & NW & TR & PR & FU & NO & OU & PL --> UI
   WL & PF & IN & SG & EA --> AL --> MSG
 ```
 
@@ -196,6 +239,20 @@ A quarterly report gives cash flow only from the start of the year, so `financia
 ### Returns that count everything
 
 `portfolio.py` restates old trades in today's shares, so a purchase before a split still adds up. Yahoo also records spin-offs as splits with odd ratios, such as GE's 1281:1000, which would invent shares nobody owns. The app tells the two apart. The comparison puts each payment into the index fund on the same day, with dividends reinvested, and takes money out when you did.
+
+### An outlook that admits what it does not know
+
+`outlook.py` adds up three things over five years: growth in profit, a move halfway back to the share's usual price to earnings, and dividends.
+
+- Forecast growth is pulled towards 6% a year, because fast growth seldom lasts, and unusual years are averaged out.
+- Bullish means 10% a year or more, about what the S&P 500 has returned. Bearish means less than a ten-year government bond pays.
+- Confidence is low when a small change in either number would change the answer, when profits jump about, or when the result looks too good.
+- The price trend is shown but does not count. Over 15 years and 500 of today's S&P 500 companies, rising shares beat the index a year later 50% of the time, and falling ones 51%.
+- Funds, companies without a steady profit, and property companies get no outlook, with the reason.
+
+### Links that are not coincidence
+
+`drivers.py` compares weekly moves with oil, the ten-year interest rate and the dollar, after removing the market's own move. A link must be strong over ten years, hold in each half of them, and show in most of the weeks when oil, rates or the dollar moved a lot. With made-up stocks that follow nothing, it found 5 links in 4,500 chances.
 
 ### Practice orders that behave like real ones
 
@@ -249,7 +306,10 @@ The tests check this. They change future prices and confirm past results stay th
 
 ## Limits
 
-- Prices can be delayed or wrong, and Yahoo's data is for personal use. A public version would need a licensed source.
+- Prices can be delayed or wrong, and Yahoo's data is for personal use. That is why the app runs on your computer, and the website shows TradingView's charts, which are delayed.
+- The outlook is an estimate from a few numbers. It knows nothing about a new product, a lawsuit or a war.
+- What if it falls uses past falls. The next one will be different. A share that was not listed yet is assumed to follow the S&P 500.
+- Sell check uses general US tax rules. It is not tax advice.
 - The screener covers today's S&P 500. The strategy tester runs on one stock at a time, so choosing a stock you already know did well flatters the result.
 - A stop loss or target is checked from the day after a trade opens, because daily prices do not show what happened first within a day.
 - Figures are as each company reported them, so they can differ from sites that adjust them. Operating income includes one-off charges, and debt leaves out most leases. Disney reports segment operating income under the usual label, so its figure is higher than elsewhere.
@@ -266,4 +326,4 @@ The tests check this. They change future prices and confirm past results stay th
 
 ## Built with
 
-[edgartools](https://github.com/dgunning/edgartools), [yfinance](https://github.com/ranaroussi/yfinance), [FinanceDatabase](https://github.com/JerBouma/FinanceDatabase), [vectorbt](https://github.com/polakowo/vectorbt) (free to use, but its licence does not allow selling it), [Lightweight Charts](https://github.com/tradingview/lightweight-charts) by TradingView, D3, FastAPI and React.
+[edgartools](https://github.com/dgunning/edgartools), [yfinance](https://github.com/ranaroussi/yfinance), [FinanceDatabase](https://github.com/JerBouma/FinanceDatabase), [vectorbt](https://github.com/polakowo/vectorbt) (free to use, but its licence does not allow selling it), [Lightweight Charts](https://github.com/tradingview/lightweight-charts) and the website's widgets by TradingView, D3, FastAPI and React.

@@ -23,6 +23,7 @@ const CHOICES = {
   contrast: ["system", "standard", "more"],
   spacing: ["normal", "relaxed"],
   letters: ["standard", "plain"],
+  help: ["show", "hide"],
   start: ["/", "/watchlist", "/portfolio"],
   range: ["1 year", "6 months", "5 years"],
   clock: ["on", "off"],

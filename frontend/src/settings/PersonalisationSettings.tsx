@@ -1,3 +1,4 @@
+import { SITE } from "../lib/api";
 import { Choose } from "./Setting";
 
 export function PersonalisationSettings() {
@@ -22,15 +23,25 @@ export function PersonalisationSettings() {
         options={{ system: "Follow my computer", full: "Full", subtle: "Subtle", none: "None" }}
       />
       <Choose
-        of="start"
-        title="Open the app on"
-        options={{ "/": "Market", "/watchlist": "Watchlist", "/portfolio": "Portfolio" }}
+        of="help"
+        title="Help marks"
+        hint="The small ? beside a term or a heading, which explains it."
+        options={{ show: "Show", hide: "Hide" }}
       />
-      <Choose
-        of="range"
-        title="Price charts start with"
-        options={{ "6 months": "6 months", "1 year": "1 year", "5 years": "5 years" }}
-      />
+      {!SITE && (
+        <>
+          <Choose
+            of="start"
+            title="Open the app on"
+            options={{ "/": "Market", "/watchlist": "Watchlist", "/portfolio": "Portfolio" }}
+          />
+          <Choose
+            of="range"
+            title="Price charts start with"
+            options={{ "6 months": "6 months", "1 year": "1 year", "5 years": "5 years" }}
+          />
+        </>
+      )}
     </section>
   );
 }

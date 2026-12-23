@@ -1,5 +1,6 @@
 import type { Normal, Profile } from "../lib/api";
 import { money, number, percent } from "../lib/format";
+import { Help } from "./Help";
 import { Popover } from "./Popover";
 
 const place = (n: number) => {
@@ -94,5 +95,27 @@ export function UsualPrice({ of, profile }: { of?: Normal; profile: Profile }) {
         </div>
       )}
     </Popover>
+  );
+}
+
+const wait = (days: number) => {
+  if (days < 14) return `${Math.round(days)} days`;
+  if (days < 75) return `${Math.round(days / 7)} weeks`;
+  if (days < 700) return `${Math.round(days / 30.44)} months`;
+  return `${number(days / 365.25, 1)} years`;
+};
+
+/** How far below its high the price is, and what followed the last times it was that far down. */
+export function Dip({ of }: { of?: Normal }) {
+  if (!of?.dip) return null;
+  const { below, times, days, years } = of.dip;
+  return (
+    <p className="dip">
+      It is {percent(-below, 0)} below its highest close in {years} years.{" "}
+      {times === 0 || days == null
+        ? "It had not been this far down in that time, so there is nothing to compare it with."
+        : `It had been this far down ${times === 1 ? "once" : `${times} times`} before, and ${times === 1 ? "took" : "typically took"} ${wait(days)} to reach a new high. That does not mean it will again.`}{" "}
+      <Help id="dip" />
+    </p>
   );
 }

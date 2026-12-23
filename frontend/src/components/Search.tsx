@@ -3,16 +3,18 @@ import { request } from "../lib/api";
 import { Icon } from "./Icons";
 import { type Company, forget, recent } from "../lib/recent";
 
-type Page = { to: string; full: string };
-type Item = { key: string; company?: Company; page?: Page };
+type Page = { to: string; full: string; words?: string[] };
+type Item = { key: string; company?: Company; page?: Page; kind?: string };
 const find = (text: string, signal?: AbortSignal) =>
   request<Company[]>(`/search?q=${encodeURIComponent(text)}`, { signal });
+const EXPLAINED = 3;
 const SHORTCUT = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl K";
 
 export function Search({
   label,
   placeholder,
   pages,
+  guide = [],
   onPick,
   onPage,
 }: {
@@ -20,6 +22,8 @@ export function Search({
   placeholder: string;
   /** Makes this the app's main search: it also finds pages, lists recent companies and has a shortcut. */
   pages?: readonly Page[];
+  /** Parts of the guide. They come last, so that they never stand between a ticker and its company. */
+  guide?: readonly Page[];
   onPick: (symbol: string) => void;
   onPage?: (to: string) => void;
 }) {
@@ -67,10 +71,13 @@ export function Search({
   }, [typed]);
 
   const matching = typed.length > 1 ? (pages ?? []).filter((p) => p.full.toLowerCase().includes(typed.toLowerCase())) : [];
+  const says = (text: string) => text.toLowerCase().includes(typed.toLowerCase());
+  const explained = typed.length > 2 ? guide.filter((g) => says(g.full) || g.words?.some(says)).slice(0, EXPLAINED) : [];
   const companies = typed ? found.companies : lately;
   const items: Item[] = [
     ...matching.map((page) => ({ key: page.to, page })),
     ...companies.map((company) => ({ key: company.symbol, company })),
+    ...explained.map((page) => ({ key: page.to, page, kind: "Guide" })),
   ];
 
   function choose(item: Item) {
@@ -172,7 +179,7 @@ export function Search({
               >
                 {item.page ? (
                   <>
-                    <strong>{item.page.full}</strong> <span>Page</span>
+                    <strong>{item.page.full}</strong> <span>{item.kind ?? "Page"}</span>
                   </>
                 ) : (
                   <>

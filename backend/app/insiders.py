@@ -260,7 +260,9 @@ def collect(filings: list[dict], history: dict | None, since: str) -> dict:
 @ttl_cache(15 * 60)
 def insiders(symbol: str, days: int = YEAR) -> dict:
     if not sec_identity():
-        raise market.DataUnavailable("Insider purchases come from the SEC. Set SEC_IDENTITY in .env to see them.")
+        raise market.DataUnavailable(
+            "Insider purchases come from the SEC. Add your SEC contact in Settings to see them."
+        )
     try:
         filings, unread = _download(symbol, days)
     except Exception as exc:

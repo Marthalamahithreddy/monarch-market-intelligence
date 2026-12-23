@@ -18,27 +18,32 @@ from . import (
     changes,
     config,
     dividends,
+    drivers,
     earnings,
     events,
+    falls,
     feeds,
     financials,
     funds,
+    income,
     insiders,
     journal,
     market,
     news,
     normal,
+    outlook,
     portfolio,
     practice,
     screener,
     screens,
+    selling,
     signs,
     strategy,
     trend,
     upcoming,
     watchlist,
 )
-from .cache import ttl_cache
+from .cache import clear_all, ttl_cache
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 logging.getLogger("edgar").setLevel(logging.WARNING)  # it describes every page it reads
@@ -162,6 +167,11 @@ class Backtest(BaseModel):
 class Reminders(BaseModel):
     remind: bool
     reason: bool
+
+
+class Contact(BaseModel):
+    name: str = Field(max_length=80)
+    email: str = Field(max_length=120)
 
 
 class Threshold(BaseModel):
@@ -326,6 +336,21 @@ def portfolio_inside():
     return funds.of_portfolio(portfolio.view()["holdings"])
 
 
+@app.get("/api/portfolio/falls")
+def portfolio_falls():
+    return falls.of_portfolio(portfolio.view()["holdings"])
+
+
+@app.get("/api/portfolio/income")
+def portfolio_income():
+    return income.of_portfolio(portfolio.view()["holdings"])
+
+
+@app.get("/api/portfolio/sell/{symbol}")
+def sell_check(symbol: Ticker, shares: Annotated[float | None, Query(allow_inf_nan=False)] = None):
+    return selling.check(symbol.upper().replace(".", "-"), shares)
+
+
 @app.get("/api/practice")
 def get_practice():
     return practice.view()
@@ -420,6 +445,20 @@ def company_normal(symbol: Ticker):
     return normal.normal(symbol.upper())
 
 
+@app.get("/api/company/{symbol}/outlook")
+def company_outlook(
+    symbol: Ticker,
+    growth: Annotated[float | None, Query(ge=-30, le=50, allow_inf_nan=False)] = None,
+    later: Annotated[float | None, Query(ge=2, le=150, allow_inf_nan=False)] = None,
+):
+    return outlook.outlook(symbol.upper(), growth, later)
+
+
+@app.get("/api/company/{symbol}/drivers")
+def company_drivers(symbol: Ticker):
+    return drivers.drivers(symbol.upper())
+
+
 @app.get("/api/company/{symbol}/dividends")
 def company_dividends(symbol: Ticker):
     return dividends.dividends(symbol.upper())
@@ -462,7 +501,18 @@ def status():
         "alerts": list(alerts.channels()),
         "backup": bool(config.setting("ALPHA_VANTAGE_KEY")),
         "sec": bool(config.sec_identity()),
+        "contact": config.contact_from(),
     }
+
+
+@app.put("/api/contact", status_code=204)
+def save_contact(body: Contact):
+    """The contact that the SEC asks for. It is never sent back to the page."""
+    try:
+        config.save_contact(body.name, body.email)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    clear_all()  # answers worked out without the filings
 
 
 def _compare_one(symbol: str) -> dict:

@@ -2,6 +2,7 @@ import { Fragment } from "react";
 import { Link } from "react-router-dom";
 import { type Holding, type Inside, useApi } from "../lib/api";
 import { day, percent } from "../lib/format";
+import { Help } from "./Help";
 
 const SHOWN = 8;
 const list = new Intl.ListFormat("en-US");
@@ -30,7 +31,7 @@ export function ReallyOwned({ path, holdings }: { path: string; holdings: Holdin
   ] as const;
   return (
     <section>
-      <h2>What you really own</h2>
+      <h2>What you really own <span className="sure not">estimate</span> <Help id="really-own" /></h2>
       <p className="prose">
         {twice ? (
           <>

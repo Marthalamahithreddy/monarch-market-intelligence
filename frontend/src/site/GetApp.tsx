@@ -1,0 +1,63 @@
+import { useEffect } from "react";
+import { Link, useLocation } from "react-router-dom";
+import company from "../../../docs/mmi-company.png";
+import falls from "../../../docs/mmi-falls.png";
+import outlook from "../../../docs/mmi-outlook.png";
+import portfolio from "../../../docs/mmi-portfolio.png";
+import practice from "../../../docs/mmi-practice.png";
+import watchlist from "../../../docs/mmi-watchlist.png";
+
+const HOW = "https://github.com/Marthalamahithreddy/monarch-market-intelligence#get-the-live-app";
+
+/** What the app has and this website cannot, because it needs prices of its own or a place to keep yours. */
+const PARTS = [
+  { picture: company, title: "Every US stock", text: "Its price, whether that is normal for it, and ten years of accounts on one page." },
+  { picture: outlook, title: "An outlook with reasons", text: "Bullish or bearish, how sure that is, and what could prove it wrong. Marked as an estimate." },
+  { picture: portfolio, title: "Your own portfolio", text: "Add your trades and see how they did against an S&P 500 fund. They stay on your computer." },
+  { picture: falls, title: "What if it falls", text: "What a crash like 2008 or 2020 could do to the shares you own." },
+  { picture: practice, title: "Practice with pretend money", text: "Real prices, real fees and no risk, kept apart from your own trades." },
+  { picture: watchlist, title: "A watchlist that tells you", text: "Big moves, new filings and coming results for the stocks you follow." },
+];
+/** Addresses of the app that lead here. */
+const ASKED: Record<string, string> = {
+  "/watchlist": "The watchlist",
+  "/portfolio": "The portfolio",
+  "/portfolio/practice": "The practice portfolio",
+  "/test": "The strategy tester",
+  "/status": "Data status",
+};
+
+export function GetApp() {
+  const asked = ASKED[useLocation().pathname];
+  useEffect(() => {
+    document.title = "Get the live app | MMI";
+  }, []);
+  return (
+    <>
+      <header className="page-head">
+        <h1>Get the live app</h1>
+        <p>
+          {asked && `${asked} is in the app, not on this website. `}
+          The app is free, runs on your own Mac or Windows computer, and needs no account.
+        </p>
+      </header>
+      <p className="actions">
+        <a className="button" href={HOW}>
+          See how to get it
+        </a>
+        <Link to="/guide">Read the guide</Link>
+      </p>
+      <div className="tour">
+        {PARTS.map(({ picture, title, text }) => (
+          <section key={title}>
+            <h2>{title}</h2>
+            <p>{text}</p>
+            <a href={picture} target="_blank" rel="noreferrer" aria-label={`Open the picture of ${title.toLowerCase()}`}>
+              <img src={picture} alt="" loading="lazy" />
+            </a>
+          </section>
+        ))}
+      </div>
+    </>
+  );
+}

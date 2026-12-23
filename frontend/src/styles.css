@@ -553,7 +553,7 @@ button.quiet {
 .section-bar {
   position: sticky;
   z-index: 5;
-  top: var(--note, 0px);
+  top: 0;
   display: flex;
   gap: 0.25rem;
   max-width: none;
@@ -595,19 +595,62 @@ button.quiet {
   transition: transform 0.28s var(--out);
 }
 [data-part] {
-  scroll-margin-top: calc(var(--note, 0px) + 4.5rem);
+  scroll-margin-top: 4.5rem;
 }
-.demo {
-  --note: 2.4375rem;
+/* The public website's own pages. */
+a.button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.625rem;
+  padding: 0 1rem;
+  border-radius: calc(10px * var(--round));
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 550;
+  text-decoration: none;
 }
-.demo-note {
-  position: sticky;
-  top: 0;
-  z-index: 6;
+.tradingview {
+  margin: 0;
+}
+/* Their page is written for light. Without this, a browser in dark mode puts white behind it. */
+.tradingview iframe {
+  color-scheme: light;
+}
+.tradingview figcaption {
+  margin-top: 0.375rem;
+}
+.sectors {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+  gap: 1.25rem 1.5rem;
+}
+.tour {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+  gap: 2rem 1.75rem;
+}
+.tour img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+  margin-top: 0.75rem;
+  object-position: left top;
+  border: 1px solid var(--edge);
+}
+.setup-note,
+.site-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 1.25rem;
   padding: 0.5rem var(--pad);
   font-size: 0.9375rem;
-  background: var(--gold);
-  color: var(--on-gold);
+  background: var(--band);
+}
+.contact {
+  margin-top: 1rem;
+  max-width: 44rem;
 }
 main {
   display: grid;
@@ -1933,6 +1976,414 @@ details[open]::details-content {
   box-shadow: 0 0 0 3px var(--sheet);
 }
 
+/* The ? beside a term or heading */
+button.help {
+  width: 1.25rem;
+  height: 1.25rem;
+  min-height: 0;
+  padding: 0;
+  border: 1px solid var(--edge);
+  border-radius: 50%;
+  background: none;
+  color: var(--muted);
+  font: 600 0.75rem/1 var(--font);
+  letter-spacing: 0;
+  vertical-align: middle;
+  position: relative;
+}
+/* Small to look at, large enough to press */
+button.help::after {
+  content: "";
+  position: absolute;
+  inset: -0.625rem;
+}
+button.help:is(:hover, [aria-expanded="true"]) {
+  border-color: var(--accent-text);
+  color: var(--accent-text);
+}
+.help-panel {
+  display: grid;
+  gap: 0.625rem;
+  font-size: 0.9375rem;
+}
+.help-panel p {
+  margin: 0;
+}
+
+/* Under the chart of falls */
+.dip {
+  max-width: 48rem;
+  margin-top: 0.75rem;
+}
+.worth {
+  margin-bottom: 1.25rem;
+}
+
+/* The guide: a sheet of paper with its contents beside it */
+.guide {
+  display: grid;
+  grid-template-columns: 15rem minmax(0, 50rem);
+  gap: 1rem clamp(1.5rem, 3vw, 3rem);
+  align-items: start;
+}
+.guide-tools {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 0.75rem;
+}
+.guide-tools input {
+  flex: 1;
+  max-width: 34rem;
+}
+.guide-contents {
+  position: sticky;
+  top: 1rem;
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+  font-size: 0.9375rem;
+}
+.guide-contents ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.guide-contents > ol > li {
+  margin-top: 0.875rem;
+}
+.guide-contents button.link {
+  font-weight: 650;
+  text-align: left;
+  text-decoration: none;
+}
+.guide-contents ol ol {
+  margin-top: 0.25rem;
+}
+.guide-contents a {
+  display: block;
+  padding: 0.1875rem 0.5rem;
+  border-radius: calc(6px * var(--round));
+  color: var(--muted);
+  text-decoration: none;
+}
+.guide-contents a:is(:hover, [aria-current]) {
+  background: var(--well);
+  color: var(--ink);
+}
+.guide-paper {
+  padding: clamp(1.25rem, 5vw, 4rem);
+  background: var(--sheet);
+  box-shadow: var(--near);
+  border-radius: calc(4px * var(--round));
+}
+.guide-paper header {
+  padding-bottom: 1.5rem;
+  border-bottom: 3px solid var(--ink);
+}
+.guide-paper :is(p, li) {
+  max-width: 40rem;
+}
+.guide-paper header p {
+  margin-top: 0.75rem;
+}
+.guide-chapter {
+  margin-top: 3rem;
+  scroll-margin-top: 1rem;
+}
+.guide-chapter > h2 {
+  font-size: 1.75rem;
+}
+.guide-about {
+  margin-top: 0.25rem;
+  color: var(--muted);
+}
+.guide-paper article {
+  margin-top: 2rem;
+  scroll-margin-top: 1rem;
+}
+.guide-paper article:focus {
+  outline: none;
+}
+.guide-paper article h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.625rem;
+  margin-bottom: 0.375rem;
+  font-size: 1.1875rem;
+}
+.guide-number {
+  color: var(--muted);
+  font-family: var(--font);
+  font-weight: 400;
+}
+.guide-paper h3 .sure {
+  margin-left: 0;
+  font: 400 0.8125rem/1.5 var(--font);
+}
+.guide-paper h4 {
+  margin: 0.875rem 0 0.25rem;
+  font-size: 0.9375rem;
+}
+.guide-paper article :is(ul, ol) {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+  padding-left: 1.25rem;
+}
+.guide-paper mark {
+  background: var(--gold);
+  color: #1c1512;
+  border-radius: 2px;
+}
+.guide-open {
+  margin-top: 0.75rem;
+}
+.guide-index {
+  margin-top: 1rem;
+  columns: 3 11rem;
+  column-gap: 2rem;
+  font-size: 0.9375rem;
+}
+.guide-index > div {
+  break-inside: avoid-column;
+  margin-bottom: 1rem;
+}
+.guide-index ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+@media (max-width: 62rem) {
+  .guide {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .guide-contents {
+    position: static;
+    max-height: 15rem;
+    padding: 1rem;
+    border-radius: calc(12px * var(--round));
+    background: var(--band);
+  }
+}
+.guide-cover {
+  display: none;
+}
+@page {
+  margin: 16mm;
+}
+@media print {
+  .guide-cover {
+    display: block;
+    margin-bottom: 1.5rem;
+  }
+  .guide-cover p {
+    margin: 0.5rem 0;
+  }
+  .guide-paper > header {
+    display: none;
+  }
+  /* A page printed while it is still fading in would come out blank. */
+  * {
+    animation: none !important;
+  }
+  .rail,
+  .clocks,
+  .guide-tools,
+  .guide-open,
+  .site-note,
+  footer {
+    display: none !important;
+  }
+  .shell,
+  .guide {
+    display: block;
+  }
+  body,
+  .guide-paper {
+    background: #fff;
+    color: #000;
+    box-shadow: none;
+    padding: 0;
+  }
+  main {
+    padding: 0;
+  }
+  .guide-contents {
+    position: static;
+    max-height: none;
+    overflow: visible;
+    columns: 3;
+    padding: 0;
+    font-size: 0.875rem;
+    break-after: page;
+  }
+  .guide-chapter + .guide-chapter {
+    break-before: page;
+  }
+  .guide-paper :is(h2, h3, h4) {
+    break-after: avoid;
+  }
+  .guide-paper li {
+    break-inside: avoid;
+  }
+}
+
+/* Portfolio views, and what is in them */
+.views {
+  margin-top: 1rem;
+  max-width: 40rem;
+}
+.payout h3 {
+  margin-bottom: 0.625rem;
+}
+.shares.losses li {
+  grid-template-columns: 7rem minmax(0, 1fr) 7.5rem;
+}
+.shares.losses i {
+  background: var(--down);
+}
+.dates {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.dates li {
+  display: grid;
+  grid-template-columns: 4rem minmax(0, 1fr) auto;
+  gap: 0.75rem;
+}
+.sell-form {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  max-width: 34rem;
+  margin-bottom: 1.25rem;
+}
+.prose + .payout {
+  margin-top: 1.25rem;
+}
+
+/* Outlook: the answer, the two numbers behind it, and how far off it may be */
+:is(h1, h2) .sure {
+  vertical-align: middle;
+  font: 400 0.8125rem/1.5 var(--font);
+  letter-spacing: 0;
+}
+.lean strong {
+  font-family: var(--heading);
+  font-size: 1.625rem;
+}
+.lean .bullish {
+  color: var(--up-text);
+}
+.lean .bearish {
+  color: var(--down-text);
+}
+.outlook p + p,
+.reach + p {
+  margin-top: 0.75rem;
+}
+.guess {
+  max-width: 34rem;
+  line-height: 2.1;
+}
+.guess input {
+  margin-right: 0.25rem;
+  width: 4.25rem;
+  min-height: 2rem;
+  padding: 0 0.5rem;
+  text-align: center;
+  font-weight: 600;
+}
+.guess input::placeholder {
+  color: var(--ink);
+  opacity: 1;
+}
+.reach .band {
+  background: var(--accent-line);
+  border-radius: calc(4px * var(--round));
+}
+.reach .tick {
+  width: 3px;
+  border-radius: 2px;
+  background: var(--ink);
+}
+.reach-marks {
+  position: relative;
+  height: 1.5rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.reach-marks span {
+  position: absolute;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+.reach-marks span:first-child {
+  transform: translateX(-90%);
+}
+.reach-marks span:last-child {
+  transform: translateX(-10%);
+}
+.sides {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  gap: 1.25rem clamp(1.5rem, 3vw, 2.5rem);
+  margin: 1.5rem 0 1rem;
+}
+.how {
+  margin-top: 0.5rem;
+}
+
+/* What moves a stock: one block for each clear link */
+.drivers {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 24rem), 1fr));
+  gap: 1.5rem clamp(1.5rem, 4vw, 3.5rem);
+  align-items: start;
+}
+.drivers + p {
+  margin-top: 1rem;
+}
+.drivers ul {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.9375rem;
+}
+.drivers li {
+  display: grid;
+  gap: 0.25rem;
+}
+.drivers li > span:first-child {
+  color: var(--muted);
+}
+.tally {
+  position: relative;
+  height: 0.75rem;
+  border-radius: calc(4px * var(--round));
+  background: var(--well);
+  overflow: hidden;
+}
+.tally i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--up);
+}
+.tally.down i {
+  background: var(--down);
+}
+.tally::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 50%;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--sheet);
+}
+
 /* Dividends */
 .payout {
   display: grid;
@@ -2629,9 +3080,6 @@ a.sure:hover {
   .fold {
     display: none !important;
   }
-  .demo {
-    --note: 3.9375rem;
-  }
   .rail .search {
     position: relative;
     z-index: 9;
@@ -2644,7 +3092,7 @@ a.sure:hover {
     position: fixed;
     z-index: 8;
     inset: auto 0 0;
-    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(3rem, 1fr));
     padding: 0.375rem 0.375rem calc(0.375rem + env(safe-area-inset-bottom));
     background: var(--rail);
     box-shadow: 0 -8px 24px rgb(0 0 0 / 0.18);
@@ -2728,6 +3176,17 @@ a.sure:hover {
   }
   .segments button {
     padding-inline: 0.5rem;
+  }
+  .views {
+    width: 100%;
+  }
+  .segments.views a {
+    padding-inline: 0;
+    font-size: 0.875rem;
+  }
+  /* The drawing shrinks to half its size here, and its words with it. */
+  .payments text {
+    font-size: 1.1875rem;
   }
   .passages li {
     padding: 1rem;

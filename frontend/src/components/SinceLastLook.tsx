@@ -4,6 +4,7 @@ import { type News, type NewsItem, useApi, type Watchlist } from "../lib/api";
 import { day, moment } from "../lib/format";
 import { markSeen, sinceLastLook } from "../lib/looked";
 import { Failed, Loading } from "./Bits";
+import { Help } from "./Help";
 
 const FEW = 6;
 
@@ -72,7 +73,7 @@ export function SinceLastLook({ checked }: { checked: Watchlist }) {
   return (
     <section className="since" aria-label="Since you last looked">
       <div className="since-head">
-        <h2>{found.since || !lines.length ? "Since you last looked" : "New in the last 7 days"}</h2>
+        <h2>{found.since || !lines.length ? "Since you last looked" : "New in the last 7 days"} <Help id="since-last-look" /></h2>
         {lines.length > 0 && (
           <button
             type="button"

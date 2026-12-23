@@ -120,7 +120,7 @@ def collect(filings: list, cik: int) -> tuple[list[dict], bool]:
 def signs(symbol: str) -> dict:
     """`covered` is False for funds and for foreign companies, which file other forms. It never means "no signs"."""
     if not sec_identity():
-        raise market.DataUnavailable("Warning signs come from the SEC. Set SEC_IDENTITY in .env to see them.")
+        raise market.DataUnavailable("Warning signs come from the SEC. Add your SEC contact in Settings to see them.")
     import edgar
 
     edgar.set_identity(sec_identity())

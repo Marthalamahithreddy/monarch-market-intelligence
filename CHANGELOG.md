@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- **Start with a double-click:** download MMI.zip from the release, unzip it and open Start MMI, on a Mac or Windows. There is nothing else to install and no command to type. Trades and notes are kept outside the folder, so they survive an update.
+- **Outlook:** bullish, about average or bearish over five years, as an estimate you can change. It shows its range, how sure it is, what speaks for and against it, and what could go wrong.
+- **What moves this stock:** whether oil, interest rates or the dollar have really moved it over ten years, once the market's own move is taken out.
+- **What if it falls?** Your own shares in the falls of 2008, 2020 and 2022.
+- **Dividend calendar:** what your shares should pay you over the next year, with announced payments told apart from expected ones.
+- **Sell check:** your gain, how long you have held the shares, the dates coming up and your own reason, before you sell.
+- **Guide:** a searchable handbook in the sidebar, with contents and an index, for every part of the app and the basics of investing. It prints as a PDF. A small ? beside each section opens the part that explains it, and Settings can hide them.
+- **Dips in proportion:** under the price chart, how often the share has fallen this far in five years, and how long it took to come back.
+- **SEC contact in Settings:** add your name and email in the app, not in a file.
+- **Portfolio in five parts:** overview, risk, dividends, selling and trades, so that each fits on a screen.
+- **Clear marks:** estimates and pretend money are marked everywhere they appear.
+- **A new website** in place of the demo. It shows the S&P 500 at its last close and a delayed price chart of any US stock, both by TradingView, next to real SEC data for 48 companies. The simulated prices are gone.
 - **Practice portfolio:** trade US stocks and funds with pretend money at real prices. Market orders get the next real price, orders with your own limit wait for it, and orders placed while the market is closed get the next opening price. It counts dividends, splits and cash, and compares you with the same money in an S&P 500 fund. Nothing reaches a broker.
 - **Is that normal?** Company pages put the headline numbers in proportion: whether the price to earnings is high or low next to the company's own past five years and similar companies, how far the price usually moves in a day, and its place by value in the S&P 500.
 - **Dividends:** what $1,000 of shares pays in a year, ten years of payments, how long the company has raised them, every cut, and whether it can afford them.
@@ -11,6 +23,7 @@
 - **Fixed:** AT&T's dividends from before its 2022 spin-off were counted about a third too high in portfolios.
 - **Fixed:** share counts and earnings per share from before a spin-off were scaled as if it were a stock split, at companies such as AT&T, GE, Pfizer, Merck, IBM and 3M.
 - **Fixed:** shares bought today no longer count the day's whole price move as your gain, only the part after you bought.
+- **Fixed:** the price to earnings of foreign companies that report in another currency, such as TSMC, was far too low. It is now left blank.
 - **Changed:** past price to earnings figures use the last four quarters, not the last full year, so they match the figure at the top of the page.
 
 ## v1.4.0
