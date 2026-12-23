@@ -92,6 +92,20 @@ export type Compared = Partial<Profile> & {
   source?: "sec" | "yahoo";
   error: string | null;
 };
+export type Watchlist = {
+  threshold: number;
+  stocks: {
+    symbol: string;
+    name: string;
+    price: number | null;
+    change_pct: number | null;
+    month_pct: number | null;
+    market_cap: number | null;
+    day: string | null;
+    big: boolean;
+  }[];
+  moves: { symbol: string; name: string; date: string; change_pct: number; close: number }[];
+};
 export type Strategy = { label: string; rule: string; settings: number[]; setting_label: string };
 export type Stats = {
   total_return: number;

@@ -135,6 +135,26 @@ button.quiet {
   color: var(--muted);
 }
 
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.count {
+  margin-left: 0.4rem;
+  padding: 0.05rem 0.45rem;
+  border-radius: 1rem;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+.big {
+  color: var(--accent);
+}
 .skip {
   position: absolute;
   left: -999px;
@@ -464,6 +484,7 @@ p.fine {
 
 /* Ledger tables */
 .scroll {
+  position: relative; /* keeps screen-reader text inside the scrolling area */
   overflow-x: auto;
 }
 .ledger {
@@ -570,6 +591,7 @@ p.fine {
 .actions {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 0.5rem 1.5rem;
   margin-top: 1rem !important;
 }
@@ -667,7 +689,8 @@ summary {
     width: 100%;
   }
   .top nav {
-    gap: 1rem;
+    flex-wrap: wrap;
+    gap: 0 1rem;
   }
   .filters {
     grid-template-columns: 1fr 1fr;

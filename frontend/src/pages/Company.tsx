@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { Change, Failed, Loading } from "../components/Bits";
 import { LineChart, type Series } from "../components/LineChart";
+import { WatchButton } from "../components/WatchButton";
 import { YearBars } from "../components/YearBars";
 import { DEMO, type Financials, type Line, type Price, type Profile, useApi, type Year } from "../lib/api";
 import { compact, day, LINES, lineValue, money, number, percent } from "../lib/format";
@@ -232,6 +233,7 @@ export function Company() {
           </div>
         </dl>
         <p className="actions">
+          <WatchButton symbol={symbol} />
           <Link to={`/compare?tickers=${symbol}`}>Compare with others</Link>
           {(!DEMO || tests?.includes(symbol)) && <Link to={`/test?symbol=${symbol}`}>Test a strategy on it</Link>}
         </p>

@@ -5,10 +5,12 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter, HashRouter, Link, NavLink, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { Search } from "./components/Search";
 import { DEMO } from "./lib/api";
+import { useWatchlist, WatchProvider } from "./lib/watch";
 import { Company } from "./pages/Company";
 import { Compare } from "./pages/Compare";
 import { Market } from "./pages/Market";
 import { Tester } from "./pages/Tester";
+import { Watchlist } from "./pages/Watchlist";
 
 // A static host cannot answer addresses like /company/AAPL, so the demo keeps the page after a #.
 const Router = DEMO ? HashRouter : BrowserRouter;
@@ -17,6 +19,7 @@ const CODE = "https://github.com/Marthalamahithreddy/monarch-market-intelligence
 function App() {
   const navigate = useNavigate();
   const { pathname } = useLocation();
+  const moving = useWatchlist().data?.stocks.filter((s) => s.big).length ?? 0;
   useEffect(() => {
     // Braces matter: newer browsers return a promise here, which React would call as a cleanup.
     window.scrollTo(0, 0);
@@ -48,6 +51,15 @@ function App() {
           <NavLink to="/" end>
             Market
           </NavLink>
+          <NavLink to="/watchlist">
+            Watchlist
+            {moving > 0 && (
+              <span className="count">
+                {moving}
+                <span className="hidden"> with a big move</span>
+              </span>
+            )}
+          </NavLink>
           <NavLink to="/compare">Compare</NavLink>
           <NavLink to="/test">Strategy tester</NavLink>
         </nav>
@@ -57,6 +69,7 @@ function App() {
         <Routes>
           <Route path="/" element={<Market />} />
           <Route path="/company/:symbol" element={<Company />} />
+          <Route path="/watchlist" element={<Watchlist />} />
           <Route path="/compare" element={<Compare />} />
           <Route path="/test" element={<Tester />} />
           <Route
@@ -83,7 +96,9 @@ function App() {
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <Router>
-      <App />
+      <WatchProvider>
+        <App />
+      </WatchProvider>
     </Router>
   </StrictMode>,
 );

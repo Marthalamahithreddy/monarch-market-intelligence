@@ -1,10 +1,12 @@
 # Monarch Market Intelligence (MMI)
 
+[![Tests](https://github.com/Marthalamahithreddy/monarch-market-intelligence/actions/workflows/tests.yml/badge.svg)](https://github.com/Marthalamahithreddy/monarch-market-intelligence/actions/workflows/tests.yml)
+
 A stock research app for everyday investors. Screen the S&P 500, read a company's financials with a link from each number to its SEC filing, and test trading rules on years they have not seen.
 
 **[Try the live demo](https://marthalamahithreddy.github.io/monarch-market-intelligence/)**. It uses real SEC financials and simulated prices.
 
-![Market map filtered to large companies above their 200-day average](docs/market.png)
+![Market map filtered to large companies above their 200-day average](docs/mmi-market.png)
 
 ## What it does
 
@@ -12,11 +14,15 @@ A stock research app for everyday investors. Screen the S&P 500, read a company'
 
 **Company pages.** Up to ten years of statements from SEC filings, margins, free cash flow, share count, and how its valuation has changed. Compare up to five companies side by side.
 
+**Watchlist.** Follow any US-listed stock and choose what counts as a big move, from 2% to 10%. The app marks stocks that moved that much today, lists their big moves over the last 30 trading days, and can send a browser notification while it is open.
+
 **Strategy tester.** Three trading rules, each tested against buying and holding the stock after fees.
 
-![Company page](docs/company.png)
+![Watchlist with today's big moves marked](docs/mmi-watchlist.png)
 
-![Ten years of Nvidia financials, each number linked to its SEC filing](docs/financials.png)
+![Company page](docs/mmi-company.png)
+
+![Ten years of Nvidia financials, each number linked to its SEC filing](docs/mmi-financials.png)
 
 ## Run it
 
@@ -59,17 +65,18 @@ flowchart LR
     M[market.py]
     SC[screener.py]
     ST[strategy.py + vectorbt]
-    DB[(SQLite: saved screens)]
+    WL[watchlist.py]
+    DB[(SQLite: saved screens, watchlist)]
     P[(Parquet: price history)]
   end
   UI[React app]
   SEC --> FIN
   Y --> M & FIN
   W & F --> M
-  M --> SC & ST & FIN
+  M --> SC & ST & FIN & WL
   M <--> P
-  SC <--> DB
-  FIN & SC & ST --> UI
+  SC & WL <--> DB
+  FIN & SC & ST & WL --> UI
 ```
 
 ### Ten years of financials that line up
@@ -86,7 +93,7 @@ I compared the results with Yahoo Finance for 50 large companies over the four y
 
 ### A strategy test that is hard to fool
 
-![Strategy tester](docs/tester.png)
+![Strategy tester](docs/mmi-tester.png)
 
 - Signals use prices up to a day's close, and are filled at the next day's open.
 - Settings are chosen on three past years, then traded for the next six months. Only those unseen months count.

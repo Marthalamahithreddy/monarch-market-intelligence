@@ -11,7 +11,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 
-from . import config, financials, market, screener, screens, strategy
+from . import config, financials, market, screener, screens, strategy, watchlist
 from .cache import ttl_cache
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
@@ -84,6 +84,10 @@ class Backtest(BaseModel):
         return value
 
 
+class Threshold(BaseModel):
+    threshold: float = Field(ge=1, le=50)
+
+
 @app.get("/api/market")
 def get_market():
     return screener.snapshot()
@@ -108,6 +112,29 @@ def save_screen(screen: NewScreen):
 def delete_screen(screen_id: int):
     if not screens.delete(screen_id):
         raise HTTPException(404, "That screen no longer exists.")
+
+
+@app.get("/api/watchlist")
+def get_watchlist():
+    return watchlist.view()
+
+
+@app.put("/api/watchlist", status_code=204)
+def set_watchlist_threshold(body: Threshold):
+    watchlist.set_threshold(body.threshold)
+
+
+@app.put("/api/watchlist/{symbol}", status_code=204)
+def watch(symbol: Ticker):
+    try:
+        watchlist.add(symbol.upper())
+    except watchlist.WatchlistFull as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+@app.delete("/api/watchlist/{symbol}", status_code=204)
+def unwatch(symbol: Ticker):
+    watchlist.remove(symbol.upper())
 
 
 @app.get("/api/search")

@@ -1,5 +1,5 @@
 /** Answers the app's requests from saved files, so the public demo needs no server. */
-import type { Backtest, Compared, Filters, Financials, Market, Price, Profile, Row, Screen } from "./api";
+import type { Backtest, Compared, Filters, Financials, Market, Price, Profile, Row, Screen, Watchlist } from "./api";
 
 type Saved = { profile: Profile; prices: Price[]; financials: Financials };
 
@@ -31,6 +31,51 @@ function matching(rows: Row[], filters: Filters): string[] {
       }),
     )
     .map((row) => row.symbol);
+}
+
+const WATCHED = "mmi-demo-watchlist";
+type Watched = { symbols: string[]; threshold: number };
+function watched(): Watched {
+  try {
+    return JSON.parse(localStorage.getItem(WATCHED) ?? "null") ?? { symbols: ["AMD", "NVDA", "TSLA", "DIS"], threshold: 2 };
+  } catch {
+    return { symbols: [], threshold: 2 };
+  }
+}
+function watch(next: Watched) {
+  try {
+    localStorage.setItem(WATCHED, JSON.stringify(next));
+  } catch {
+    throw new Error("Your browser is blocking storage, so the watchlist cannot be changed.");
+  }
+}
+/** The same result as view() in the Python backend, worked out from the saved prices. */
+async function watchlist(): Promise<Watchlist> {
+  const { symbols, threshold } = watched();
+  const moves: Watchlist["moves"] = [];
+  const stocks = await Promise.all(
+    [...symbols].sort().map(async (symbol) => {
+      const { profile, prices } = await company(symbol);
+      const last = prices.length - 1;
+      const change = (i: number) => (prices[i].close / prices[i - 1].close - 1) * 100;
+      for (let i = last; i > last - 30; i--) {
+        if (Math.abs(change(i)) >= threshold)
+          moves.push({ symbol, name: profile.name, date: prices[i].date, change_pct: change(i), close: prices[i].close });
+      }
+      return {
+        symbol,
+        name: profile.name,
+        price: profile.price,
+        change_pct: profile.change_pct,
+        month_pct: (profile.price / prices[last - 21].close - 1) * 100,
+        market_cap: profile.market_cap,
+        day: prices[last].date,
+        big: Math.abs(change(last)) >= threshold,
+      };
+    }),
+  );
+  moves.sort((a, b) => b.date.localeCompare(a.date) || Math.abs(b.change_pct) - Math.abs(a.change_pct));
+  return { threshold, stocks, moves };
 }
 
 const KEY = "mmi-demo-screens";
@@ -82,6 +127,16 @@ export async function demoRequest(path: string, options: RequestInit): Promise<u
   if (area === "backtest") {
     const { symbol, strategy } = body;
     return file<Backtest>(`backtest/${symbol}-${strategy}`, `The demo has no saved test for ${symbol}.`);
+  }
+  if (area === "watchlist") {
+    const now = watched();
+    if (options.method === "DELETE") return watch({ ...now, symbols: now.symbols.filter((s) => s !== id) });
+    if (options.method === "PUT" && !id) return watch({ ...now, threshold: body.threshold });
+    if (options.method === "PUT") {
+      await company(id); // refuses a stock the demo does not have
+      return watch({ ...now, symbols: [...new Set([...now.symbols, id])] });
+    }
+    return watchlist();
   }
   if (area === "screen") return { symbols: matching(await rows(), body) };
   if (area === "screens") {
