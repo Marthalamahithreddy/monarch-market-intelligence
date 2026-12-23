@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Insider buying:** company pages show when executives and directors bought shares, with a mark on the price chart and a link to each SEC filing. Awards, gifts and tax sales are filtered out.
+- **Insider alerts** by Telegram or email, for companies you follow or own: one purchase of $100,000 or more, or three insiders buying within 30 days.
+- **Why Monarch:** a short page on where the name comes from, linked at the bottom of every page.
+
 ## v1.2.0
 
 - **New design:** the market map is drawn like a monarch's wing. Orange fell, blue rose, and the rest of the app stays quiet so that colour always means data. Works on phones and in dark mode.

@@ -1,6 +1,7 @@
 """Builds the data for the public demo. Run: uv run python make_demo.py
 
-With --changes, only the report comparisons are rebuilt. They come from SEC filings and use no prices.
+With --changes, only the report comparisons are rebuilt, and with --insiders only the insider purchases.
+Both come from SEC filings and publish no Yahoo prices.
 
 Company financials are real and come from SEC filings, which are public. Prices are SIMULATED, because
 Yahoo's may not be republished. Everything else is the output of the real app code, run on those inputs.
@@ -19,7 +20,7 @@ import numpy as np
 import pandas as pd
 from fastapi.testclient import TestClient
 
-from app import changes, config, financials, journal, main, market, portfolio, strategy, watchlist
+from app import changes, config, financials, insiders, journal, main, market, portfolio, strategy, watchlist
 
 OUT = config.ROOT / "frontend" / "demo-data" / "demo"
 YEARS = 10
@@ -193,6 +194,22 @@ def build_changes() -> None:
     print(f"{len(symbols)} report comparisons, {size:.1f} MB")
 
 
+def read_insiders() -> dict[str, dict]:
+    """Must run before install(), because real market prices are used to spot mistakes in the filings."""
+    symbols = company_list()["symbol"]
+    with ThreadPoolExecutor(2) as pool:
+        return dict(zip(symbols, pool.map(insiders.insiders, symbols), strict=True))
+
+
+def write_insiders(found: dict[str, dict]) -> None:
+    folder = OUT / "insiders"
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+    for symbol, data in found.items():
+        (folder / f"{symbol}.json").write_text(json.dumps(rounded(data), separators=(",", ":")))
+    print(f"{sum(len(d['buys']) for d in found.values())} insider purchases at {len(found)} companies")
+
+
 def build() -> None:
     if not config.sec_identity():
         sys.exit("Set SEC_IDENTITY in .env first: the demo's financials come from the SEC.")
@@ -206,6 +223,7 @@ def build() -> None:
     if unusable:
         sys.exit(f"No share count for {', '.join(unusable)}; choose other companies.")
 
+    purchases = read_insiders()
     today = datetime.now(market.NY).date()
     days = pd.bdate_range(end=today - timedelta(days=1), periods=252 * YEARS)
     install(companies, simulate(companies, annual, days), annual)
@@ -224,6 +242,7 @@ def build() -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(rounded(data), separators=(",", ":")))
 
+    write_insiders(purchases)
     write("market", call("/api/market"))
     write("strategies", call("/api/strategies"))
     write("tests", TESTS)
@@ -256,6 +275,9 @@ def build() -> None:
 
 
 if __name__ == "__main__":
-    if "--changes" not in sys.argv:
-        build()
-    build_changes()
+    if "--insiders" in sys.argv:
+        write_insiders(read_insiders())
+    else:
+        if "--changes" not in sys.argv:
+            build()
+        build_changes()

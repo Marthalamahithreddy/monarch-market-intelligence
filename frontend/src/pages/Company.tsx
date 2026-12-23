@@ -6,8 +6,9 @@ import { SectionBar } from "../components/SectionBar";
 import { Segments } from "../components/Segments";
 import { WatchButton } from "../components/WatchButton";
 import { YearBars } from "../components/YearBars";
+import { InsiderBuying } from "../components/InsiderBuying";
 import { Reason } from "../components/Reason";
-import { DEMO, type Financials, type Line, type Price, type Profile, useApi, type Year } from "../lib/api";
+import { DEMO, type Financials, type Insiders, type Line, type Price, type Profile, useApi, type Year } from "../lib/api";
 import { remember } from "../lib/recent";
 import { compact, day, LINES, lineValue, money, number, percent } from "../lib/format";
 
@@ -38,7 +39,14 @@ const TABLE: Line[] = [
 const times = (v: number) => `${number(v, 1)}x`;
 const drop = (v: number) => percent(v, 0);
 
-function Prices({ symbol }: { symbol: string }) {
+/** Purchases as marks on trading days. One made on a day without trading goes to the next one. */
+function marks(buys: Insiders["buys"], points: Price[]): Series["markers"] {
+  const days = buys.flatMap((b) => b.days).filter((d) => d >= points[0]?.date);
+  const at = days.map((d) => points.find((p) => p.date >= d)?.date).filter((d) => d != null);
+  return [...new Set(at)].sort().map((date) => ({ date, side: "insider" }));
+}
+
+function Prices({ symbol, buys }: { symbol: string; buys?: Insiders["buys"] }) {
   const { data, error, reload } = useApi<Price[]>(`/company/${symbol}/prices`);
   const [range, setRange] = useState<keyof typeof RANGES>("1 year");
   const [price, drawdown, change, since] = useMemo(() => {
@@ -49,8 +57,11 @@ function Prices({ symbol }: { symbol: string }) {
       { name, color, area: true, points: points.map((p) => ({ date: p.date, value: p[key] })) },
     ];
     const color = change != null && change < 0 ? "--down" : "--up";
-    return [line("Close", color, "close"), line("Below peak", "--down", "drawdown"), change, first?.date] as const;
-  }, [data, range]);
+    const close = line("Close", color, "close");
+    // The demo's prices are simulated, so real purchases do not belong on them.
+    if (buys && !DEMO) close[0].markers = marks(buys, points);
+    return [close, line("Below peak", "--down", "drawdown"), change, first?.date] as const;
+  }, [data, range, buys]);
   if (error) return <Failed message={error} retry={reload} />;
   if (!data) return <Loading>Loading prices.</Loading>;
   return (
@@ -238,6 +249,7 @@ function YearRange({ price, low, high }: { price: number; low: number | null; hi
 export function Company() {
   const symbol = (useParams().symbol ?? "").toUpperCase();
   const { data, error, reload } = useApi<Profile>(`/company/${encodeURIComponent(symbol)}`);
+  const insiders = useApi<Insiders>(data ? `/company/${symbol}/insiders` : null);
   const { data: tests } = useApi<string[]>(DEMO ? "/tests" : null);
   useEffect(() => {
     document.title = `${data?.name ?? symbol} | MMI`;
@@ -281,7 +293,8 @@ export function Company() {
         {(!DEMO || tests?.includes(symbol)) && <Link to={`/test?symbol=${symbol}`}>Test a strategy on it</Link>}
       </p>
       <SectionBar />
-      <Prices symbol={symbol} />
+      <Prices symbol={symbol} buys={insiders.data?.buys} />
+      <InsiderBuying {...insiders} />
       <Numbers symbol={symbol} currency={data.currency} />
       <Reason symbol={symbol} heading={<h2 data-part="Your reason">Your reason to own it</h2>} />
       {data.news.length > 0 && (

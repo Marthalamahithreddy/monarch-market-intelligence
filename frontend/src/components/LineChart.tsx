@@ -18,7 +18,7 @@ export type Series = {
   color: string; // name of a CSS variable
   area?: boolean;
   points: { date: string; value: number | null }[];
-  markers?: { date: string; side: "buy" | "sell" }[];
+  markers?: { date: string; side: "buy" | "sell" | "insider" }[];
 };
 
 /** The library labels some months with only the day a price falls on, so name the month too. */
@@ -87,9 +87,9 @@ export function LineChart({
           s.markers.map(
             (m): SeriesMarker<Time> => ({
               time: m.date as Time,
-              position: m.side === "buy" ? "belowBar" : "aboveBar",
-              shape: m.side === "buy" ? "arrowUp" : "arrowDown",
-              color: color(m.side === "buy" ? "--up" : "--down"),
+              position: m.side === "sell" ? "aboveBar" : "belowBar",
+              shape: m.side === "insider" ? "circle" : m.side === "buy" ? "arrowUp" : "arrowDown",
+              color: color(m.side === "insider" ? "--ink" : m.side === "buy" ? "--up" : "--down"),
               size: 0.8,
             }),
           ),
@@ -121,6 +121,12 @@ export function LineChart({
             {s.name} {values[i] == null ? "\u2013" : format(values[i]!)}
           </span>
         ))}
+        {series.some((s) => s.markers?.some((m) => m.side === "insider")) && (
+          <span className="key">
+            <i className="dot" />
+            An insider bought
+          </span>
+        )}
         {date && <time>{day(date)}</time>}
       </figcaption>
       <div ref={box} style={{ height }} role="img" aria-label={`${label}, line chart`} />

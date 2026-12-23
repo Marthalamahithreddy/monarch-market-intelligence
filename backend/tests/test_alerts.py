@@ -75,6 +75,8 @@ def inbox(monkeypatch, tmp_path):
     monkeypatch.setattr(watchlist, "view", lambda: {"moves": [move, old], "stocks": []})
     found = {"reasons": {f"UPP {day}": why}, "filings": [explained, other]}
     monkeypatch.setattr(events, "view", lambda _: found)
+    monkeypatch.setattr(alerts, "_insider_buys", lambda *_: [])
+    monkeypatch.setattr(alerts.portfolio, "symbols", list)
     box = {"good": [], "bad": [], "broken": True}
 
     def bad(subject, text):

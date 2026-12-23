@@ -12,7 +12,7 @@ from email.message import EmailMessage
 
 import requests
 
-from . import events, feeds, journal, market, watchlist
+from . import events, feeds, insiders, journal, market, portfolio, watchlist
 from .config import setting
 
 log = logging.getLogger(__name__)
@@ -135,6 +135,37 @@ def _proved_wrong(since: str) -> list[dict]:
     return out
 
 
+def _dollars(value: float) -> str:
+    return f"${value / 1e6:,.1f} million" if value >= 999_500 else f"${value:,.0f}"
+
+
+def _insider_text(symbol: str, buy: dict) -> str:
+    first, last = (date.fromisoformat(buy["days"][i]) for i in (0, -1))
+    when = f"on {last:%b} {last.day}" if first == last else f"from {first:%b} {first.day} to {last:%b} {last.day}"
+    lines = [
+        f"{symbol}: {buy['name']} ({buy['role']}) bought {_dollars(buy['value'])} of its shares {when}, "
+        f"at about ${buy['price']:,.2f} each."
+    ]
+    if buy["together"] >= insiders.SEVERAL:
+        lines.append(f"{buy['together']} insiders have reported buying within {insiders.TOGETHER} days.")
+    return "\n".join([*lines, buy["url"]])
+
+
+def _insider_buys(symbols: set[str], since: str) -> list[dict]:
+    """Notable purchases by executives and directors of companies the user follows or owns."""
+    out = []
+    for symbol in sorted(symbols):
+        try:
+            found = insiders.alerts_for(symbol, since)
+        except market.DataUnavailable:
+            continue  # already recorded on the data status page
+        out += [
+            {"id": f"insider {b['id']}", "title": f"{symbol} insider bought", "text": _insider_text(symbol, b)}
+            for b in found
+        ]
+    return out
+
+
 def pending() -> list[dict]:
     """Every alert from the last few days, sent or not: {id, title, text}."""
     watched = watchlist.view()
@@ -165,7 +196,7 @@ def pending() -> list[dict]:
                     "covered": f["id"] in covered,
                 }
             )
-    return out
+    return out + _insider_buys({*watchlist.saved()[0], *portfolio.symbols()}, since)
 
 
 def run() -> dict[str, str]:

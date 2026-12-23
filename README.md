@@ -8,6 +8,16 @@ A stock research app for everyday investors. Screen the S&P 500, see what a comp
 
 ![Market map filtered to large companies above their 200-day average](docs/mmi-market.png)
 
+## Why Monarch
+
+A monarch butterfly is a good picture of how markets work, and of what this app tries to do.
+
+- **Small changes matter.** The meteorologist Edward Lorenz asked whether a butterfly's wings in Brazil could set off a tornado in Texas. His point was that tiny changes can have large effects that nobody can predict. So MMI does not predict. It shows you the small changes: a reworded risk, a new debt, a director buying shares.
+- **The journey is longer than one life.** Monarchs migrate up to 3,000 miles, and it takes several generations to complete the round trip. Investing rewards the same patience, so MMI shows ten years of a company, not only today's price.
+- **Companies change form.** A caterpillar becomes a butterfly out of sight. A company can change just as quietly, in the pages of its reports. The app compares each report with the last one, and checks your own reasons against it.
+
+The market map borrows the monarch's wing: cells of colour held apart by dark veins.
+
 ## What it does
 
 **Market map and screener.** All S&P 500 companies on one map and in one table. Orange fell and blue rose. Colour the map by today's change or by distance from the 50-day or 200-day average, choose a sector to see only that one, or filter by size, valuation, trend and momentum. Save a screen, and the app re-runs it every 15 minutes while it is open and shows which companies joined or left.
@@ -17,6 +27,8 @@ A stock research app for everyday investors. Screen the S&P 500, see what a comp
 **What changed.** Annual reports repeat most of their wording every year. This page compares the latest annual and quarterly reports with the ones before, and highlights only the sentences that are new, gone or reworded. It covers risk factors, legal proceedings and management's discussion, next to how the quarter's and the year's numbers moved. Passages about serious subjects, such as lawsuits and debt, come first.
 
 ![What changed at Meta, with new wording highlighted](docs/mmi-changes.png)
+
+**Insider buying.** See when a company's own executives and directors bought its shares, how much they spent, and when, marked on the price chart. Share awards, gifts and tax sales are filtered out, and each purchase links to its SEC filing. You can get a message when someone buys $100,000 or more at a company you follow or own, or when three insiders buy within 30 days.
 
 **Watchlist.** Follow any US-listed stock and choose what counts as a big move, from 2% to 10%. For each big move, the app shows what else happened that day: SEC filings, headlines, and how the typical stock in the same sector did. Alerts can arrive in the browser, by Telegram or by email.
 
@@ -73,7 +85,7 @@ uv run python check_feeds.py    # calls every data source once
 `frontend/demo-data` holds saved data for a static version that needs no server. Its company financials are real, from SEC filings. **Its prices are simulated**, because Yahoo's may not be republished. The numbers come from this same Python code, run on simulated prices by `backend/make_demo.py`.
 
 ```sh
-cd backend && uv run python make_demo.py     # rebuild the data (needs SEC_IDENTITY). Add --changes for reports only
+cd backend && uv run python make_demo.py     # rebuild the data (needs SEC_IDENTITY). Add --changes or --insiders for one part
 cd frontend && bun run build:demo            # writes a static site to dist-demo/
 ```
 
@@ -94,6 +106,7 @@ flowchart LR
     ST[strategy.py + vectorbt]
     WL[watchlist.py + events.py]
     CH[changes.py]
+    IN[insiders.py]
     PF[portfolio.py + journal.py]
     AL[alerts.py]
     DB[(SQLite: screens, watchlist, trades, notes)]
@@ -101,15 +114,15 @@ flowchart LR
   end
   UI[React app]
   MSG[Telegram or email]
-  SEC --> FIN & CH & WL
+  SEC --> FIN & CH & WL & IN
   Y --> M & FIN
   M & FIN --> PF
   W & F --> M
   M --> SC & ST & FIN & WL
   M <--> P
   SC & WL & PF <--> DB
-  FIN & SC & ST & WL & CH & PF --> UI
-  WL & PF --> AL --> MSG
+  FIN & SC & ST & WL & CH & PF & IN --> UI
+  WL & PF & IN --> AL --> MSG
 ```
 
 ### Ten years of financials that line up
@@ -144,6 +157,14 @@ A quarterly report gives cash flow only from the start of the year, so `financia
 
 `portfolio.py` restates old trades in today's shares, so a purchase before a split still adds up. Yahoo also records spin-offs as splits with odd ratios, such as GE's 1281:1000, which would invent shares nobody owns. The app tells the two apart. The comparison puts each payment into the index fund on the same day, with dividends reinvested, and takes money out when you did.
 
+### Purchases that really were purchases
+
+Most insider filings are share awards, tax withholding or gifts. `insiders.py` lists only trades filed as purchases of ordinary shares by executives and directors.
+
+- A correction replaces the trade it corrects, so one purchase is never counted twice. The same goes for a trade that a director and their fund both report.
+- Each price is checked against the market's that day. Purchases with a missing or impossible price are left out, and the page says how many.
+- Sales are one line, not a list, because people sell for many ordinary reasons.
+
 ### What else happened that day
 
 A filing or headline is matched to a move by the exact time it was published. News after 4 PM in New York belongs to the next trading day. The page lists these as facts from the same day and does not say that one caused the other.
@@ -165,6 +186,7 @@ The tests check this. They change future prices and confirm past results stay th
 - A stop loss or target is checked from the day after a trade opens, because daily prices do not show what happened first within a day.
 - Figures are as each company reported them, so they can differ from sites that adjust them. Operating income includes one-off charges, and debt leaves out most leases. Disney reports segment operating income under the usual label, so its figure is higher than elsewhere.
 - New wording is not always new risk, because companies also rewrite for clarity. What comes first is decided by simple word lists, so it can misjudge a passage.
+- Insider purchases are not a signal to buy: shares often fall after them. The list covers 12 months, and leaves out large shareholders who are not executives or directors. Filings can arrive late.
 - The portfolio covers US-listed stocks and funds, in dollars. It leaves out cash, options, short sales, tax, and shares received in a spin-off unless you add them. The CSV reader handles the column names Schwab, Fidelity and Robinhood use, but I have only tested it with samples I made, not real exports.
 - Banks and insurers do not report some lines, such as gross margin. Those stay blank.
 - Past results do not predict future ones. This is not investment advice, and the app cannot place trades.

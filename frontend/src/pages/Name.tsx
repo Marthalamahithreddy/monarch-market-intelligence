@@ -1,0 +1,48 @@
+import { useEffect } from "react";
+import { Link } from "react-router-dom";
+
+/** Where the name comes from. Each part links to the feature it explains. */
+export function Name() {
+  useEffect(() => {
+    document.title = "Why Monarch | MMI";
+  }, []);
+  return (
+    <>
+      <header className="page-head">
+        <h1>Why Monarch</h1>
+        <p>A monarch butterfly is a good picture of how markets work, and of what this app tries to do.</p>
+      </header>
+      <section>
+        <h2>Small changes matter</h2>
+        <p className="prose">
+          The meteorologist Edward Lorenz asked whether a butterfly's wings in Brazil could set off a tornado in Texas. His point
+          was that tiny changes can have large effects that nobody can predict. So MMI does not predict. It shows you the small
+          changes: a reworded risk, a new debt, a director buying shares. <Link to="/changes">See what changed at a company</Link>
+        </p>
+      </section>
+      <section>
+        <h2>The journey is longer than one life</h2>
+        <p className="prose">
+          Monarchs migrate up to 3,000 miles, and it takes several generations to complete the round trip. Investing rewards the
+          same patience, so MMI shows ten years of a company, not only today's price.{" "}
+          <Link to="/compare">Compare companies over ten years</Link>
+        </p>
+      </section>
+      <section>
+        <h2>Companies change form</h2>
+        <p className="prose">
+          A caterpillar becomes a butterfly out of sight. A company can change just as quietly, in the pages of its reports. Write
+          down why you own it, and MMI checks each new report against your reason.{" "}
+          <Link to="/portfolio">Go to your portfolio</Link>
+        </p>
+      </section>
+      <section>
+        <h2>The wing</h2>
+        <p className="prose">
+          The market map borrows the monarch's wing: cells of colour held apart by dark veins. Orange fell and blue rose.{" "}
+          <Link to="/">Open the market map</Link>
+        </p>
+      </section>
+    </>
+  );
+}

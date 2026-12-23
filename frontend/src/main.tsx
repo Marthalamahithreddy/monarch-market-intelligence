@@ -16,6 +16,7 @@ const Changes = lazy(() => import("./pages/Changes").then((m) => ({ default: m.C
 const Company = lazy(() => import("./pages/Company").then((m) => ({ default: m.Company })));
 const Compare = lazy(() => import("./pages/Compare").then((m) => ({ default: m.Compare })));
 const Portfolio = lazy(() => import("./pages/Portfolio").then((m) => ({ default: m.Portfolio })));
+const Name = lazy(() => import("./pages/Name").then((m) => ({ default: m.Name })));
 const Status = lazy(() => import("./pages/Status").then((m) => ({ default: m.Status })));
 const Tester = lazy(() => import("./pages/Tester").then((m) => ({ default: m.Tester })));
 const Watchlist = lazy(() => import("./pages/Watchlist").then((m) => ({ default: m.Watchlist })));
@@ -99,6 +100,7 @@ function App() {
               <Route path="/changes" element={<Changes />} />
               <Route path="/changes/:symbol" element={<Changes />} />
               {!DEMO && <Route path="/status" element={<Status />} />}
+              <Route path="/name" element={<Name />} />
               <Route path="/compare" element={<Compare />} />
               <Route path="/test" element={<Tester />} />
               <Route
@@ -118,7 +120,7 @@ function App() {
             {DEMO
               ? "Prices, returns and valuations in this demo are simulated and say nothing about the real companies' shares."
               : "Prices come from Yahoo Finance and can be delayed or wrong."}{" "}
-            This app cannot place trades. {!DEMO && <Link to="/status">Data status</Link>}
+            This app cannot place trades. <Link to="/name">Why Monarch?</Link> {!DEMO && <Link to="/status">Data status</Link>}
             </span>
             <span>
               Charts: TradingView Lightweight Charts, copyright 2025 <a href="https://www.tradingview.com/">TradingView, Inc.</a>

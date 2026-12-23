@@ -104,6 +104,7 @@ export async function demoRequest(path: string, options: RequestInit): Promise<u
     if (part === "changes") {
       return file(`changes/${id}`, `The demo has no saved comparison for ${id}. The full app covers US-listed companies.`);
     }
+    if (part === "insiders") return file(`insiders/${id}`, `The demo has no insider filings for ${id}.`);
     const data = await company(id);
     return part === "prices" ? data.prices : part === "financials" ? data.financials : data.profile;
   }

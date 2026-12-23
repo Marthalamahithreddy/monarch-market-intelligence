@@ -88,6 +88,28 @@ export type Financials = {
   filings: { form: string; filed: string; events: string[]; url: string }[];
 };
 export type Price = { date: string; close: number; drawdown: number };
+export type Insiders = {
+  since: string;
+  buys: {
+    id: string;
+    name: string;
+    role: string;
+    days: string[];
+    shares: number;
+    price: number;
+    value: number;
+    planned: boolean;
+    url: string;
+  }[];
+  buyers: number;
+  bought: number;
+  sellers: number;
+  sold: number;
+  /** Purchases whose reported price does not match the market's, so they cannot be trusted. */
+  left_out: number;
+  /** Filings that could not be read. */
+  unread: number;
+};
 export type Compared = Partial<Profile> & {
   symbol: string;
   name: string;

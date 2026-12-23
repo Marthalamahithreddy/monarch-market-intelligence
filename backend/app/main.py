@@ -20,6 +20,7 @@ from . import (
     events,
     feeds,
     financials,
+    insiders,
     journal,
     market,
     portfolio,
@@ -58,7 +59,7 @@ _prepared: dict[str, str | None] = {}
 
 
 def prepare_reports() -> None:
-    """Compare the reports of followed companies in advance, because the first time is slow."""
+    """Read the filings of followed companies in advance, because the first time is slow."""
     for symbol in sorted({*watchlist.saved()[0], *portfolio.symbols()}):
         try:
             newest = next((f["id"] for f in events.filings(symbol) if f["form"] != "8-K"), None)
@@ -67,6 +68,7 @@ def prepare_reports() -> None:
             if symbol in _prepared:
                 changes.changes.clear()  # a new report came out
             changes.changes(symbol)
+            insiders.insiders(symbol)
         except market.DataUnavailable:
             pass  # a fund, for example, has no reports
         except Exception:
@@ -311,6 +313,11 @@ def company_financials(symbol: Ticker):
 @app.get("/api/company/{symbol}/changes")
 def company_changes(symbol: Ticker):
     return changes.changes(symbol.upper())
+
+
+@app.get("/api/company/{symbol}/insiders")
+def company_insiders(symbol: Ticker):
+    return insiders.insiders(symbol.upper())
 
 
 @app.get("/api/status")

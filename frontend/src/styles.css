@@ -1000,6 +1000,12 @@ p.fine + .scroll {
   display: inline-block;
   min-width: 3.9rem;
 }
+.ledger tbody th small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--muted);
+}
 .ledger tbody tr {
   transition: background-color 0.12s;
 }
@@ -1409,6 +1415,12 @@ details[open]::details-content {
   width: 0.875rem;
   height: 3px;
   border-radius: 2px;
+}
+.key .dot {
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  background: var(--ink);
 }
 .pair,
 .bar-grid {
