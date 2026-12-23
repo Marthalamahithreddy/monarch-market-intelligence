@@ -1,0 +1,33 @@
+[project]
+name = "monarch-market-intelligence"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = [
+    "edgartools>=6.7.0",
+    "fastapi>=0.168.4",
+    "financedatabase>=2.5.2",
+    "lxml>=6.2.1",
+    "pandas>=3.1.2",
+    "pyarrow>=27.0.0",
+    "python-dotenv>=1.2.4",
+    "uvicorn[standard]>=0.58.0",
+    "vectorbt>=1.2.2",
+    "yfinance>=1.9.0",
+]
+
+[dependency-groups]
+dev = [
+    "httpx>=0.29.0",
+    "pytest>=9.2.0",
+    "ruff>=0.17.8",
+]
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+filterwarnings = ["ignore::DeprecationWarning"]

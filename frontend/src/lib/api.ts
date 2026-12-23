@@ -1,0 +1,167 @@
+import { useEffect, useState } from "react";
+
+/** True in the public demo, which uses saved data and simulated prices. */
+export const DEMO = import.meta.env.MODE === "demo";
+
+export type Row = {
+  symbol: string;
+  name: string;
+  sector: string;
+  industry: string;
+  price: number | null;
+  change_pct: number | null;
+  market_cap: number | null;
+  pe: number | null;
+  vs_sma50: number | null;
+  vs_sma200: number | null;
+  rsi14: number | null;
+  rel_volume: number | null;
+  from_high: number | null;
+  on_map: boolean;
+};
+export type Market = { as_of: string; market_open: boolean; rows: Row[] };
+export type Filters = {
+  sectors: string[];
+  ranges: Record<string, { min?: number | null; max?: number | null }>;
+};
+export type Screen = {
+  id: number;
+  name: string;
+  filters: Filters;
+  matches: string[];
+  entered: string[];
+  departed: string[];
+  changed_at: string | null;
+};
+export type Profile = {
+  symbol: string;
+  name: string;
+  sector: string | null;
+  industry: string | null;
+  summary: string | null;
+  currency: string | null;
+  price: number;
+  change_pct: number | null;
+  market_cap: number | null;
+  pe: number | null;
+  high_52w: number | null;
+  low_52w: number | null;
+  news: { title: string; url: string; publisher: string | null; published: string | null }[];
+};
+export type Line =
+  | "revenue"
+  | "revenue_growth"
+  | "gross_profit"
+  | "gross_margin"
+  | "operating_income"
+  | "operating_margin"
+  | "net_income"
+  | "net_margin"
+  | "eps"
+  | "operating_cash_flow"
+  | "capex"
+  | "free_cash_flow"
+  | "assets"
+  | "liabilities"
+  | "equity"
+  | "cash"
+  | "debt"
+  | "shares"
+  | "return_on_equity";
+export type Year = { period_end: string; filed: string; sources: Partial<Record<Line, string>> } & Record<
+  Line,
+  number | null
+>;
+export type Financials = {
+  source: "sec" | "yahoo";
+  note: string | null;
+  annual: Year[];
+  valuation: { date: string; pe: number | null; ev_sales: number | null }[];
+  quarter: {
+    period_end: string;
+    url: string | null;
+    lines: { line: Line; now: number; year_ago: number | null }[];
+  } | null;
+  filings: { form: string; filed: string; events: string[]; url: string }[];
+};
+export type Price = { date: string; close: number; drawdown: number };
+export type Compared = Partial<Profile> & {
+  symbol: string;
+  name: string;
+  annual: Year[];
+  source?: "sec" | "yahoo";
+  error: string | null;
+};
+export type Strategy = { label: string; rule: string; settings: number[]; setting_label: string };
+export type Stats = {
+  total_return: number;
+  annual_return: number;
+  max_drawdown: number;
+  sharpe: number;
+};
+export type Backtest = {
+  strategy: string;
+  fee_pct: number;
+  result: Stats;
+  hold: Stats;
+  win_rate: number | null;
+  curve: { date: string; strategy: number; hold: number; price: number }[];
+  trades: { entry_date: string; exit_date: string; entry: number; exit: number; return_pct: number }[];
+  windows: {
+    start: string;
+    end: string;
+    setting: number;
+    stop: number;
+    target: number | null;
+    return_pct: number;
+  }[];
+  heatmap: { settings: number[]; stops: number[]; sharpe: (number | null)[][] };
+  tested: number;
+};
+
+export async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+  if (DEMO) {
+    const { demoRequest } = await import("./demo");
+    const data = (await demoRequest(path, options)) as T;
+    options.signal?.throwIfAborted();
+    return data;
+  }
+  let response: Response;
+  try {
+    response = await fetch(`/api${path}`, {
+      ...options,
+      headers: options.body ? { "Content-Type": "application/json" } : undefined,
+    });
+  } catch (error) {
+    if ((error as Error).name === "AbortError") throw error;
+    throw new Error("The app's server is not running. Start it, then reload this page.");
+  }
+  if (response.status === 204) return undefined as T;
+  const body = await response.json().catch(() => null);
+  if (!response.ok) {
+    const detail = typeof body?.detail === "string" ? body.detail : null;
+    throw new Error(detail ?? "The data provider did not respond. Try again in a minute.");
+  }
+  return body as T;
+}
+
+/** Loads a path, cancels when it changes, and never shows the previous path's data. */
+export function useApi<T>(path: string | null) {
+  const [state, setState] = useState<{ path: string | null; data?: T; error?: string }>({ path: null });
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    if (!path) return;
+    const abort = new AbortController();
+    request<T>(path, { signal: abort.signal })
+      .then((data) => setState({ path, data }))
+      .catch((e: Error) => e.name !== "AbortError" && setState({ path, error: e.message }));
+    return () => abort.abort();
+  }, [path, attempt]);
+  const current = state.path === path ? state : { data: undefined, error: undefined };
+  return {
+    data: current.data,
+    error: current.error,
+    loading: path !== null && !current.data && !current.error,
+    reload: () => setAttempt((n) => n + 1),
+  };
+}

@@ -1,0 +1,180 @@
+"""HTTP API. Read-only market data: there is no order or exchange code anywhere in this project."""
+
+import asyncio
+import contextlib
+import logging
+from concurrent.futures import ThreadPoolExecutor
+from typing import Annotated
+
+from fastapi import FastAPI, HTTPException, Path, Query, Request
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field, field_validator
+
+from . import config, financials, market, screener, screens, strategy
+from .cache import ttl_cache
+
+logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+log = logging.getLogger(__name__)
+
+TICKER = r"^[A-Za-z][A-Za-z0-9.\-]{0,9}$"
+Ticker = Annotated[str, Path(pattern=TICKER)]
+DIST = config.ROOT / "frontend" / "dist"
+
+
+async def watch_screens():
+    """Load the market at startup, then re-run saved screens every 15 minutes."""
+    while True:
+        try:
+            snap = await asyncio.to_thread(screener.snapshot)
+            await asyncio.to_thread(screens.refresh, snap["rows"])
+        except Exception:
+            log.warning("Screen refresh failed; trying again in 15 minutes", exc_info=True)
+        await asyncio.sleep(15 * 60)
+
+
+@contextlib.asynccontextmanager
+async def lifespan(_: FastAPI):
+    task = asyncio.create_task(watch_screens())
+    yield
+    task.cancel()
+
+
+app = FastAPI(title="Monarch Market Intelligence (MMI)", lifespan=lifespan)
+
+
+@app.exception_handler(market.DataUnavailable)
+async def unavailable(_: Request, exc: market.DataUnavailable):
+    return JSONResponse({"detail": str(exc)}, status_code=404)
+
+
+class Range(BaseModel):
+    min: float | None = None
+    max: float | None = None
+
+
+class Filters(BaseModel):
+    sectors: list[str] = []
+    ranges: dict[str, Range] = {}
+
+    @field_validator("ranges")
+    @classmethod
+    def known_fields(cls, value):
+        unknown = set(value) - set(screener.NUMERIC_FIELDS)
+        if unknown:
+            raise ValueError(f"unknown filter: {', '.join(sorted(unknown))}")
+        return value
+
+
+class NewScreen(BaseModel):
+    name: str = Field(min_length=1, max_length=60)
+    filters: Filters
+
+
+class Backtest(BaseModel):
+    symbol: str = Field(pattern=TICKER)
+    strategy: str
+    fee_pct: float = Field(0.05, ge=0, le=1)
+
+    @field_validator("strategy")
+    @classmethod
+    def known_strategy(cls, value):
+        if value not in strategy.STRATEGIES:
+            raise ValueError("unknown strategy")
+        return value
+
+
+@app.get("/api/market")
+def get_market():
+    return screener.snapshot()
+
+
+@app.post("/api/screen")
+def run_screen(filters: Filters):
+    return {"symbols": screener.apply_filters(screener.snapshot()["rows"], filters.model_dump())}
+
+
+@app.get("/api/screens")
+def list_screens():
+    return screens.refresh(screener.snapshot()["rows"])
+
+
+@app.post("/api/screens", status_code=201)
+def save_screen(screen: NewScreen):
+    return screens.save(screen.name.strip(), screen.filters.model_dump(), screener.snapshot()["rows"])
+
+
+@app.delete("/api/screens/{screen_id}", status_code=204)
+def delete_screen(screen_id: int):
+    if not screens.delete(screen_id):
+        raise HTTPException(404, "That screen no longer exists.")
+
+
+@app.get("/api/search")
+def search(q: Annotated[str, Query(max_length=60)] = ""):
+    return market.search(q)
+
+
+@app.get("/api/company/{symbol}")
+def company(symbol: Ticker):
+    return market.profile(symbol.upper())
+
+
+@app.get("/api/company/{symbol}/prices")
+def prices(symbol: Ticker):
+    quote = market.profile(symbol.upper())
+    close = market.closes_to_now(market.daily(symbol.upper(), 5, False)["Close"], quote["price"], quote["price_time"])
+    peak = close.cummax()
+    return [
+        {"date": d.date().isoformat(), "close": round(c, 4), "drawdown": round((c / p - 1) * 100, 2)}
+        for d, c, p in zip(close.index, close, peak, strict=True)
+    ]
+
+
+@app.get("/api/company/{symbol}/financials")
+def company_financials(symbol: Ticker):
+    return financials.financials(symbol.upper())
+
+
+def _compare_one(symbol: str) -> dict:
+    try:
+        data = financials.financials(symbol)
+        return {**market.profile(symbol), "source": data["source"], "annual": data["annual"], "error": None}
+    except Exception:
+        log.warning("Compare failed for %s", symbol, exc_info=True)
+        return {"symbol": symbol, "name": symbol, "annual": [], "error": f"No data found for {symbol}."}
+
+
+@app.get("/api/compare")
+def compare(tickers: Annotated[list[Annotated[str, Query(pattern=TICKER)]], Query(min_length=1, max_length=5)]):
+    unique = list(dict.fromkeys(t.upper() for t in tickers))
+    with ThreadPoolExecutor(3) as pool:
+        return list(pool.map(_compare_one, unique))
+
+
+@app.get("/api/strategies")
+def list_strategies():
+    return strategy.STRATEGIES
+
+
+@ttl_cache(3600)
+def _backtest(symbol: str, name: str, fee_pct: float) -> dict:
+    return strategy.run(market.daily(symbol, 10, True), name, fee_pct / 100)
+
+
+@app.post("/api/backtest")
+def backtest(req: Backtest):
+    try:
+        return _backtest(req.symbol.upper(), req.strategy, req.fee_pct)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+if DIST.exists():
+    app.mount("/assets", StaticFiles(directory=DIST / "assets"), name="assets")
+
+    @app.get("/{path:path}", include_in_schema=False)
+    def page(path: str):
+        if path.startswith("api/"):
+            raise HTTPException(404, "Not found")
+        return FileResponse(DIST / "index.html")

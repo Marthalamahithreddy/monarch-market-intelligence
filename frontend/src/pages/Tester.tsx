@@ -1,0 +1,298 @@
+import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import { Change, Failed, Loading } from "../components/Bits";
+import { LineChart, type Series } from "../components/LineChart";
+import { type Backtest, DEMO, request, type Strategy, useApi } from "../lib/api";
+import { day, money, number, percent } from "../lib/format";
+
+const FIRST = DEMO ? "AAPL" : "SPY";
+const dollars = (v: number) => `$${number(v, 0)}`;
+
+function heat(value: number | null): string {
+  if (value == null) return "flat";
+  const step = Math.min(3, Math.floor(Math.abs(value) / 0.3));
+  return step === 0 ? "flat" : `${value > 0 ? "up" : "down"}${step}`;
+}
+
+function verdict(symbol: string, label: string, t: Backtest): string {
+  const { result, hold } = t;
+  const gap = result.total_return - hold.total_return;
+  const milder = result.max_drawdown > hold.max_drawdown;
+  if (!t.trades.length) return `${label} never traded ${symbol} in the unseen years.`;
+  const size = `${number(Math.abs(gap), 0)} percentage points`;
+  if (gap > 0) {
+    return `${label} beat holding ${symbol} by ${size}${milder ? ", with a smaller worst drop" : ", but with a bigger worst drop"}.`;
+  }
+  return `Holding ${symbol} beat ${label.toLowerCase()} by ${size}${milder ? ", though the strategy's worst drop was smaller" : ", and its worst drop was no bigger"}.`;
+}
+
+function Results({ symbol, info, test }: { symbol: string; info: Strategy; test: Backtest }) {
+  const [equity, trades] = useMemo((): [Series[], Series[]] => {
+    const line = (key: "strategy" | "hold" | "price") => test.curve.map((p) => ({ date: p.date, value: p[key] }));
+    return [
+      [
+        { name: "Buy and hold", color: "--second", points: line("hold") },
+        { name: info.label, color: "--up", points: line("strategy") },
+      ],
+      [
+        {
+          name: symbol,
+          color: "--muted",
+          points: line("price"),
+          markers: test.trades
+            .flatMap((t) => [
+              { date: t.entry_date, side: "buy" as const },
+              { date: t.exit_date, side: "sell" as const },
+            ])
+            .sort((a, b) => a.date.localeCompare(b.date)),
+        },
+      ],
+    ];
+  }, [test, info, symbol]);
+  const rows: [string, (s: Backtest["result"]) => string][] = [
+    ["Total return", (s) => percent(s.total_return, 1, true)],
+    ["Return per year", (s) => percent(s.annual_return, 1, true)],
+    ["Worst drop", (s) => percent(s.max_drawdown)],
+    ["Return for the risk (Sharpe)", (s) => number(s.sharpe)],
+  ];
+  return (
+    <>
+      <section>
+        <h2 className="verdict">{verdict(symbol, info.label, test)}</h2>
+        <p className="prose">
+          {DEMO && "Run on simulated prices. "}Tested from {day(test.curve[1].date)} to {day(test.curve.at(-1)!.date)}, using only settings picked from earlier
+          years. {test.trades.length} trades
+          {test.win_rate != null && `, ${percent(test.win_rate, 0)} made money`}. Each buy and sell cost{" "}
+          {percent(test.fee_pct, 2)}.
+        </p>
+        <LineChart label="Growth of $10,000" series={equity} format={dollars} height={300} />
+        <div className="scroll">
+          <table className="ledger narrow">
+            <thead>
+              <tr>
+                <th scope="col">Unseen years</th>
+                <th scope="col">{info.label}</th>
+                <th scope="col">Buy and hold</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map(([label, show]) => (
+                <tr key={label}>
+                  <th scope="row">{label}</th>
+                  <td>{show(test.result)}</td>
+                  <td>{show(test.hold)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <section>
+        <h2>Every trade</h2>
+        <LineChart label="Price, adjusted for dividends. Up arrows are buys, down arrows are sells" series={trades} format={money} height={280} />
+        <details>
+          <summary>List all {test.trades.length} trades</summary>
+          <div className="scroll">
+            <table className="ledger narrow">
+              <thead>
+                <tr>
+                  <th scope="col">Bought</th>
+                  <th scope="col">Sold</th>
+                  <th scope="col">Buy price</th>
+                  <th scope="col">Sell price</th>
+                  <th scope="col">Result after fees</th>
+                </tr>
+              </thead>
+              <tbody>
+                {test.trades.map((t) => (
+                  <tr key={t.entry_date + t.exit_date}>
+                    <th scope="row">{day(t.entry_date)}</th>
+                    <td>{day(t.exit_date)}</td>
+                    <td>{money(t.entry)}</td>
+                    <td>{money(t.exit)}</td>
+                    <td>
+                      <Change value={t.return_pct} digits={1} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </details>
+      </section>
+      <section>
+        <h2>Which settings it used, and when</h2>
+        <p className="prose">
+          Every six months the test looks back three years, picks the best of {test.tested} combinations, then trades the
+          next six months with it. Settings that keep changing are a sign the strategy has no stable edge.
+        </p>
+        <div className="scroll">
+          <table className="ledger narrow">
+            <thead>
+              <tr>
+                <th scope="col">Traded from</th>
+                <th scope="col">To</th>
+                <th scope="col">{info.setting_label}</th>
+                <th scope="col">Stop loss</th>
+                <th scope="col">Profit target</th>
+                <th scope="col">Result</th>
+              </tr>
+            </thead>
+            <tbody>
+              {test.windows.map((w) => (
+                <tr key={w.start}>
+                  <th scope="row">{day(w.start)}</th>
+                  <td>{day(w.end)}</td>
+                  <td>{w.setting}</td>
+                  <td>{w.stop} ATR</td>
+                  <td>{w.target ? `${w.target} ATR` : "None"}</td>
+                  <td>
+                    <Change value={w.return_pct} digits={1} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p className="fine">One ATR is the stock's typical daily move when the trade began.</p>
+      </section>
+      <section>
+        <h2>All settings, with hindsight</h2>
+        <p className="prose">
+          Sharpe ratio over the whole history. This is not a result you could have earned, because nobody knew the best cell
+          in advance. Look for a broad patch of similar cells: one good cell among bad ones is usually luck.
+        </p>
+        <div className="scroll">
+          <table className="heat">
+            <thead>
+              <tr>
+                <th scope="col">{info.setting_label}</th>
+                {test.heatmap.stops.map((s) => (
+                  <th key={s} scope="col">
+                    Stop at {s} ATR
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {test.heatmap.settings.map((s, i) => (
+                <tr key={s}>
+                  <th scope="row">{s}</th>
+                  {test.heatmap.sharpe[i].map((v, j) => (
+                    <td key={test.heatmap.stops[j]} className={`tile ${heat(v)}`}>
+                      {number(v)}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p className="fine">Each cell is the middle result of the three profit targets.</p>
+      </section>
+    </>
+  );
+}
+
+export function Tester() {
+  const { data: strategies, error: listError, reload } = useApi<Record<string, Strategy>>("/strategies");
+  const { data: tests } = useApi<string[]>(DEMO ? "/tests" : null);
+  const [params, setParams] = useSearchParams();
+  const [symbol, setSymbol] = useState(params.get("symbol") ?? FIRST);
+  const [name, setName] = useState(params.get("strategy") ?? "breakout");
+  const [fee, setFee] = useState(params.get("fee") ?? "0.05");
+  const [state, setState] = useState<{ busy?: boolean; error?: string; symbol?: string; test?: Backtest }>({});
+
+  useEffect(() => {
+    document.title = "Strategy tester | MMI";
+  }, []);
+
+  // The address holds the test, so a link or the back button reproduces it.
+  const ready = params.get("strategy") ? params.toString() : null;
+  useEffect(() => {
+    if (!ready) return;
+    const p = new URLSearchParams(ready);
+    const body = { symbol: p.get("symbol") ?? FIRST, strategy: p.get("strategy"), fee_pct: Number(p.get("fee") ?? 0.05) };
+    const abort = new AbortController();
+    setSymbol(body.symbol);
+    setName(body.strategy!);
+    setFee(String(body.fee_pct));
+    setState({ busy: true });
+    request<Backtest>("/backtest", { method: "POST", body: JSON.stringify(body), signal: abort.signal })
+      .then((test) => setState({ test, symbol: body.symbol }))
+      .catch((e: Error) => e.name !== "AbortError" && setState({ error: e.message }));
+    return () => abort.abort();
+  }, [ready]);
+
+  if (listError) return <Failed message={listError} retry={reload} />;
+  const shown = state.test && strategies?.[state.test.strategy];
+  return (
+    <>
+      <header className="page-head">
+        <h1>Strategy tester</h1>
+        <p>See whether a trading rule would have beaten simply holding the stock, on years it had not seen.</p>
+      </header>
+      <form
+        className="filters"
+        onSubmit={(e) => {
+          e.preventDefault();
+          setParams({ symbol: symbol.trim().toUpperCase(), strategy: name, fee });
+        }}
+      >
+        <label>
+          Ticker
+          {DEMO ? (
+            <select value={symbol} onChange={(e) => setSymbol(e.target.value)}>
+              {tests?.map((t) => (
+                <option key={t}>{t}</option>
+              ))}
+            </select>
+          ) : (
+            <input
+              value={symbol}
+              onChange={(e) => setSymbol(e.target.value)}
+              required
+              pattern="[A-Za-z][A-Za-z0-9.\-]{0,9}"
+              title="A US ticker, such as SPY or AAPL"
+              autoCapitalize="characters"
+              spellCheck={false}
+            />
+          )}
+        </label>
+        <label>
+          Strategy
+          <select value={name} onChange={(e) => setName(e.target.value)}>
+            {Object.entries(strategies ?? {}).map(([key, s]) => (
+              <option key={key} value={key}>
+                {s.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        {!DEMO && (
+          <label>
+            Fee per trade, %
+            <input
+              type="number"
+              min="0"
+              max="1"
+              step="0.01"
+              value={fee}
+              onChange={(e) => setFee(e.target.value)}
+              required
+            />
+          </label>
+        )}
+        <button type="submit" className="primary" disabled={state.busy}>
+          {state.busy ? "Testing" : "Run test"}
+        </button>
+      </form>
+      {strategies?.[name] && <p className="prose rule">{strategies[name].rule}</p>}
+      {state.busy && (
+        <Loading>{DEMO ? "Testing." : "Testing. The first run after starting the app takes about 10 seconds."}</Loading>
+      )}
+      {state.error && <Failed message={state.error} />}
+      {shown && <Results symbol={state.symbol!} info={shown} test={state.test!} />}
+    </>
+  );
+}

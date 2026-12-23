@@ -1,0 +1,69 @@
+import type { Line } from "./api";
+
+const MINUS = "\u2212";
+const DASH = "\u2013";
+/** Uses a real minus sign, and drops it when the number rounds to zero. */
+const signed = (text: string) => (/[1-9]/.test(text) ? text.replace("-", MINUS) : text.replace("-", ""));
+
+/** 3240000000000 becomes 3.24T. */
+export function compact(value: number | null | undefined, currency = ""): string {
+  if (value == null) return DASH;
+  const size = Math.abs(value);
+  const [divide, unit] =
+    size >= 1e12 ? [1e12, "T"] : size >= 1e9 ? [1e9, "B"] : size >= 1e6 ? [1e6, "M"] : size >= 1e3 ? [1e3, "K"] : [1, ""];
+  const scaled = size / divide;
+  const text = scaled.toFixed(scaled >= 100 ? 0 : scaled >= 10 ? 1 : 2);
+  return `${value < 0 ? MINUS : ""}${currency}${text}${unit}`;
+}
+
+export function percent(value: number | null | undefined, digits = 1, plus = false): string {
+  if (value == null) return DASH;
+  const text = signed(value.toFixed(digits));
+  return `${plus && value > 0 && /[1-9]/.test(text) ? "+" : ""}${text}%`;
+}
+
+export function number(value: number | null | undefined, digits = 2): string {
+  if (value == null) return DASH;
+  return signed(value.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits }));
+}
+
+export function money(value: number | null | undefined): string {
+  return value == null ? DASH : `$${number(value)}`;
+}
+
+/** Reads YYYY-MM-DD as a calendar day, so time zones cannot move it. */
+export function day(date: string, style: "full" | "month" = "full"): string {
+  return new Date(`${date.slice(0, 10)}T12:00:00Z`).toLocaleDateString("en-US", {
+    timeZone: "UTC",
+    year: "numeric",
+    month: "short",
+    ...(style === "full" ? { day: "numeric" } : {}),
+  });
+}
+
+export const LINES: Record<Line, { label: string; kind: "money" | "percent" | "count" | "each" }> = {
+  revenue: { label: "Revenue", kind: "money" },
+  revenue_growth: { label: "Revenue growth", kind: "percent" },
+  gross_profit: { label: "Gross profit", kind: "money" },
+  gross_margin: { label: "Gross margin", kind: "percent" },
+  operating_income: { label: "Operating income", kind: "money" },
+  operating_margin: { label: "Operating margin", kind: "percent" },
+  net_income: { label: "Net income", kind: "money" },
+  net_margin: { label: "Net margin", kind: "percent" },
+  eps: { label: "Earnings per share", kind: "each" },
+  operating_cash_flow: { label: "Operating cash flow", kind: "money" },
+  capex: { label: "Capital spending", kind: "money" },
+  free_cash_flow: { label: "Free cash flow", kind: "money" },
+  assets: { label: "Total assets", kind: "money" },
+  liabilities: { label: "Total liabilities", kind: "money" },
+  equity: { label: "Shareholder equity", kind: "money" },
+  cash: { label: "Cash", kind: "money" },
+  debt: { label: "Debt", kind: "money" },
+  shares: { label: "Share count", kind: "count" },
+  return_on_equity: { label: "Return on equity", kind: "percent" },
+};
+
+export function lineValue(line: Line, value: number | null | undefined): string {
+  const { kind } = LINES[line];
+  return kind === "percent" ? percent(value) : kind === "each" ? number(value) : compact(value);
+}

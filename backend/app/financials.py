@@ -1,0 +1,410 @@
+"""Annual financials from SEC filings, with Yahoo Finance as a labelled fallback.
+
+SEC XBRL facts need three corrections before they line up across ten years:
+  1. Companies change the tag they use for the same line, so each line has a list of tags.
+  2. A year is reported again in later filings, sometimes restated. We keep the newest figure,
+     and separately remember when the year was first published so valuations avoid hindsight.
+  3. Share counts and per-share figures in old filings predate later stock splits.
+"""
+
+import logging
+from datetime import date, timedelta
+
+import pandas as pd
+import yfinance as yf
+
+from . import market
+from .cache import ttl_cache
+from .config import sec_identity
+from .screener import clean
+
+log = logging.getLogger(__name__)
+
+# In order of preference. Balance sheet lines are a point in time; the rest cover a period.
+CONCEPTS = {
+    "revenue": [
+        "Revenues",
+        "RevenuesNetOfInterestExpense",
+        "RevenueFromContractWithCustomerExcludingAssessedTax",
+        "SalesRevenueNet",
+        "RevenueFromContractWithCustomerIncludingAssessedTax",
+        "SalesRevenueGoodsNet",
+    ],
+    "cost_of_revenue": ["CostOfRevenue", "CostOfGoodsAndServicesSold", "CostOfGoodsSold"],
+    "gross_profit": ["GrossProfit"],
+    "operating_income": ["OperatingIncomeLoss"],
+    "net_income": ["NetIncomeLoss", "ProfitLoss"],
+    "eps": ["EarningsPerShareDiluted", "EarningsPerShareBasicAndDiluted"],
+    "shares": [
+        "WeightedAverageNumberOfDilutedSharesOutstanding",
+        "WeightedAverageNumberOfShareOutstandingBasicAndDiluted",
+        "WeightedAverageNumberOfSharesOutstandingBasic",
+    ],
+    "operating_cash_flow": [
+        "NetCashProvidedByUsedInOperatingActivities",
+        "NetCashProvidedByUsedInOperatingActivitiesContinuingOperations",
+    ],
+    "capex": [
+        "PaymentsToAcquirePropertyPlantAndEquipment",
+        "PaymentsToAcquireProductiveAssets",
+        "PaymentsToAcquireOtherProductiveAssets",
+        "PaymentsToAcquireOtherPropertyPlantAndEquipment",
+    ],
+    "assets": ["Assets"],
+    "liabilities": ["Liabilities"],
+    "equity": ["StockholdersEquity"],
+    "cash": [
+        "CashAndCashEquivalentsAtCarryingValue",
+        "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents",
+    ],
+    # Parts used to work out the lines above. They are not shown on their own.
+    "_equity_all": ["StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest"],
+    "_equity_others": ["MinorityInterest"],
+    "_long_term_total": ["LongTermDebt"],
+    "_long_term_later": ["LongTermDebtNoncurrent", "LongTermDebtAndCapitalLeaseObligations"],
+    "_long_term_due": ["LongTermDebtCurrent", "LongTermDebtAndCapitalLeaseObligationsCurrent"],
+    "_all_due": ["DebtCurrent"],
+    "_short_term": ["ShortTermBorrowings", "CommercialPaper"],
+}
+YAHOO = {
+    "revenue": "Total Revenue",
+    "cost_of_revenue": "Cost Of Revenue",
+    "gross_profit": "Gross Profit",
+    "operating_income": "Operating Income",
+    "net_income": "Net Income",
+    "eps": "Diluted EPS",
+    "shares": "Diluted Average Shares",
+    "operating_cash_flow": "Operating Cash Flow",
+    "capex": "Capital Expenditure",
+    "assets": "Total Assets",
+    "liabilities": "Total Liabilities Net Minority Interest",
+    "equity": "Stockholders Equity",
+    "cash": "Cash And Cash Equivalents",
+    "debt": "Total Debt",
+}
+# Standard names for the numbered sections of an 8-K, in plain words.
+ITEMS_8K = {
+    "1.01": "Signed a major agreement",
+    "1.02": "Ended a major agreement",
+    "1.05": "Reported a cybersecurity incident",
+    "2.01": "Completed a purchase or sale of assets",
+    "2.02": "Reported results",
+    "2.03": "Took on a major financial obligation",
+    "2.05": "Announced restructuring costs",
+    "2.06": "Wrote down asset values",
+    "3.02": "Sold unregistered shares",
+    "4.01": "Changed auditor",
+    "4.02": "Said past financials should not be relied on",
+    "5.02": "Changed directors or executives",
+    "5.03": "Changed its bylaws or fiscal year",
+    "5.07": "Reported shareholder vote results",
+    "7.01": "Shared information with investors",
+    "8.01": "Reported another event",
+}
+
+
+def filing_url(cik: int, accession: str) -> str:
+    folder = accession.replace("-", "")
+    return f"https://www.sec.gov/Archives/edgar/data/{cik}/{folder}/{accession}-index.htm"
+
+
+def split_factor(splits: pd.Series, after: date) -> float:
+    """How many of today's shares one share became, counting splits after the given date."""
+    later = splits[[d.date() > after for d in splits.index]] if len(splits) else splits
+    return float(later.prod()) if len(later) else 1.0
+
+
+def _concept(fact) -> str:
+    return fact.concept.split(":")[-1]
+
+
+def _days(fact) -> int | None:
+    return (fact.period_end - fact.period_start).days if fact.period_start and fact.period_end else None
+
+
+def _usable(fact) -> bool:
+    return bool(
+        fact.numeric_value is not None
+        and fact.period_end
+        and fact.filing_date
+        and fact.accession
+        and not fact.dimensions
+    )
+
+
+def total_debt(row: dict) -> tuple[float | None, str | None]:
+    """Debt excluding most leases, and the line whose filing to link to.
+
+    Companies split debt up differently. A part is never shown as if it were the whole: without
+    a long-term figure the answer is unknown.
+    """
+    later, due = row["_long_term_later"], row["_all_due"]
+    if None not in (due, row["_short_term"], row["_long_term_due"]):
+        if due > 1.1 * (row["_short_term"] + row["_long_term_due"]):
+            # Chevron: this includes short-term debt that the balance sheet counts as long-term.
+            due = row["_short_term"]
+    if later is not None and due is not None:
+        return later + due, "_long_term_later"
+    short = row["_short_term"] or 0
+    if row["_long_term_total"] is not None:
+        return row["_long_term_total"] + short, "_long_term_total"
+    if later is not None:
+        return later + (row["_long_term_due"] or 0) + short, "_long_term_later"
+    return None, None
+
+
+def fill_gaps(row: dict) -> None:
+    """Work out lines that a company implies but does not tag, and repair wrong units."""
+    sources = row["sources"]
+    row["debt"], part = total_debt(row)
+    if part:
+        sources["debt"] = sources[part]
+    everyone = row["_equity_all"] if row["_equity_all"] is not None else row["equity"]
+    if row["liabilities"] is None and row["assets"] is not None and everyone is not None:
+        row["liabilities"] = row["assets"] - everyone
+        sources["liabilities"] = sources["assets"]
+    if row["equity"] is None and row["_equity_all"] is not None:
+        row["equity"] = row["_equity_all"] - (row["_equity_others"] or 0)
+        sources["equity"] = sources["_equity_all"]
+    if row["shares"] and row["eps"] and row["net_income"]:
+        # Some filings, such as McDonald's, give the share count in thousands or millions.
+        off_by = row["net_income"] / row["eps"] / row["shares"]
+        row["shares"] *= next((unit for unit in (1e3, 1e6) if 0.8 < off_by / unit < 1.25), 1)
+
+
+def confirm_gross_profit(rows: list[dict], yahoo: list[dict]) -> None:
+    """Drop the cost of revenue unless the gross profit it implies agrees with a second source.
+
+    A company can tag only part of its costs: UnitedHealth's covers products but not medical claims,
+    and Ford's leaves out its lending arm. Gross profit the company reports itself is not affected.
+    """
+    theirs = {y["period_end"][:7]: y["gross_profit"] for y in yahoo if y["gross_profit"]}
+    implied = [
+        (r["revenue"] - r["cost_of_revenue"], theirs[r["period_end"][:7]])
+        for r in rows
+        if None not in (r["revenue"], r["cost_of_revenue"]) and r["period_end"][:7] in theirs
+    ]
+    if not implied or any(abs(ours - other) > 0.05 * abs(other) for ours, other in implied):
+        for r in rows:
+            r["cost_of_revenue"] = None
+
+
+def annual_from_facts(facts, cik: int, splits: pd.Series, years: int = 10) -> list[dict]:
+    """One dict per fiscal year, oldest first. `sources` maps each line to its filing."""
+    wanted = {tag for tags in CONCEPTS.values() for tag in tags}
+    newest: dict[tuple[str, date], object] = {}
+    first_filed: dict[date, date] = {}
+    for f in facts:
+        tag = _concept(f)
+        if tag not in wanted or not _usable(f):
+            continue
+        days = _days(f)
+        annual = (f.form_type or "").startswith("10-K")
+        # A 10-Q repeats the last year-end balance sheet, which fills in for a missing 10-K figure.
+        if not annual and (days is not None or not (f.form_type or "").startswith("10-Q")):
+            continue
+        if days is not None and not 340 <= days <= 380:
+            continue
+        key = (tag, f.period_end)
+        rank = (annual, f.filing_date)
+        if key not in newest or rank > (newest[key].form_type.startswith("10-K"), newest[key].filing_date):
+            newest[key] = f
+        if days is not None:
+            first_filed[f.period_end] = min(f.filing_date, first_filed.get(f.period_end, f.filing_date))
+
+    income_tags = CONCEPTS["net_income"] + CONCEPTS["revenue"]
+    ends = sorted(d for d in first_filed if any((tag, d) in newest for tag in income_tags))[-years:]
+    rows = []
+    for end in ends:
+        row = {"period_end": end.isoformat(), "filed": first_filed[end].isoformat(), "sources": {}}
+        for line, tags in CONCEPTS.items():
+            fact = next((newest[(t, end)] for t in tags if (t, end) in newest), None)
+            value = float(fact.numeric_value) if fact else None
+            if fact and line in ("shares", "eps"):
+                factor = split_factor(splits, fact.filing_date)
+                value = value * factor if line == "shares" else value / factor
+            row[line] = value
+            if fact:
+                row["sources"][line] = filing_url(cik, fact.accession)
+        fill_gaps(row)
+        for extra in [line for line in CONCEPTS if line.startswith("_")]:
+            row.pop(extra)
+            row["sources"].pop(extra, None)
+        rows.append(row)
+    return rows
+
+
+def annual_from_yahoo(symbol: str) -> list[dict]:
+    t = yf.Ticker(symbol)
+    table = pd.concat([t.income_stmt, t.balance_sheet, t.cashflow])
+    table = table[~table.index.duplicated()]
+    rows = []
+    for end in sorted(table.columns):
+        column = table[end]
+        row = {line: clean(column.get(label)) for line, label in YAHOO.items()}
+        if row["revenue"] is None and row["net_income"] is None:
+            continue
+        if row["capex"] is not None:
+            row["capex"] = abs(row["capex"])
+        # Yahoo does not say when a year was published. 90 days covers the SEC's 10-K deadline.
+        row |= {
+            "period_end": end.date().isoformat(),
+            "filed": (end.date() + timedelta(days=90)).isoformat(),
+            "sources": {},
+        }
+        rows.append(row)
+    return rows
+
+
+def _ratio(top: float | None, bottom: float | None) -> float | None:
+    return None if top is None or not bottom or bottom < 0 else top / bottom * 100
+
+
+def add_ratios(rows: list[dict]) -> list[dict]:
+    """Growth and profitability, in percent. A ratio with a missing or negative base is null."""
+    for i, r in enumerate(rows):
+        if r["gross_profit"] is None and r["revenue"] is not None and r["cost_of_revenue"] is not None:
+            r["gross_profit"] = r["revenue"] - r["cost_of_revenue"]
+            if "cost_of_revenue" in r["sources"]:
+                r["sources"]["gross_profit"] = r["sources"]["cost_of_revenue"]
+        prev = rows[i - 1] if i else None
+        # Skip growth across a missing year, or it would be read as one year's growth.
+        gap = (date.fromisoformat(r["period_end"]) - date.fromisoformat(prev["period_end"])).days if prev else 0
+        change = _ratio(r["revenue"], prev["revenue"]) if prev and gap < 400 else None
+        r["revenue_growth"] = change - 100 if change is not None else None
+        r["gross_margin"] = _ratio(r["gross_profit"], r["revenue"])
+        r["operating_margin"] = _ratio(r["operating_income"], r["revenue"])
+        r["net_margin"] = _ratio(r["net_income"], r["revenue"])
+        r["free_cash_flow"] = (
+            r["operating_cash_flow"] - r["capex"]
+            if r["operating_cash_flow"] is not None and r["capex"] is not None
+            else None
+        )
+        if r["free_cash_flow"] is not None and "operating_cash_flow" in r["sources"]:
+            r["sources"]["free_cash_flow"] = r["sources"]["operating_cash_flow"]
+        r["return_on_equity"] = _ratio(r["net_income"], r["equity"])
+    return rows
+
+
+def valuation(rows: list[dict], close: pd.Series) -> list[dict]:
+    """Weekly P/E and EV/sales, using only the figures already published on each date."""
+    weekly = close.resample("W-FRI").last().dropna()
+    out = []
+    for day, price in weekly.items():
+        known = [r for r in rows if r["filed"] <= day.date().isoformat()]
+        if not known:
+            continue
+        r = known[-1]
+        ev_sales = None
+        if r["shares"] and r["revenue"] and r["cash"] is not None and r["debt"] is not None:
+            ev_sales = (price * r["shares"] + r["debt"] - r["cash"]) / r["revenue"]
+        out.append(
+            {
+                "date": min(day, close.index[-1]).date().isoformat(),
+                "pe": clean(price / r["eps"]) if r["eps"] and r["eps"] > 0 else None,
+                "ev_sales": clean(ev_sales),
+            }
+        )
+    return out
+
+
+def quarter_change(facts, cik: int) -> dict | None:
+    """The latest 10-Q quarter next to the same quarter a year earlier."""
+    lines = {"revenue": CONCEPTS["revenue"], "net_income": CONCEPTS["net_income"], "eps": CONCEPTS["eps"]}
+    wanted = {t for tags in lines.values() for t in tags}
+    quarters: dict[tuple[str, date], object] = {}
+    for f in facts:
+        days = _days(f)
+        if _concept(f) not in wanted or not _usable(f) or days is None or not 80 <= days <= 100:
+            continue
+        if not (f.form_type or "").startswith("10-Q"):
+            continue
+        key = (_concept(f), f.period_end)
+        if key not in quarters or f.filing_date > quarters[key].filing_date:
+            quarters[key] = f
+    if not quarters:
+        return None
+    end = max(d for _, d in quarters)
+    out = {"period_end": end.isoformat(), "url": None, "lines": []}
+    for line, tags in lines.items():
+        for tag in tags:
+            now = quarters.get((tag, end))
+            before = next((f for (t, d), f in quarters.items() if t == tag and 355 <= (end - d).days <= 375), None)
+            if now:
+                out["url"] = filing_url(cik, now.accession)
+                out["lines"].append(
+                    {
+                        "line": line,
+                        "now": float(now.numeric_value),
+                        "year_ago": float(before.numeric_value) if before else None,
+                    }
+                )
+                break
+    return out
+
+
+def recent_filings(company, limit: int = 6) -> list[dict]:
+    out = []
+    # The latest thousand or so are enough. Banks have many thousands more, which take 30 seconds.
+    latest = company.get_filings(form=["8-K", "10-Q", "10-K"], amendments=False, trigger_full_load=False)
+    for f in latest.head(limit):
+        codes = [c.strip() for c in (getattr(f, "items", "") or "").split(",")]
+        events = [ITEMS_8K[c] for c in codes if c in ITEMS_8K]
+        names = {"10-Q": "Quarterly report", "10-K": "Annual report"}
+        out.append(
+            {
+                "form": f.form,
+                "filed": str(f.filing_date),
+                "events": events or [names.get(f.form, "Reported an event")],
+                "url": filing_url(company.cik, f.accession_no),
+            }
+        )
+    return out
+
+
+@ttl_cache(6 * 3600)
+def _sec(symbol: str) -> dict:
+    import edgar
+
+    edgar.set_identity(sec_identity())
+    company = edgar.Company(symbol)
+    facts = list(company.get_facts() or [])
+    splits = yf.Ticker(symbol).splits
+    rows = annual_from_facts(facts, company.cik, splits)
+    if not rows:
+        raise market.DataUnavailable("no annual 10-K data")
+    try:
+        yahoo = annual_from_yahoo(symbol)
+    except Exception:
+        log.warning("No second source for %s", symbol, exc_info=True)
+        yahoo = []
+    confirm_gross_profit(rows, yahoo)
+    try:
+        filings = recent_filings(company)
+    except Exception:
+        log.warning("Recent filings unavailable for %s", symbol, exc_info=True)
+        filings = []
+    return {"annual": rows, "quarter": quarter_change(facts, company.cik), "filings": filings}
+
+
+@ttl_cache(3600)
+def financials(symbol: str) -> dict:
+    result, note = None, None
+    if not sec_identity():
+        note = "Add your SEC contact to the .env file to see up to 10 years with links to each filing."
+    else:
+        try:
+            result = {"source": "sec", **_sec(symbol)}
+        except Exception:
+            log.warning("SEC data unavailable for %s", symbol, exc_info=True)
+            note = "SEC filings could not be read for this company, so these figures come from Yahoo Finance."
+    if result is None:
+        rows = annual_from_yahoo(symbol)
+        if not rows:
+            raise market.DataUnavailable(f"No financial statements found for {symbol}.")
+        result = {"source": "yahoo", "annual": rows, "quarter": None, "filings": []}
+    # Copy so the cached SEC rows are not modified.
+    result["annual"] = add_ratios([{**r, "sources": dict(r["sources"])} for r in result["annual"]])
+    result["valuation"] = valuation(result["annual"], market.daily(symbol, 5, False)["Close"])
+    result["note"] = note
+    return result

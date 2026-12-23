@@ -1,0 +1,220 @@
+"""Strategy tester with walk-forward validation, built on vectorbt.
+
+Rules that keep the result honest:
+  * A signal on day t uses prices up to the close of day t and is filled at the next day's open.
+  * Settings are chosen on three past years, then traded for the next six months they never saw.
+  * Every fill pays a fee, and buy and hold pays the same one.
+"""
+
+import itertools
+
+import numpy as np
+import pandas as pd
+import vectorbt as vbt
+
+from .indicators import atr, rsi, sma
+from .screener import clean
+
+TRAIN_DAYS, TEST_DAYS, WARMUP = 756, 126, 200
+STOPS = [1.5, 2.5, 4.0]
+TARGETS = [3.0, 6.0, None]
+STRATEGIES = {
+    "breakout": {
+        "label": "Breakout",
+        "rule": "Buy when the price closes above its highest close of the last N days. "
+        "Sell when it closes below its lowest close of the last N/2 days.",
+        "settings": [20, 40, 60, 100],
+        "setting_label": "N days",
+    },
+    "trend": {
+        "label": "Trend following",
+        "rule": "Buy when the N-day average crosses above the 4N-day average. Sell when it crosses back below.",
+        "settings": [10, 20, 30, 50],
+        "setting_label": "N days",
+    },
+    "dip": {
+        "label": "Buy the dip",
+        "rule": "In an uptrend (price above its 200-day average), buy when the 14-day RSI drops below N. "
+        "Sell when it recovers above 55.",
+        "settings": [30, 35, 40, 45],
+        "setting_label": "RSI below N",
+    },
+}
+
+
+def signals(df: pd.DataFrame, strategy: str, n: int) -> tuple[pd.Series, pd.Series]:
+    """Entry and exit decisions made at each close."""
+    close = df["Close"]
+    if strategy == "breakout":
+        return close > close.shift().rolling(n).max(), close < close.shift().rolling(max(n // 2, 2)).min()
+    if strategy == "trend":
+        fast, slow = sma(close, n), sma(close, 4 * n)
+        above = (fast > slow) & slow.notna()
+        was_above = above.shift(fill_value=False)
+        # The first day the slow average exists is not a cross.
+        return above & ~was_above & slow.shift().notna(), ~above & was_above
+    if strategy == "dip":
+        strength = rsi(close)
+        return (strength < n) & (close > sma(close, 200)), strength > 55
+    raise ValueError(f"unknown strategy {strategy}")
+
+
+def prepare(df: pd.DataFrame, strategy: str) -> dict:
+    """Signals for every setting on the whole history. Safe, because no signal looks ahead."""
+    settings = STRATEGIES[strategy]["settings"]
+    pairs = {n: signals(df, strategy, n) for n in settings}
+    return {
+        "df": df,
+        # Shifted one day: decided at yesterday's close, acted on at today's open.
+        "entries": pd.DataFrame({n: p[0] for n, p in pairs.items()}).shift(fill_value=False),
+        "exits": pd.DataFrame({n: p[1] for n, p in pairs.items()}).shift(fill_value=False),
+        "atr_pct": (atr(df["High"], df["Low"], df["Close"]) / df["Close"]).shift(),
+        "combos": list(itertools.product(settings, STOPS, TARGETS)),
+    }
+
+
+def simulate(prep: dict, start: int, stop: int, combos: list[tuple], fee: float) -> vbt.Portfolio:
+    """Trade bars [start, stop) from cash, closing any position on the last bar."""
+    df = prep["df"].iloc[start:stop]
+    columns = pd.MultiIndex.from_tuples([(n, s, t or 0.0) for n, s, t in combos], names=["setting", "stop", "target"])
+    names = [c[0] for c in combos]
+    entries = prep["entries"].iloc[start:stop][names].to_numpy(copy=True)
+    exits = prep["exits"].iloc[start:stop][names].to_numpy(copy=True)
+    entries[-1], exits[-1] = False, True
+    price = df["Open"].to_numpy(copy=True)
+    price[-1] = df["Close"].iloc[-1]
+
+    risk = prep["atr_pct"].iloc[start:stop].to_numpy()[:, None]
+    stops = np.clip(risk * np.array([c[1] for c in combos]), None, 0.95)
+    targets = risk * np.array([c[2] or np.nan for c in combos])
+
+    def wide(values):
+        return pd.DataFrame(np.broadcast_to(values, entries.shape).copy(), index=df.index, columns=columns)
+
+    def repeat(series):
+        return wide(np.asarray(series)[:, None])
+
+    return vbt.Portfolio.from_signals(
+        close=repeat(df["Close"]),
+        entries=wide(entries),
+        exits=wide(exits),
+        price=repeat(price),
+        open=repeat(df["Open"]),
+        high=repeat(df["High"]),
+        low=repeat(df["Low"]),
+        sl_stop=wide(stops),
+        tp_stop=wide(targets),
+        stop_entry_price="fillprice",
+        fees=fee,
+        init_cash=10_000.0,
+        freq="1D",
+    )
+
+
+def sharpe(returns):
+    """Annualised Sharpe ratio, with cash earning nothing. No trades scores zero."""
+    spread = returns.std()
+    return (returns.mean() / spread.where(spread > 1e-12) * np.sqrt(252)).fillna(0.0)
+
+
+def stats(equity: pd.Series) -> dict:
+    """Summary of an equity curve whose first point is the starting money."""
+    returns = equity.pct_change().dropna()
+    years = max(len(returns) / 252, 1e-9)
+    growth = equity.iloc[-1] / equity.iloc[0]
+    return {
+        "total_return": clean((growth - 1) * 100),
+        "annual_return": clean((growth ** (1 / years) - 1) * 100),
+        "max_drawdown": clean((equity / equity.cummax() - 1).min() * 100),
+        "sharpe": clean(float(sharpe(returns.to_frame()).iloc[0])),
+    }
+
+
+def trades_of(pf: vbt.Portfolio) -> list[dict]:
+    trades = pf.trades.records
+    index = pf.wrapper.index
+    return [
+        {
+            "entry_date": index[int(t.entry_idx)].date().isoformat(),
+            "exit_date": index[int(t.exit_idx)].date().isoformat(),
+            "entry": clean(float(t.entry_price)),
+            "exit": clean(float(t.exit_price)),
+            "return_pct": clean(float(t.return_pct) * 100),
+        }
+        for t in trades.rename(columns={"return": "return_pct"}).itertuples()
+    ]
+
+
+def walk_forward(prep: dict, fee: float) -> tuple[pd.Series, list[dict], list[dict]]:
+    """Unseen results joined together: returns, trades, and the settings used in each window."""
+    df, combos = prep["df"], prep["combos"]
+    returns, trades, windows = [], [], []
+    start = WARMUP + TRAIN_DAYS
+    while start + 20 <= len(df):
+        stop = min(start + TEST_DAYS, len(df))
+        train = simulate(prep, start - TRAIN_DAYS, start, combos, fee)
+        best = int(np.argmax(sharpe(train.returns()).to_numpy()))
+        test = simulate(prep, start, stop, [combos[best]], fee)
+        r = test.returns().iloc[:, 0]
+        returns.append(r)
+        trades += trades_of(test)
+        n, s, t = combos[best]
+        windows.append(
+            {
+                "start": df.index[start].date().isoformat(),
+                "end": df.index[stop - 1].date().isoformat(),
+                "setting": n,
+                "stop": s,
+                "target": t,
+                "return_pct": clean(((1 + r).prod() - 1) * 100),
+            }
+        )
+        start = stop
+    return pd.concat(returns), trades, windows
+
+
+def buy_and_hold(df: pd.DataFrame, fee: float) -> pd.Series:
+    """Buy at the first open and sell at the last close, paying the fee on both."""
+    value = df["Close"] / df["Open"].iloc[0] / (1 + fee)
+    value.iloc[-1] *= 1 - fee
+    return value
+
+
+def run(df: pd.DataFrame, strategy: str, fee: float) -> dict:
+    if len(df) < WARMUP + TRAIN_DAYS + TEST_DAYS:
+        raise ValueError("This stock needs at least 4.5 years of price history for an unseen test.")
+    prep = prepare(df, strategy)
+    returns, trades, windows = walk_forward(prep, fee)
+
+    # Both curves start from the close before the first unseen day.
+    first = df.index.get_loc(returns.index[0])
+    origin = df.index[first - 1]
+    equity = pd.concat([pd.Series({origin: 1.0}), (1 + returns).cumprod()])
+    hold = pd.concat([pd.Series({origin: 1.0}), buy_and_hold(df.iloc[first:], fee)])
+
+    everything = simulate(prep, WARMUP, len(df), prep["combos"], fee)
+    hindsight = sharpe(everything.returns())
+    settings = STRATEGIES[strategy]["settings"]
+    grid = [[clean(float(hindsight.xs((n, s), level=("setting", "stop")).median())) for s in STOPS] for n in settings]
+
+    wins = [t for t in trades if t["return_pct"] > 0]
+    return {
+        "strategy": strategy,
+        "fee_pct": fee * 100,
+        "result": stats(equity),
+        "hold": stats(hold),
+        "win_rate": clean(len(wins) / len(trades) * 100) if trades else None,
+        "curve": [
+            {
+                "date": d.date().isoformat(),
+                "strategy": clean(a * 10_000),
+                "hold": clean(b * 10_000),
+                "price": clean(p),
+            }
+            for d, a, b, p in zip(equity.index, equity, hold, df["Close"].loc[origin:], strict=True)
+        ],
+        "trades": trades,
+        "windows": windows,
+        "heatmap": {"settings": settings, "stops": STOPS, "sharpe": grid},
+        "tested": len(prep["combos"]),
+    }
