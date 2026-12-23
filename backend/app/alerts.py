@@ -12,7 +12,7 @@ from email.message import EmailMessage
 
 import requests
 
-from . import events, feeds, insiders, journal, market, portfolio, watchlist
+from . import events, feeds, insiders, journal, market, portfolio, upcoming, watchlist
 from .config import setting
 
 log = logging.getLogger(__name__)
@@ -169,6 +169,17 @@ def _insider_buys(symbols: set[str], since: str) -> list[dict]:
     return out
 
 
+def _results() -> list[dict]:
+    """Reminders before results. A problem here must not hold back the other alerts."""
+    try:
+        with closing(_connect()) as con:
+            sent = [i for (i,) in con.execute("SELECT id FROM sent WHERE id LIKE 'results %' ORDER BY at DESC")]
+        return upcoming.messages(sent)
+    except Exception:
+        log.warning("Results reminders could not be checked", exc_info=True)
+        return []
+
+
 def pending() -> list[dict]:
     """Every alert from the last few days, sent or not: {id, title, text}."""
     watched = watchlist.view()
@@ -199,7 +210,7 @@ def pending() -> list[dict]:
                     "covered": f["id"] in covered,
                 }
             )
-    return out + _insider_buys({*watchlist.saved()[0], *portfolio.symbols()}, since)
+    return out + _results() + _insider_buys({*watchlist.saved()[0], *portfolio.symbols()}, since)
 
 
 def run() -> dict[str, str]:

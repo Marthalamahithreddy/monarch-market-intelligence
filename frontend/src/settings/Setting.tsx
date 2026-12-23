@@ -38,7 +38,19 @@ export function Choose<K extends Choice>({
   );
 }
 
-export function Switch({ title, hint, on, onChange }: { title: string; hint?: string; on: boolean; onChange: (on: boolean) => void }) {
+export function Switch({
+  title,
+  hint,
+  on,
+  disabled,
+  onChange,
+}: {
+  title: string;
+  hint?: string;
+  on: boolean;
+  disabled?: boolean;
+  onChange: (on: boolean) => void;
+}) {
   const id = useId();
   return (
     <div className="setting">
@@ -46,7 +58,15 @@ export function Switch({ title, hint, on, onChange }: { title: string; hint?: st
         <h3>{title}</h3>
         {hint && <p className="fine">{hint}</p>}
       </label>
-      <input id={id} type="checkbox" role="switch" className="switch" checked={on} onChange={(e) => onChange(e.target.checked)} />
+      <input
+        id={id}
+        type="checkbox"
+        role="switch"
+        className="switch"
+        checked={on}
+        disabled={disabled}
+        onChange={(e) => onChange(e.target.checked)}
+      />
     </div>
   );
 }

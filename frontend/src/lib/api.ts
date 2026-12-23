@@ -98,6 +98,27 @@ export type NewsItem = {
   url: string | null;
 };
 export type News = { until: string; items: NewsItem[]; complete: boolean };
+export type NextResults = {
+  symbol: string;
+  name: string;
+  fund: boolean;
+  /** null when no date is known. */
+  date: string | null;
+  confirmed: boolean;
+  /** Only given for a confirmed date. */
+  time: "before" | "after" | null;
+  checked: string;
+  /** Not checked for a day, because the source failed. */
+  old: boolean;
+};
+export type Upcoming = {
+  items: NextResults[];
+  /** The first date after the 30 days, when nothing is due before. */
+  later: NextResults | null;
+  unknown: string[];
+  failed: string[];
+};
+export type Reminders = { remind: boolean; reason: boolean; channels: string[] };
 export type Earnings = {
   reports: {
     at: string;

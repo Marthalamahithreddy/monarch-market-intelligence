@@ -1,5 +1,5 @@
 /** Answers the app's requests from saved files, so the public demo needs no server. */
-import type { Backtest, Changes, Compared, Filters, Financials, Insiders, Market, News, NewsItem, Note, Price, Profile, Row, Screen, Watchlist } from "./api";
+import type { Backtest, Changes, Compared, Filters, Financials, Insiders, Market, News, NewsItem, NextResults, Note, Price, Profile, Row, Screen, Upcoming, Watchlist } from "./api";
 
 type Saved = { profile: Profile; prices: Price[]; financials: Financials };
 
@@ -107,6 +107,19 @@ async function news(): Promise<News> {
   return { until, items: recent, complete: true };
 }
 
+/** Made-up dates, counted from today, because real ones would soon be out of date. The page says so. */
+async function upcoming(): Promise<Upcoming> {
+  const today = Date.now();
+  const items = (await watchlist()).stocks.slice(0, 4).map(({ symbol, name }, i): NextResults => {
+    const at = new Date(today + (5 + 7 * i) * 864e5);
+    while ([0, 6].includes(at.getUTCDay())) at.setUTCDate(at.getUTCDate() + 1);
+    const confirmed = i === 0;
+    const checked = new Date(today).toISOString();
+    return { symbol, name, fund: false, date: at.toISOString().slice(0, 10), confirmed, time: confirmed ? "after" : null, checked, old: false };
+  });
+  return { items, later: null, unknown: [], failed: [] };
+}
+
 const KEY = "mmi-demo-screens";
 function saved(): Screen[] {
   try {
@@ -163,6 +176,7 @@ export async function demoRequest(path: string, options: RequestInit): Promise<u
   }
   if (area === "watchlist") {
     if (id === "news") return news();
+    if (id === "upcoming") return upcoming();
     const now = watched();
     if (options.method === "DELETE") return watch({ ...now, symbols: now.symbols.filter((s) => s !== id) });
     if (options.method === "PUT" && !id) return watch({ ...now, threshold: body.threshold });

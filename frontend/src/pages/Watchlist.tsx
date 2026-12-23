@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Change, Failed, Loading } from "../components/Bits";
+import { ComingUp } from "../components/ComingUp";
 import { SinceLastLook } from "../components/SinceLastLook";
 import { Search } from "../components/Search";
 import { DEMO, type Reason } from "../lib/api";
@@ -73,6 +74,7 @@ export function Watchlist() {
         </p>
       </header>
       <SinceLastLook checked={data} />
+      <ComingUp checked={data} />
       <div className="picker">
         <Search
           label="Add a stock to the watchlist"

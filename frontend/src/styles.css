@@ -1645,6 +1645,36 @@ details[open]::details-content {
   margin-top: 0.75rem;
 }
 
+.coming .when {
+  text-align: right;
+}
+/* The date is the point here, so it is not muted. */
+:is(.coming, .next-results) time {
+  color: inherit;
+  font-size: inherit;
+}
+.sure {
+  display: inline-block;
+  margin-left: 0.25rem;
+  padding: 0 0.5rem;
+  border: 1px solid var(--ink);
+  border-radius: calc(6px * var(--round));
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+.sure.not {
+  border: 1px dashed var(--edge);
+  color: var(--muted);
+  font-weight: 400;
+}
+.next-results {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
 /* Settings */
 .setting {
   display: grid;
@@ -1687,6 +1717,9 @@ details[open]::details-content {
 .switch:checked {
   background: var(--accent);
   border-color: var(--accent);
+}
+.switch:disabled {
+  opacity: 0.5;
 }
 .switch:checked::before {
   background: var(--on-accent);
@@ -2001,6 +2034,10 @@ details[open]::details-content {
   .since li > span {
     grid-column: 1 / -1;
     grid-row: 2;
+  }
+  .coming li > .when {
+    grid-column: 2;
+    grid-row: 1;
   }
 }
 /* theme.ts sets this from the person's choice, or from the computer's setting. */

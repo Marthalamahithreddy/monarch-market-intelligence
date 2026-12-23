@@ -290,6 +290,26 @@ def check_sales(symbol: str, trades: list[dict]) -> None:
             )
 
 
+def held() -> list[str]:
+    """Stocks the user still owns. symbols() also has the ones they sold."""
+    grouped: dict[str, list[dict]] = {}
+    for t in _in_order(saved()):
+        grouped.setdefault(t["symbol"], []).append(t)
+
+    def owns(symbol: str) -> bool:
+        trades = grouped[symbol]
+        if all(t["side"] == "buy" for t in trades):
+            return True
+        try:
+            splits = _history(symbol, date.fromisoformat(trades[0]["day"]))["splits"]
+        except Exception:
+            log.warning("Splits of %s could not be checked, so it counts as owned", symbol, exc_info=True)
+            return True
+        return running([in_todays_shares(t, splits) for t in trades])[-1] > 0
+
+    return sorted(filter(owns, grouped))
+
+
 # --- Returns --------------------------------------------------------------------------------------
 
 

@@ -29,6 +29,7 @@ from . import (
     screener,
     screens,
     strategy,
+    upcoming,
     watchlist,
 )
 from .cache import ttl_cache
@@ -43,7 +44,7 @@ DIST = config.ROOT / "frontend" / "dist"
 
 
 async def every_15_minutes():
-    """Load the market at startup. Then keep saved screens current and send any new alerts."""
+    """Load the market at startup. Then keep saved screens and results dates current, and send any new alerts."""
     while True:
         try:
             snap = await asyncio.to_thread(screener.snapshot)
@@ -54,6 +55,10 @@ async def every_15_minutes():
             await asyncio.to_thread(alerts.run)
         except Exception:
             log.warning("Alerts could not be checked; trying again in 15 minutes", exc_info=True)
+        try:
+            await asyncio.to_thread(upcoming.view)
+        except Exception:
+            log.warning("Coming results could not be checked; trying again in 15 minutes", exc_info=True)
         await asyncio.sleep(15 * 60)
 
 
@@ -147,6 +152,11 @@ class Backtest(BaseModel):
         return value
 
 
+class Reminders(BaseModel):
+    remind: bool
+    reason: bool
+
+
 class Threshold(BaseModel):
     threshold: float = Field(ge=1, le=50)
 
@@ -221,6 +231,21 @@ def get_watchlist_events():
 @app.get("/api/watchlist/news")
 def get_watchlist_news():
     return news.view()
+
+
+@app.get("/api/watchlist/upcoming")
+def get_upcoming():
+    return upcoming.view()
+
+
+@app.get("/api/reminders")
+def get_reminders():
+    return {**upcoming.reminders(), "channels": list(alerts.channels())}
+
+
+@app.put("/api/reminders", status_code=204)
+def set_reminders(body: Reminders):
+    upcoming.set_reminders(body.remind, body.reason)
 
 
 @app.put("/api/watchlist", status_code=204)
@@ -330,6 +355,11 @@ def company_insiders(symbol: Ticker):
 @app.get("/api/company/{symbol}/earnings")
 def company_earnings(symbol: Ticker):
     return earnings.earnings(symbol.upper())
+
+
+@app.get("/api/company/{symbol}/upcoming")
+def company_upcoming(symbol: Ticker):
+    return upcoming.next_results(symbol.upper())
 
 
 @app.get("/api/status")

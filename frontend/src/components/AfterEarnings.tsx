@@ -1,18 +1,38 @@
-import { type Earnings, useApi } from "../lib/api";
-import { day, percent } from "../lib/format";
+import { type Earnings, type NextResults, useApi } from "../lib/api";
+import { day, moment, percent } from "../lib/format";
 import { Change, Failed, Loading } from "./Bits";
+import { ResultsDate } from "./ComingUp";
+
+function Next({ of: r }: { of: NextResults }) {
+  if (!r.date) return <p className="next-results">No date is known yet for the next results.</p>;
+  return (
+    <p className="next-results">
+      Next results: <ResultsDate of={r} full />
+      <span className="fine">
+        {r.confirmed ? "According to Yahoo Finance." : "An estimate from Yahoo Finance, which can change."}
+        {r.old && ` Last checked ${moment(r.checked)}.`}
+      </span>
+    </p>
+  );
+}
 
 /** What the price did after past results. The wording must not suggest that it will happen again. */
 export function AfterEarnings({ symbol }: { symbol: string }) {
   const { data, error, reload } = useApi<Earnings>(`/company/${symbol}/earnings`);
-  if (data && !data.reports.length) return null; // a fund has no results
+  const next = useApi<NextResults>(`/company/${symbol}/upcoming`);
+  const none = data && !data.reports.length;
+  if (none && !next.data?.date) return null; // a fund has no results
   return (
     <section>
       <h2 data-part="After earnings">After earnings</h2>
+      {next.data && !next.data.fund && <Next of={next.data} />}
+      {next.error && <p className="next-results">{next.error}</p>}
       {error ? (
         <Failed message={error} retry={reload} />
       ) : !data ? (
         <Loading>Matching past results with prices.</Loading>
+      ) : none ? (
+        <p>No past results to show yet.</p>
       ) : (
         <>
           <p className="prose">

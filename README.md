@@ -30,9 +30,11 @@ The market map borrows the monarch's wing: cells of colour held apart by dark ve
 
 **Insider buying.** See when a company's own executives and directors bought its shares, how much they spent, and when, marked on the price chart. Share awards, gifts and tax sales are filtered out, and each purchase links to its SEC filing. You can get a message when someone buys $100,000 or more at a company you follow or own, or when three insiders buy within 30 days.
 
-**After earnings.** The last eight results, how the stock moved the next day and over the following month, and what the S&P 500 did over the same days. It describes the past and predicts nothing.
+**After earnings.** The last eight results, how the stock moved the next day and over the following month, and what the S&P 500 did over the same days. It describes the past and predicts nothing. The date of the next results stands above it.
 
 **Watchlist.** Opens with one short list of what is new since you last looked: reports, results, insider purchases, big moves, and any reason of yours that turned out wrong. Follow any US-listed stock and choose what counts as a big move, from 2% to 10%. For each big move, the app shows what else happened that day: SEC filings, headlines, and how the typical stock in the same sector did. Alerts can arrive in the browser, by Telegram or by email.
+
+**Coming up.** Under that list, the results due in the next 30 days from companies you follow or own. Each date is marked Confirmed or Expected, and anything less than certain is Expected. In Settings you can ask for one Telegram or email reminder on the last trading day before a company you own reports. A second switch adds your own reason for owning it. Both are off until you turn them on.
 
 **Portfolio.** Import your trades from a CSV file or type them in. See your true yearly return with dividends and fees, what the same money would be worth in an S&P 500 fund, and how much depends on one stock. Your trades stay in a file on your computer.
 
@@ -113,7 +115,7 @@ flowchart LR
     WL[watchlist.py + events.py]
     CH[changes.py]
     IN[insiders.py]
-    EA[earnings.py]
+    EA[earnings.py + upcoming.py]
     NW[news.py]
     PF[portfolio.py + journal.py]
     AL[alerts.py]
@@ -131,7 +133,7 @@ flowchart LR
   M <--> P
   SC & WL & PF <--> DB
   FIN & SC & ST & WL & CH & PF & IN & EA & NW --> UI
-  WL & PF & IN --> AL --> MSG
+  WL & PF & IN & EA --> AL --> MSG
 ```
 
 ### Ten years of financials that line up
@@ -178,6 +180,12 @@ Most insider filings are share awards, tax withholding or gifts. `insiders.py` l
 
 Companies also use the SEC's "results" filing for other figures: Tesla files its deliveries that way, weeks before its earnings. `earnings.py` keeps only filings beside a known earnings date and takes the exact time from the filing. News after 4 PM counts towards the next day's close.
 
+### When a date counts as confirmed
+
+Yahoo says whether a results date is an estimate, but that mark is sometimes wrong. In December 2026 it called a FedEx date final that was missing from Yahoo's own calendar, and another that fell on a Saturday. `upcoming.py` calls a date confirmed only if Yahoo does not mark it as an estimate, gives one day and not a range, lists the same day in its calendar, and the New York market is open that day. If any check fails, the date is Expected and no hour is shown. Dates are checked again every six hours. If Yahoo fails, the last date stays, with the time it was checked.
+
+A reminder goes out once for each date. If the date then moves, one correction follows. A date more than 45 days away from the old one is treated as the next quarter's.
+
 ### One place for every colour
 
 `theme/engine.ts` turns a person's choices into CSS variables, and nothing else in the app sets a colour. It moves a colour lighter or darker until it reaches a contrast of 4.5 for text and 3 for buttons, the usual accessibility limits. I checked this with 300 random accents, plus black, white and pure colours, in every combination of background, sidebar, contrast and mode.
@@ -203,6 +211,7 @@ The tests check this. They change future prices and confirm past results stay th
 - A stop loss or target is checked from the day after a trade opens, because daily prices do not show what happened first within a day.
 - Figures are as each company reported them, so they can differ from sites that adjust them. Operating income includes one-off charges, and debt leaves out most leases. Disney reports segment operating income under the usual label, so its figure is higher than elsewhere.
 - New wording is not always new risk, because companies also rewrite for clarity. What comes first is decided by simple word lists, so it can misjudge a passage.
+- Results dates come from Yahoo, not from the companies. Confirmed means that they passed the app's checks, so look at the company's own investor page before you rely on one. Reminders need the app or the background check to be running.
 - Insider purchases are not a signal to buy: shares often fall after them. The list covers 12 months, and leaves out large shareholders who are not executives or directors. Filings can arrive late.
 - The portfolio covers US-listed stocks and funds, in dollars. It leaves out cash, options, short sales, tax, and shares received in a spin-off unless you add them. The CSV reader handles the column names Schwab, Fidelity and Robinhood use, but I have only tested it with samples I made, not real exports.
 - Banks and insurers do not report some lines, such as gross margin. Those stay blank.

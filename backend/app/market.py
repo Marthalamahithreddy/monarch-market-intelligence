@@ -3,12 +3,25 @@
 import io
 import logging
 import threading
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
+from functools import lru_cache
 from zoneinfo import ZoneInfo
 
 import pandas as pd
 import requests
 import yfinance as yf
+from pandas.tseries.holiday import (
+    AbstractHolidayCalendar,
+    GoodFriday,
+    Holiday,
+    USLaborDay,
+    USMartinLutherKingJr,
+    USMemorialDay,
+    USPresidentsDay,
+    USThanksgivingDay,
+    nearest_workday,
+    sunday_to_monday,
+)
 
 from . import feeds
 from .cache import ttl_cache
@@ -100,6 +113,32 @@ def _fetch_quotes() -> dict[str, dict]:
     if not out:
         raise DataUnavailable("no quotes returned")
     return out
+
+
+class _Closed(AbstractHolidayCalendar):
+    """Days the New York Stock Exchange plans to close. A holiday on a Saturday closes the Friday, except New Year."""
+
+    rules = [
+        Holiday("New Year", month=1, day=1, observance=sunday_to_monday),
+        USMartinLutherKingJr,
+        USPresidentsDay,
+        GoodFriday,
+        USMemorialDay,
+        Holiday("Juneteenth", month=6, day=19, start_date="2022-01-01", observance=nearest_workday),
+        Holiday("Independence Day", month=7, day=4, observance=nearest_workday),
+        USLaborDay,
+        USThanksgivingDay,
+        Holiday("Christmas", month=12, day=25, observance=nearest_workday),
+    ]
+
+
+@lru_cache(maxsize=16)
+def _holidays(year: int) -> set[date]:
+    return {d.date() for d in _Closed().holidays(f"{year}-01-01", f"{year}-12-31")}
+
+
+def is_trading_day(day: date) -> bool:
+    return day.weekday() < 5 and day not in _holidays(day.year)
 
 
 def last_close_time(now: datetime) -> datetime:

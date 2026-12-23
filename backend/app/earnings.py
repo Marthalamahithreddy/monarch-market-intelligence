@@ -9,6 +9,7 @@ from statistics import median
 
 import pandas as pd
 import yfinance as yf
+from yfinance.data import YfData
 
 from . import events, feeds, market, portfolio, watchlist
 from .cache import ttl_cache
@@ -23,15 +24,20 @@ MONTH = 21  # trading days
 SAME = timedelta(days=5)  # a company has four business days to file what it announced
 
 
-def _dates(symbol: str) -> list[datetime]:
-    """When results came out, newest first. Dates still to come are left out."""
+def listed(symbol: str) -> list[datetime]:
+    """Yahoo's list of results dates, past and to come, newest first."""
+    YfData.cache_get.cache_clear()  # yfinance would repeat its first answer until the app restarts
     found = yf.Ticker(symbol).get_earnings_dates(limit=16)
-    now = datetime.now(market.NY)
-    past = sorted(
+    return sorted(
         {d.to_pydatetime().astimezone(market.NY) for d in found.index} if found is not None else (), reverse=True
     )
+
+
+def _dates(symbol: str) -> list[datetime]:
+    """When results came out, newest first. Dates still to come are left out."""
+    now = datetime.now(market.NY)
     out: list[datetime] = []
-    for d in past:
+    for d in listed(symbol):
         if d <= now and (not out or out[-1] - d > timedelta(days=20)):  # the same quarter is sometimes listed twice
             out.append(d)
     return out

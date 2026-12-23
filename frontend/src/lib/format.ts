@@ -41,6 +41,16 @@ export function day(date: string, style: "full" | "month" = "full"): string {
   });
 }
 
+/** Thu, Jan 14 */
+export function weekday(date: string): string {
+  return new Date(`${date.slice(0, 10)}T12:00:00Z`).toLocaleDateString("en-US", {
+    timeZone: "UTC",
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+  });
+}
+
 /** A price or event time, in New York, where the market is. */
 export function moment(time: string | number): string {
   const text = new Date(typeof time === "number" ? time * 1000 : time).toLocaleString("en-US", {

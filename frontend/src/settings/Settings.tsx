@@ -1,9 +1,11 @@
 import { useEffect } from "react";
 import { SectionBar } from "../components/SectionBar";
+import { DEMO } from "../lib/api";
 import { resetAll, useTheme } from "../theme/theme";
 import { AccessibilitySettings } from "./AccessibilitySettings";
 import { AppearanceSettings } from "./AppearanceSettings";
 import { PersonalisationSettings } from "./PersonalisationSettings";
+import { ReminderSettings } from "./ReminderSettings";
 import { Setting } from "./Setting";
 
 export function Settings() {
@@ -25,8 +27,9 @@ export function Settings() {
       <AppearanceSettings />
       <PersonalisationSettings />
       <AccessibilitySettings />
+      {!DEMO && <ReminderSettings />}
       <section>
-        <Setting title="Reset every setting" hint="Your saved themes, watchlist and portfolio stay.">
+        <Setting title="Reset every setting" hint="Your saved themes, watchlist, portfolio and reminders stay.">
           <button type="button" onClick={resetAll}>
             Reset everything
           </button>
