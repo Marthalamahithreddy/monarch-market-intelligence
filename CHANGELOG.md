@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- **Practice portfolio:** trade US stocks and funds with pretend money at real prices. Market orders get the next real price, orders with your own limit wait for it, and orders placed while the market is closed get the next opening price. It counts dividends, splits and cash, and compares you with the same money in an S&P 500 fund. Nothing reaches a broker.
+- **Is that normal?** Company pages put the headline numbers in proportion: whether the price to earnings is high or low next to the company's own past five years and similar companies, how far the price usually moves in a day, and its place by value in the S&P 500.
+- **Dividends:** what $1,000 of shares pays in a year, ten years of payments, how long the company has raised them, every cut, and whether it can afford them.
+- **What you really own:** the portfolio opens up your funds and adds the companies inside them to the shares you own directly.
+- **Save a copy** of your trades as a CSV file, which the app can read back.
+- **Funds in the search:** find about 5,800 exchange-traded funds by name or ticker.
+- **Fixed:** AT&T's dividends from before its 2022 spin-off were counted about a third too high in portfolios.
+- **Fixed:** share counts and earnings per share from before a spin-off were scaled as if it were a stock split, at companies such as AT&T, GE, Pfizer, Merck, IBM and 3M.
+- **Fixed:** shares bought today no longer count the day's whole price move as your gain, only the part after you bought.
+- **Changed:** past price to earnings figures use the last four quarters, not the last full year, so they match the figure at the top of the page.
+
 ## v1.4.0
 
 - **Warning signs:** company pages list five serious events from SEC filings, each with its date, the company's own words and a link: past results withdrawn, a late report, a stock exchange problem, an auditor resigning, and an auditor's doubt that the company can stay in business. A late report is marked once it arrives.

@@ -66,6 +66,47 @@ export type Profile = {
   low_52w: number | null;
   news: { title: string; url: string; publisher: string | null; published: string | null }[];
 };
+/** How a company's headline numbers compare. Each part is null when it cannot be worked out. */
+export type Normal = {
+  /** The middle half of its price to earnings over the past years. */
+  past: { low: number; high: number; place: "low" | "usual" | "high"; above: number; years: number; gaps: boolean } | null;
+  similar: { name: string; typical: number; count: number } | null;
+  day: { typical: number; big: boolean } | null;
+  /** By company value, within the S&P 500. */
+  rank: number | null;
+  loss: boolean;
+};
+export type Dividends = {
+  /** null for a company that never paid any. */
+  pays: {
+    years: { year: number; regular: number; extra: number }[];
+    last12: number;
+    last12_extra: number;
+    yield: number | null;
+    times: number;
+    last: { day: string; amount: number };
+    since: number;
+    stopped: boolean;
+    /** False when payments change every time, so a lower one is not a cut. */
+    steady: boolean;
+    raised: number;
+    raised_more: boolean;
+    cuts: { day: string; before: number; after: number; spun: boolean }[];
+    paused: { after: string; until: string } | null;
+  } | null;
+  /** The first day on which buying is too late for the next payment. */
+  next: string | null;
+  cover: {
+    kind: "spare" | "profit" | "operating";
+    /** In percent. null when there was nothing to pay it from. */
+    share: number | null;
+    paid: number;
+    of: number;
+    years: number;
+    period_end: string;
+    url: string | null;
+  } | null;
+};
 export type Line =
   | "revenue"
   | "revenue_growth"
@@ -79,6 +120,7 @@ export type Line =
   | "operating_cash_flow"
   | "capex"
   | "free_cash_flow"
+  | "dividends_paid"
   | "assets"
   | "liabilities"
   | "equity"
@@ -311,6 +353,64 @@ export type Portfolio = {
     since: string;
   } | null;
   market: { name: string; value: number | null; yearly: number | null } | null;
+};
+/** What the money is really in, once the funds are opened up. null without a fund. */
+export type Inside = {
+  companies: {
+    symbol: string | null;
+    name: string;
+    weight: number;
+    direct: number;
+    through: { symbol: string; weight: number }[];
+  }[];
+  count: number;
+  rest: number;
+  /** Without a filed list, only a fund's ten largest companies are known, and there is no date. */
+  funds: { symbol: string; date: string | null; url: string | null; full: boolean }[];
+  unread: string[];
+  bonds: number;
+  other: number;
+  /** False when some of the money could not be followed, so the figures are the least it can be. */
+  full: boolean;
+} | null;
+export type Order = {
+  id: number;
+  symbol: string;
+  side: Trade["side"];
+  shares: number | null;
+  dollars: number | null;
+  limit_price: number | null;
+  placed: string;
+  status: "waiting" | "filled" | "cancelled" | "refused" | "ended";
+  at: string | null;
+  price: number | null;
+  filled: number | null;
+  reason: string | null;
+};
+export type Hours = { open: boolean; opens: string };
+export type Practice =
+  | { started: null }
+  | (Portfolio &
+      Hours & {
+        started: string;
+        start: number;
+        cash: number;
+        /** Cash that no waiting order needs. */
+        free: number | null;
+        waiting: Order[];
+        failed: Order[];
+      });
+export type Ticket = Hours & {
+  symbol: string;
+  name: string;
+  price: number;
+  price_time: number;
+  change_pct: number | null;
+  /** What a share costs to buy, and brings when sold. */
+  buy: number;
+  sell: number;
+  owned: number;
+  free: number;
 };
 export type Import = { trades: Omit<Trade, "id">[]; already: number; problems: string[] };
 export type ConditionKind =

@@ -10,16 +10,16 @@ import math
 import re
 import sqlite3
 from collections import Counter
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from datetime import date, datetime
-from fractions import Fraction
 
 import pandas as pd
 
 from . import market, watchlist
 from .config import DATA
-from .financials import split_factor
+from .financials import is_split, split_factor, undo_spin_offs
 from .screener import clean
 
 log = logging.getLogger(__name__)
@@ -195,6 +195,15 @@ def read_csv(text: str) -> tuple[list[dict], list[str]]:
     return trades, problems
 
 
+def as_csv() -> str:
+    """Every trade as it was entered, in a form that read_csv() takes back."""
+    out = io.StringIO()
+    write = csv.writer(out, lineterminator="\n")
+    write.writerow(["date", "symbol", "side", "shares", "price", "fee"])
+    write.writerows([t["day"], t["symbol"], t["side"], t["shares"], t["price"], t["fee"]] for t in saved())
+    return out.getvalue()
+
+
 def preview(text: str) -> dict:
     """What importing a file would do. A trade already saved is left out, so a file can be imported again."""
     trades, problems = read_csv(text)
@@ -226,35 +235,43 @@ def preview(text: str) -> dict:
 # --- Prices, splits and dividends -----------------------------------------------------------------
 
 
-def is_split(ratio: float) -> bool:
-    """Whether a ratio is a real split, such as 4:1 or 3:2.
+def _as_paid(dividends: pd.Series, real: pd.Series, after: pd.Series) -> pd.Series:
+    """Dividends as the company paid them, in today's shares.
 
-    Yahoo also records a spin-off as a "split" with an odd ratio, such as 1281:1000. That moves the
-    price but does not change how many shares anyone owns.
+    Yahoo lowers the ones before a spin-off by its ratio, but not for every company: AT&T's keep the
+    true amount. A true amount is a round number of cents, and a lowered one is not.
     """
-    ratio = max(ratio, 1 / ratio)
-    return abs(float(Fraction(ratio).limit_denominator(20)) - ratio) < 1e-4
+    dividends = dividends[dividends > 0]
+    raised = dividends * after.reindex(dividends.index)
+    changed = dividends[raised != dividends]
+    if changed.empty:
+        return raised
+    then = pd.Series([split_factor(real, d.date()) for d in changed.index], index=changed.index)
+    off = lambda paid: float((paid * 1000 - (paid * 1000).round()).abs().median())  # noqa: E731
+    return dividends if off(changed * then) < off(raised[changed.index] * then) else raised
 
 
 def _history(symbol: str, since: date) -> dict:
     """Daily prices and dividends in today's shares."""
     age = (date.today() - since).days / 365
-    frame = market.daily(symbol, next(y for y in (5, 10, 20, 50) if y > age + 0.1), False)
+    return history(symbol, next(y for y in (5, 10, 20, 50) if y > age + 0.1))
+
+
+def history(symbol: str, years: int) -> dict:
+    frame = market.daily(symbol, years, False)
     none = pd.Series(0.0, index=frame.index)
     splits = frame.get("Stock Splits", none)
     splits = splits[splits > 0]
     real = splits[[is_split(r) for r in splits]]
     spun = splits.drop(real.index)
-    after = pd.Series(1.0, index=frame.index)  # undoes Yahoo's price adjustment for spin-offs
-    for day, ratio in spun.items():
-        after[after.index < day] *= ratio
+    after = undo_spin_offs(spun, frame.index)
     return {
         "close": frame["Close"] * after,
         "low": frame["Low"] * after,
         "high": frame["High"] * after,
-        "dividends": (frame.get("Dividends", none) * after).loc[lambda d: d > 0],
+        "dividends": _as_paid(frame.get("Dividends", none), real, after),
         "splits": real,
-        "spun": [d.date() for d in spun.index],
+        "spun": spun,
     }
 
 
@@ -273,7 +290,8 @@ def running(trades: list[dict]) -> list[float]:
 
 
 def _in_order(trades: list[dict]) -> list[dict]:
-    return sorted(trades, key=lambda t: (t["day"], t["side"]))  # "buy" sorts before "sell"
+    """By day, then by time where it is known. Without one, purchases go first: "buy" sorts before "sell"."""
+    return sorted(trades, key=lambda t: (t["day"], t.get("at") or t["side"]))
 
 
 def check_sales(symbol: str, trades: list[dict]) -> None:
@@ -352,11 +370,11 @@ def same_money_in(close: pd.Series, flows: list[tuple[date, float]]) -> pd.Serie
     return None if (units < -1e-6).any() else units * close
 
 
-def _one(symbol: str, trades: list[dict]) -> dict:
+def _one(symbol: str, trades: list[dict], quote_of: Callable[[str], dict], spun_in_cash: bool) -> dict:
     """Everything about one stock: its cash flows, its daily value and where it stands now."""
     history = _history(symbol, date.fromisoformat(trades[0]["day"]))
     trades = [in_todays_shares(t, history["splits"]) for t in trades]
-    quote = watchlist.latest_quote(symbol)
+    quote = quote_of(symbol)
     close = market.closes_to_now(history["close"], quote["price"], quote["price_time"])
     held = pd.Series(0.0, index=close.index)
     flows, notes = [], []
@@ -382,8 +400,18 @@ def _one(symbol: str, trades: list[dict]) -> dict:
     paid = history["dividends"] * before.reindex(history["dividends"].index).fillna(0)
     flows += [(d.date(), float(a)) for d, a in paid.items() if a > 0]
     first = date.fromisoformat(trades[0]["day"])
-    for day in history["spun"]:
-        if day > first and before.get(pd.Timestamp(day), 0) > 0:
+    for at, ratio in history["spun"].items():
+        day, owned = at.date(), before.get(at, 0)
+        if day <= first or owned <= 0:
+            continue
+        if spun_in_cash:
+            worth = float(owned * close[close.index < at].iloc[-1] * (1 - 1 / ratio))
+            flows.append((day, worth))
+            notes.append(
+                f"{symbol} spun off part of its business on {_plain(day)}. You were paid ${worth:,.2f} in cash "
+                "for the shares you would have received."
+            )
+        else:
             notes.append(
                 f"{symbol} spun off part of its business on {_plain(day)}. Shares you received in the new "
                 "company are not counted unless you add them."
@@ -392,6 +420,13 @@ def _one(symbol: str, trades: list[dict]) -> dict:
     value = shares * quote["price"]
     gain = value + sum(a for _, a in flows)
     change = quote["change_pct"]
+    day_change = 0.0
+    if change is not None:
+        # Shares bought today only moved from the price paid for them.
+        today = market.price_day(quote["price_time"]).date()
+        earlier = held[held.index < pd.Timestamp(today)]
+        start = (float(earlier.iloc[-1]) if len(earlier) else 0.0) * quote["price"] / (1 + change / 100)
+        day_change = value - start + sum(a for d, a in flows if d >= today)
     return {
         "row": {
             "symbol": symbol,
@@ -408,7 +443,7 @@ def _one(symbol: str, trades: list[dict]) -> dict:
             "gain": gain,
             "gain_pct": 100 * gain / spent,
         },
-        "day_change": value * change / (100 + change) if change is not None else 0.0,
+        "day_change": day_change,
         "flows": flows,
         "daily": held * close,
         "notes": notes,
@@ -435,54 +470,79 @@ def _against_market(flows: list[tuple[date, float]], today: date) -> tuple[pd.Se
     return series, yearly_return(flows, float(series.iloc[-1]), today)
 
 
-def view() -> dict:
-    trades = saved()
-    out = {"trades": trades[::-1], "holdings": [], "sold": [], "sectors": [], "curve": [], "notes": []}
-    out |= {"total": None, "market": None}
-    if not trades:
-        return out
+def work_out(
+    trades: list[dict], quote_of: Callable[[str], dict] | None = None, spun_in_cash: bool = False
+) -> dict[str, dict | None]:
+    """Each stock ever traded. None for one without a price."""
     grouped: dict[str, list[dict]] = {}
     for t in _in_order(trades):
         grouped.setdefault(t["symbol"], []).append(t)
 
     def one(symbol: str) -> dict | None:
         try:
-            return _one(symbol, grouped[symbol])
+            return _one(symbol, grouped[symbol], quote_of or watchlist.latest_quote, spun_in_cash)
         except Exception:
             log.warning("Could not value %s", symbol, exc_info=True)
             return None
 
     with ThreadPoolExecutor(6) as pool:
-        found = dict(zip(grouped, pool.map(one, grouped), strict=True))
-        missing = [s for s, f in found.items() if f is None]
-        parts = [f for f in found.values() if f]
-        held = [f["row"] for f in parts if f["row"]["shares"] > 0]
+        return dict(zip(grouped, pool.map(one, grouped), strict=True))
+
+
+def overview(found: dict[str, dict | None], cash: float = 0.0) -> dict:
+    """What is held, and how it is spread. `cash` counts as part of the whole."""
+    missing = [s for s, f in found.items() if f is None]
+    parts = [f for f in found.values() if f]
+    held = [f["row"] for f in parts if f["row"]["shares"] > 0]
+    with ThreadPoolExecutor(6) as pool:
         sectors = dict(zip([r["symbol"] for r in held], pool.map(_sector, [r["symbol"] for r in held]), strict=True))
-    value = sum(r["value"] for r in held)
+    value = sum(r["value"] for r in held) + cash
     by_sector: Counter = Counter()
     for r in held:
         # Without every price the weights are unknown, not just the total.
         r["weight"] = 100 * r["value"] / value if value and not missing else None
         r["sector"] = sectors[r["symbol"]]
         by_sector[r["sector"]] += r["weight"] or 0
-    out["holdings"] = sorted(held, key=lambda r: r["value"], reverse=True)
-    out["sold"] = [f["row"] for f in parts if not f["row"]["shares"]]
-    out["notes"] = [n for f in parts for n in f["notes"]]
+    if cash > 0 and value:
+        by_sector["Cash"] = 100 * cash / value
+    notes = [n for f in parts for n in f["notes"]]
     if missing:
-        out["notes"].insert(0, f"No price is available for {', '.join(missing)}, so the totals cannot be worked out.")
+        notes.insert(0, f"No price is available for {', '.join(missing)}, so the totals cannot be worked out.")
+    return {
+        "holdings": sorted(held, key=lambda r: r["value"], reverse=True),
+        "sold": [f["row"] for f in parts if not f["row"]["shares"]],
+        "sectors": [] if missing else [{"name": n, "weight": w} for n, w in by_sector.most_common()],
+        "notes": notes,
+        "complete": not missing,
+    }
+
+
+def daily_value(found: dict[str, dict | None]) -> pd.Series:
+    return pd.concat([f["daily"] for f in found.values()], axis=1).sort_index().ffill().fillna(0).sum(axis=1)
+
+
+def view() -> dict:
+    trades = saved()
+    out = {"trades": trades[::-1], "holdings": [], "sold": [], "sectors": [], "curve": [], "notes": []}
+    out |= {"total": None, "market": None}
+    if not trades:
         return out
-    out["sectors"] = [{"name": n, "weight": w} for n, w in by_sector.most_common()]
-    flows = [x for f in parts for x in f["flows"]]
+    found = work_out(trades)
+    out |= overview(found)
+    if not out.pop("complete"):
+        return out
+    flows = [x for f in found.values() for x in f["flows"]]
     today = datetime.now(market.NY).date()
+    value = sum(r["value"] for r in out["holdings"])
     out["total"] = {
         "value": value,
-        "day_change": sum(f["day_change"] for f in parts),
+        "day_change": sum(f["day_change"] for f in found.values()),
         "gain": value + sum(a for _, a in flows),
-        "dividends": sum(r["dividends"] for r in [*held, *out["sold"]]),
+        "dividends": sum(r["dividends"] for r in [*out["holdings"], *out["sold"]]),
         "yearly": yearly_return(flows, value, today),
         "since": trades[0]["day"],
     }
-    mine = pd.concat([f["daily"] for f in parts], axis=1).sort_index().ffill().fillna(0).sum(axis=1)
+    mine = daily_value(found)
     mine = mine[mine.index >= pd.Timestamp(trades[0]["day"])]
     fund = None
     try:

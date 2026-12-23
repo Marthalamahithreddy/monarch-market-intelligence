@@ -20,7 +20,21 @@ import numpy as np
 import pandas as pd
 from fastapi.testclient import TestClient
 
-from app import changes, config, financials, insiders, journal, main, market, portfolio, signs, strategy, watchlist
+from app import (
+    changes,
+    config,
+    dividends,
+    financials,
+    insiders,
+    journal,
+    main,
+    market,
+    normal,
+    portfolio,
+    signs,
+    strategy,
+    watchlist,
+)
 
 OUT = config.ROOT / "frontend" / "demo-data" / "demo"
 YEARS = 10
@@ -110,13 +124,82 @@ def simulate(companies: pd.DataFrame, annual: dict[str, list[dict]], days: pd.Da
     return out
 
 
-def install(companies: pd.DataFrame, bars: dict[str, pd.DataFrame], annual: dict[str, list[dict]]) -> None:
+PER_SHARE = ("CommonStockDividendsPerShareDeclared", "CommonStockDividendsPerShareCashPaid")
+
+
+def yearly_dividends(symbol: str) -> dict[str, float]:
+    """Dividends per share for each financial year, from the annual reports. Yahoo's may not be republished."""
+    import edgar
+    import yfinance as yf
+
+    edgar.set_identity(config.sec_identity())
+    facts, splits = edgar.Company(symbol).get_facts() or [], yf.Ticker(symbol).splits
+    splits = splits[[portfolio.is_split(r) for r in splits]]  # Yahoo lists spin-offs among them
+    best: dict[str, float] = {}
+    for tag in PER_SHARE:
+        newest = {}
+        for f in facts:
+            days = financials._days(f) or 0
+            if financials._concept(f) != tag or not financials._usable(f) or not 340 <= days <= 380:
+                continue
+            if (f.form_type or "").startswith("10-K") and f.filing_date > newest.get(
+                f.period_end, (datetime.min.date(),)
+            )[0]:
+                newest[f.period_end] = (f.filing_date, float(f.numeric_value))
+        found = {e.isoformat(): v / financials.split_factor(splits, at) for e, (at, v) in sorted(newest.items())}
+        if found and (not best or (max(found), len(found)) > (max(best), len(best))):
+            best = found
+    return best
+
+
+def dividend_part(paid: dict[str, float], annual: list[dict], price: float, sector: str) -> dict:
+    """What dividends.py makes, from yearly totals. Single payments, and so cuts and dates, are not known here."""
+    ends = []
+    for year in reversed(annual):
+        if year["period_end"] not in paid:
+            break  # not every report labels the figure, and a gap must not look like a year without a dividend
+        ends.insert(0, year["period_end"])
+    while ends and not paid[ends[0]]:
+        ends.pop(0)
+    if len(ends) < 3:
+        return {"pays": None, "next": None, "cover": None}
+    values = [paid[e] for e in ends]
+    raised = 0
+    while raised + 1 < len(values) and values[-1 - raised] > 1.0005 * values[-2 - raised]:
+        raised += 1
+    last = max(e for e in ends if paid[e])
+    pays = {
+        "years": [{"year": int(e[:4]), "regular": paid[e], "extra": 0.0} for e in ends],
+        "last12": values[-1],
+        "last12_extra": 0.0,
+        "yield": 100 * values[-1] / price,
+        "times": 0,
+        "last": {"day": last, "amount": paid[last]},
+        "since": int(ends[0][:4]),
+        "stopped": values[-1] == 0,
+        "steady": True,
+        "raised": raised,
+        "raised_more": raised > 0 and raised + 1 == len(values),
+        "cuts": [],
+        "paused": None,
+    }
+    cover = dividends.cover(annual, sector) if values[-1] else None
+    return {"pays": pays, "next": None, "cover": cover}
+
+
+def install(
+    companies: pd.DataFrame,
+    bars: dict[str, pd.DataFrame],
+    annual: dict[str, list[dict]],
+    trailing: dict[str, list[dict]],
+) -> None:
     """Point the app at the simulated market. No Yahoo price, quote, profile or headline is used after this."""
     names = companies.set_index("symbol")
 
     def quote(symbol: str) -> dict:
         b, y = bars[symbol], annual[symbol][-1]
         price = float(b["Close"].iloc[-1])
+        eps = trailing[symbol][-1]["eps"] if trailing[symbol] else y["eps"]
         return {
             "regularMarketPrice": price,
             "regularMarketTime": (b.index[-1].tz_localize(market.NY) + timedelta(hours=16)).timestamp(),
@@ -124,7 +207,7 @@ def install(companies: pd.DataFrame, bars: dict[str, pd.DataFrame], annual: dict
             "regularMarketVolume": float(b["Volume"].iloc[-1]),
             "averageDailyVolume3Month": float(b["Volume"].iloc[-63:].mean()),
             "regularMarketChangePercent": float(b["Close"].pct_change().iloc[-1] * 100),
-            "trailingPE": price / y["eps"] if y["eps"] and y["eps"] > 0 else None,
+            "trailingPE": price / eps if eps and eps > 0 else None,
             "marketCap": price * y["shares"],
             "marketState": "CLOSED",
         }
@@ -233,10 +316,9 @@ def build() -> None:
         sys.exit("Set SEC_IDENTITY in .env first: the demo's financials come from the SEC.")
     companies = company_list()
     with ThreadPoolExecutor(4) as pool:
-        annual = {
-            s: r["annual"]
-            for s, r in zip(companies["symbol"], pool.map(financials._sec, companies["symbol"]), strict=True)
-        }
+        found = dict(zip(companies["symbol"], pool.map(financials._sec, companies["symbol"]), strict=True))
+        paid = dict(zip(companies["symbol"], pool.map(yearly_dividends, companies["symbol"]), strict=True))
+    annual, trailing = ({s: r[part] for s, r in found.items()} for part in ("annual", "trailing"))
     unusable = [s for s, years in annual.items() if not years[-1]["shares"]]
     if unusable:
         sys.exit(f"No share count for {', '.join(unusable)}; choose other companies.")
@@ -244,7 +326,7 @@ def build() -> None:
     purchases = read_insiders()
     today = datetime.now(market.NY).date()
     days = pd.bdate_range(end=today - timedelta(days=1), periods=252 * YEARS)
-    install(companies, simulate(companies, annual, days), annual)
+    install(companies, simulate(companies, annual, days), annual, trailing)
 
     client = TestClient(main.app)
 
@@ -269,7 +351,14 @@ def build() -> None:
         data = call(f"{base}/financials")
         if data["source"] != "sec":
             sys.exit(f"{symbol} fell back to Yahoo, which must not be published.")
-        write(f"company/{symbol}", {"profile": call(base), "prices": call(f"{base}/prices"), "financials": data})
+        profile = call(base)
+        parts = {
+            # A place among 48 companies is not one in the S&P 500.
+            "normal": normal.normal(symbol) | {"rank": None},
+            "dividends": dividend_part(paid[symbol], data["annual"], profile["price"], profile["sector"]),
+        }
+        saved = {"profile": profile, "prices": call(f"{base}/prices"), "financials": data, **parts}
+        write(f"company/{symbol}", saved)
     for symbol in TESTS:
         for name in strategy.STRATEGIES:
             write(f"backtest/{symbol}-{name}", call("/api/backtest", {"symbol": symbol, "strategy": name}))

@@ -266,3 +266,12 @@ def test_the_newest_figures_are_a_quarter_only_until_the_next_annual_report():
     assert fin.latest_pair({"quarters": q, "annual": y}) == q
     newer = [*y, {"period_end": "2026-12-31"}]
     assert fin.latest_pair({"quarters": q, "annual": newer}) == newer
+
+
+def test_a_spin_off_lowers_past_prices_but_not_the_number_of_shares():
+    days = pd.to_datetime(["2022-04-07", "2022-04-08", "2022-04-11"])
+    frame = pd.DataFrame({"Close": [18.0, 18.5, 19.6], "Stock Splits": [0.0, 0.0, 1.324]}, index=days)
+    assert list(fin.as_traded(frame).round(2)) == [23.83, 24.49, 19.6]  # what AT&T traded at
+    frame["Stock Splits"] = [0.0, 0.0, 2.0]
+    assert list(fin.as_traded(frame)) == [18.0, 18.5, 19.6]  # a real split is already in the prices
+    assert list(fin.as_traded(frame[["Close"]])) == [18.0, 18.5, 19.6]

@@ -16,6 +16,7 @@ const Changes = lazy(() => import("./pages/Changes").then((m) => ({ default: m.C
 const Company = lazy(() => import("./pages/Company").then((m) => ({ default: m.Company })));
 const Compare = lazy(() => import("./pages/Compare").then((m) => ({ default: m.Compare })));
 const Portfolio = lazy(() => import("./pages/Portfolio").then((m) => ({ default: m.Portfolio })));
+const Practice = lazy(() => import("./pages/Practice").then((m) => ({ default: m.Practice })));
 const Name = lazy(() => import("./pages/Name").then((m) => ({ default: m.Name })));
 const Settings = lazy(() => import("./settings/Settings").then((m) => ({ default: m.Settings })));
 const Status = lazy(() => import("./pages/Status").then((m) => ({ default: m.Status })));
@@ -78,6 +79,7 @@ function App() {
               <Route path="/company/:symbol" element={<Company />} />
               <Route path="/watchlist" element={<Watchlist />} />
               <Route path="/portfolio" element={<Portfolio />} />
+              {!DEMO && <Route path="/portfolio/practice" element={<Practice />} />}
               <Route path="/changes" element={<Changes />} />
               <Route path="/changes/:symbol" element={<Changes />} />
               {!DEMO && <Route path="/status" element={<Status />} />}

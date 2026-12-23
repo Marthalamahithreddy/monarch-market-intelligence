@@ -84,6 +84,43 @@ def test_a_spin_off_does_not_create_shares(world):
     assert before["value"] == pytest.approx(1281)
 
 
+def test_dividends_before_a_spin_off_are_the_ones_really_paid(world):
+    spin = {"2025-06-10": 1.253}
+    # Yahoo lowers most companies' old dividends by the ratio, here from $0.08.
+    world["AAA"] = bars(100.0, splits=spin, dividends={"2025-03-03": 0.063847, "2025-09-02": 0.28})
+    # It leaves others, such as AT&T's, at the true amount.
+    world["BBB"] = bars(50.0, splits={"2025-06-10": 1.324}, dividends={"2025-03-03": 0.52, "2025-09-02": 0.278})
+    portfolio.add([trade(shares=100, price=125.3), trade("BBB", shares=100, price=66.2)])
+    paid = {h["symbol"]: h["dividends"] for h in portfolio.view()["holdings"]}
+    assert paid["AAA"] == pytest.approx(8 + 28, abs=0.001)
+    assert paid["BBB"] == pytest.approx(52 + 27.8)
+
+
+def test_shares_bought_today_only_moved_from_the_price_paid(world):
+    # The quote says +1% today, so yesterday's price was 99.01.
+    portfolio.add([trade(shares=10)])
+    assert portfolio.view()["total"]["day_change"] == pytest.approx(10 * (100 - 100 / 1.01))
+    portfolio.add([trade(day=END.date().isoformat(), shares=5, price=99.5)])
+    assert portfolio.view()["total"]["day_change"] == pytest.approx(10 * (100 - 100 / 1.01) + 5 * 0.5)
+    # A sale today counts up to the price received.
+    portfolio.add([trade(day=END.date().isoformat(), side="sell", shares=15, price=101.0)])
+    expected = 10 * (101 - 100 / 1.01) + 5 * 1.5
+    assert portfolio.view()["total"]["day_change"] == pytest.approx(expected)
+
+
+def test_a_saved_copy_can_be_read_back_without_change(world):
+    portfolio.add([trade(shares=1 / 3, price=99.123456, fee=0.35), trade("BBB", day="2025-03-03", shares=2, price=50)])
+    portfolio.add([trade(day="2025-02-03", side="sell", shares=0.1, price=101.0)])
+    before = [{k: v for k, v in t.items() if k != "id"} for t in portfolio.saved()]
+    text = portfolio.as_csv()
+    assert (portfolio.preview(text)["trades"], portfolio.preview(text)["already"]) == ([], 3)
+    portfolio.delete_all()
+    restored = portfolio.preview(text)
+    assert restored["problems"] == []
+    portfolio.add(restored["trades"])
+    assert [{k: v for k, v in t.items() if k != "id"} for t in portfolio.saved()] == before
+
+
 @pytest.mark.parametrize(("ratio", "real"), [(4, True), (1.5, True), (0.125, True), (1.05, True), (1.281, False)])
 def test_real_splits_are_told_apart_from_spin_offs(ratio, real):
     assert portfolio.is_split(ratio) is real

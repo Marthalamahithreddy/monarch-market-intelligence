@@ -81,6 +81,7 @@ export const LINES: Record<Line, { label: string; kind: "money" | "percent" | "c
   operating_cash_flow: { label: "Operating cash flow", kind: "money" },
   capex: { label: "Capital spending", kind: "money" },
   free_cash_flow: { label: "Free cash flow", kind: "money" },
+  dividends_paid: { label: "Dividends paid", kind: "money" },
   assets: { label: "Total assets", kind: "money" },
   liabilities: { label: "Total liabilities", kind: "money" },
   equity: { label: "Shareholder equity", kind: "money" },

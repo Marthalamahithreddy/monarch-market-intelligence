@@ -1,4 +1,4 @@
-import { type ReactNode, useId, useRef, useState } from "react";
+import { type ReactNode, useState } from "react";
 import type { Filters, Row } from "../lib/api";
 import {
   active,
@@ -12,67 +12,26 @@ import {
   sameRange,
   withRange,
 } from "../lib/filters";
+import { Popover } from "./Popover";
 
 const companies = (n: number) => `${n} ${n === 1 ? "company" : "companies"}`;
 
-/** A filter's button and the panel it opens. The browser closes the panel on Escape or a press elsewhere. */
-function Chip({
-  label,
-  value,
-  disabled,
-  children,
-}: {
-  label: string;
-  value: string | null;
-  disabled?: boolean;
-  children: () => ReactNode;
-}) {
-  const id = useId();
-  const button = useRef<HTMLButtonElement>(null);
-  const panel = useRef<HTMLDivElement>(null);
-  const [open, setOpen] = useState(false);
-
-  function place() {
-    const { left, bottom } = button.current!.getBoundingClientRect();
-    const { clientWidth } = document.documentElement;
-    const width = 23 * Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
-    panel.current!.style.left = `${Math.max(16, Math.min(left, clientWidth - width - 16)) + scrollX}px`;
-    panel.current!.style.top = `${bottom + scrollY + 6}px`;
-  }
-
+/** A filter's button and its panel. */
+function Chip({ label, value, disabled, children }: { label: string; value: string | null; disabled?: boolean; children: () => ReactNode }) {
   return (
-    <>
-      <button
-        ref={button}
-        type="button"
-        className={value ? "chip on" : "chip"}
-        popoverTarget={id}
-        aria-expanded={open}
-        disabled={disabled}
-      >
-        {label}
-        {value && <b>{value}</b>}
-      </button>
-      <div
-        ref={panel}
-        id={id}
-        popover="auto"
-        className="filter-panel"
-        role="dialog"
-        aria-label={`Filter by ${label.toLowerCase()}`}
-        onBeforeToggle={(e) => {
-          if (e.newState === "open") place();
-          setOpen(e.newState === "open");
-        }}
-      >
-        {open && children()}
-        {open && (
-          <button type="button" className="panel-close" popoverTarget={id} popoverTargetAction="hide">
-            Done
-          </button>
-        )}
-      </div>
-    </>
+    <Popover
+      className={value ? "chip on" : "chip"}
+      name={`Filter by ${label.toLowerCase()}`}
+      disabled={disabled}
+      label={
+        <>
+          {label}
+          {value && <b>{value}</b>}
+        </>
+      }
+    >
+      {children}
+    </Popover>
   );
 }
 

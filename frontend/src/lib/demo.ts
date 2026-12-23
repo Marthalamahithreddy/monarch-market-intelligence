@@ -1,8 +1,8 @@
 /** Answers the app's requests from saved files, so the public demo needs no server. */
-import type { Backtest, Changes, Compared, Financials, Insiders, Market, News, NewsItem, NextResults, Note, Price, Profile, Row, Screen, Signs, Upcoming, Watchlist } from "./api";
+import type { Backtest, Changes, Compared, Dividends, Financials, Insiders, Market, News, NewsItem, NextResults, Normal, Note, Price, Profile, Row, Screen, Signs, Upcoming, Watchlist } from "./api";
 import { matching } from "./filters";
 
-type Saved = { profile: Profile; prices: Price[]; financials: Financials };
+type Saved = { profile: Profile; prices: Price[]; financials: Financials; normal: Normal; dividends: Dividends };
 
 const files = new Map<string, Promise<unknown>>();
 function file<T>(name: string, missing = "The demo's data did not load. Reload the page."): Promise<T> {
@@ -142,7 +142,7 @@ export async function demoRequest(path: string, options: RequestInit): Promise<u
     if (part === "signs") return file(`signs/${id}`, `The demo has no saved warning signs for ${id}.`);
     if (part === "insiders") return file(`insiders/${id}`, `The demo has no insider filings for ${id}.`);
     const data = await company(id);
-    return part === "prices" ? data.prices : part === "financials" ? data.financials : data.profile;
+    return part ? data[part as keyof Saved] : data.profile;
   }
   if (area === "compare") {
     return Promise.all(
@@ -197,5 +197,6 @@ export async function demoRequest(path: string, options: RequestInit): Promise<u
     return saved();
   }
   if (area === "journal" && id) return (await file<Note[]>("journal")).find((n) => n.symbol === id) ?? null;
+  if (area === "portfolio" && id) return null; // the demo portfolio holds no funds to look inside
   return file(area);
 }

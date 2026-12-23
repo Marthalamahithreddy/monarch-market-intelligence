@@ -9,7 +9,7 @@ from typing import Annotated, Literal
 
 from fastapi import FastAPI, HTTPException, Path, Query, Request
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 
@@ -17,15 +17,19 @@ from . import (
     alerts,
     changes,
     config,
+    dividends,
     earnings,
     events,
     feeds,
     financials,
+    funds,
     insiders,
     journal,
     market,
     news,
+    normal,
     portfolio,
+    practice,
     screener,
     screens,
     signs,
@@ -173,6 +177,18 @@ class Trade(BaseModel):
     fee: float = 0
 
 
+class Start(BaseModel):
+    cash: float = Field(allow_inf_nan=False)
+
+
+class Order(BaseModel):
+    symbol: str = Field(pattern=TICKER)
+    side: Literal["buy", "sell"]
+    shares: float | None = Field(None, allow_inf_nan=False)
+    dollars: float | None = Field(None, allow_inf_nan=False)
+    limit: float | None = Field(None, allow_inf_nan=False)
+
+
 class File(BaseModel):
     text: str = Field(max_length=2_000_000)
     save: bool = False
@@ -298,6 +314,55 @@ def import_trades(file: File):
     return found
 
 
+@app.get("/api/portfolio/copy")
+def copy_trades():
+    name = f"mmi-trades-{dt.date.today()}.csv"
+    headers = {"Content-Disposition": f'attachment; filename="{name}"', "Cache-Control": "no-store"}
+    return Response(portfolio.as_csv(), media_type="text/csv; charset=utf-8", headers=headers)
+
+
+@app.get("/api/portfolio/inside")
+def portfolio_inside():
+    return funds.of_portfolio(portfolio.view()["holdings"])
+
+
+@app.get("/api/practice")
+def get_practice():
+    return practice.view()
+
+
+@app.post("/api/practice", status_code=204)
+def start_practice(body: Start):
+    practice.start(body.cash)
+
+
+@app.delete("/api/practice", status_code=204)
+def close_practice():
+    practice.close()
+
+
+@app.get("/api/practice/inside")
+def practice_inside():
+    return funds.of_portfolio(practice.view().get("holdings", []))
+
+
+@app.get("/api/practice/ticket/{symbol}")
+def practice_ticket(symbol: Ticker):
+    return practice.ticket(symbol.upper().replace(".", "-"))
+
+
+@app.post("/api/practice/orders", status_code=201)
+def place_order(order: Order):
+    symbol = order.symbol.upper().replace(".", "-")
+    return practice.place(symbol, order.side, order.shares, order.dollars, order.limit)
+
+
+@app.delete("/api/practice/orders/{order_id}", status_code=204)
+def cancel_order(order_id: int):
+    if not practice.cancel(order_id):
+        raise HTTPException(409, "That order is no longer waiting.")
+
+
 @app.get("/api/journal")
 def get_journal():
     return journal.view()
@@ -348,6 +413,16 @@ def intraday(symbol: Ticker, days: Literal["1", "5"] = "1"):
 @app.get("/api/company/{symbol}/returns")
 def company_returns(symbol: Ticker):
     return trend.against_market(symbol.upper())
+
+
+@app.get("/api/company/{symbol}/normal")
+def company_normal(symbol: Ticker):
+    return normal.normal(symbol.upper())
+
+
+@app.get("/api/company/{symbol}/dividends")
+def company_dividends(symbol: Ticker):
+    return dividends.dividends(symbol.upper())
 
 
 @app.get("/api/company/{symbol}/financials")

@@ -2,7 +2,7 @@
 
 [![Tests](https://github.com/Marthalamahithreddy/monarch-market-intelligence/actions/workflows/tests.yml/badge.svg)](https://github.com/Marthalamahithreddy/monarch-market-intelligence/actions/workflows/tests.yml)
 
-A stock research app for everyday investors. Screen the S&P 500, see what a company changed in its latest SEC reports, read its financials with a link from each number to its filing, get alerts that show what else happened that day, track your own trades and the reasons behind them, and test trading rules on years they have not seen.
+A stock research app for everyday investors. Screen the S&P 500, see what a company changed in its latest SEC reports, read its financials with a link from each number to its filing, get alerts that show what else happened that day, track your own trades and the reasons behind them, practise with pretend money at real prices, and test trading rules on years they have not seen.
 
 **[Try the live demo](https://marthalamahithreddy.github.io/monarch-market-intelligence/)**, or go straight to [what changed at Meta](https://marthalamahithreddy.github.io/monarch-market-intelligence/#/changes/META). The demo uses real SEC reports and financials for 48 large companies, and simulated prices. Alerts and live prices need the full app. See the [latest release](https://github.com/Marthalamahithreddy/monarch-market-intelligence/releases/latest) for what is new.
 
@@ -24,7 +24,13 @@ The market map borrows the monarch's wing: cells of colour that shrink to small 
 
 **Company pages.** A price chart from the last day to five years, coloured by whether the price is above or below where it started. The stock's return next to the S&P 500's. Up to ten years of statements from SEC filings, margins, free cash flow, share count, and how its valuation has changed. A short profile says what the company does, when it was founded, where it is based and how many people work there, with its products, divisions and customers sorted into lists. Compare up to five companies side by side.
 
-![Apple's page, with a year of prices coloured above and below the starting price](docs/mmi-company.png)
+![Apple's page, with its price to earnings shown as high next to its own past](docs/mmi-company.png)
+
+**Is that normal?** Under the headline numbers, the company page says whether they are usual. The price to earnings is set against the company's own past five years and against similar companies, the day's move against how far the price usually goes, and the company's value against the rest of the S&P 500.
+
+**Dividends.** What $1,000 of shares pays in a year, ten years of payments with one-off extras marked, how many years in a row it raised them, every cut, and how much of its spare cash they take up.
+
+![Coca-Cola's dividends over ten years](docs/mmi-dividends.png)
 
 **What changed.** Annual reports repeat most of their wording every year. This page compares the latest annual and quarterly reports with the ones before, and highlights only the sentences that are new, gone or reworded. It covers risk factors, legal proceedings and management's discussion, next to how the quarter's and the year's numbers moved. Passages about serious subjects, such as lawsuits and debt, come first.
 
@@ -42,9 +48,17 @@ The market map borrows the monarch's wing: cells of colour that shrink to small 
 
 **Coming up.** Under that list, the results due in the next 30 days from companies you follow or own. Each date is marked Confirmed or Expected, and anything less than certain is Expected. In Settings you can ask for one Telegram or email reminder on the last trading day before a company you own reports. A second switch adds your own reason for owning it. Both are off until you turn them on.
 
-**Portfolio.** Import your trades from a CSV file or type them in. See your true yearly return with dividends and fees, what the same money would be worth in an S&P 500 fund, and how much depends on one stock. Your trades stay in a file on your computer.
+**Portfolio.** Import your trades from a CSV file or type them in. See your true yearly return with dividends and fees, what the same money would be worth in an S&P 500 fund, and how much depends on one stock. Your trades stay in a file on your computer, and you can save a copy at any time.
+
+If you own funds, **What you really own** opens them up. Owning Apple and an S&P 500 fund means owning Apple twice, so it shows how much of your money is in each company, directly and through funds.
+
+![A made-up portfolio with its two funds opened up](docs/mmi-inside.png)
 
 ![A made-up portfolio compared with the same money in an S&P 500 fund](docs/mmi-portfolio.png)
+
+**Practice portfolio.** Start with pretend money and trade US stocks and funds at real prices. Choose dollars or shares, the market price or your own limit. Orders placed at night get the next opening price, and you see what the same money would be worth in an S&P 500 fund. Nothing reaches a broker.
+
+![A practice account next to the same money in an S&P 500 fund, with an order ready to place](docs/mmi-practice.png)
 
 **Your reasons.** Write down why you own a stock and what would prove you wrong, such as "debt grows more than 50% in a year". The app checks that against every new report, and can message you when it becomes true.
 
@@ -111,7 +125,7 @@ flowchart LR
     SEC[SEC EDGAR]
     Y[Yahoo Finance]
     W[Wikipedia: index members]
-    F[FinanceDatabase: company names]
+    F[FinanceDatabase: company and fund names]
   end
   subgraph Backend [FastAPI backend]
     FIN[financials.py]
@@ -126,8 +140,11 @@ flowchart LR
     TR[trend.py]
     NW[news.py]
     PF[portfolio.py + journal.py]
+    PR[practice.py]
+    FU[funds.py]
+    NO[normal.py + dividends.py]
     AL[alerts.py]
-    DB[(SQLite: screens, watchlist, trades, notes)]
+    DB[(SQLite: screens, watchlist, trades, practice, notes)]
     P[(Parquet: price history)]
   end
   UI[React app]
@@ -135,13 +152,16 @@ flowchart LR
   SEC --> FIN & CH & WL & IN & SG & EA
   Y --> M & FIN & EA
   WL & PF & IN & SG --> NW
-  M & FIN --> PF
+  M & FIN --> PF & NO
+  SEC --> FU
+  M & PF --> PR
+  PF & PR --> FU
   M --> TR
   W & F --> M
   M --> SC & ST & FIN & WL
   M <--> P
-  SC & WL & PF <--> DB
-  FIN & SC & ST & WL & CH & PF & IN & SG & EA & NW & TR --> UI
+  SC & WL & PF & PR <--> DB
+  FIN & SC & ST & WL & CH & PF & IN & SG & EA & NW & TR & PR & FU & NO --> UI
   WL & PF & IN & SG & EA --> AL --> MSG
 ```
 
@@ -151,7 +171,7 @@ Raw SEC data does not form a clean table. `financials.py` handles these problems
 
 - **Changing labels.** Companies switch the tag they use for the same line, so each line has an ordered list of tags.
 - **Restatements.** A year is reported again in later filings. The app shows the newest figure and links to the filing it came from. It also keeps the date the year was first published, so past valuations use only reports that were out at the time.
-- **Stock splits.** Old filings show share counts from before later splits. Only splits after each filing are applied.
+- **Stock splits.** Old filings show share counts from before later splits. Only splits after each filing are applied. Yahoo also lists spin-offs as splits, and those are left out, because nobody's number of shares changes.
 - **Partial figures.** Some companies tag only part of their costs or debt. A worked-out gross profit is shown only if a second source agrees, and part of a debt is never shown as the whole.
 - **Wrong units.** A few filings give share counts in thousands or millions. These are repaired using net income and earnings per share.
 
@@ -176,6 +196,20 @@ A quarterly report gives cash flow only from the start of the year, so `financia
 ### Returns that count everything
 
 `portfolio.py` restates old trades in today's shares, so a purchase before a split still adds up. Yahoo also records spin-offs as splits with odd ratios, such as GE's 1281:1000, which would invent shares nobody owns. The app tells the two apart. The comparison puts each payment into the index fund on the same day, with dividends reinvested, and takes money out when you did.
+
+### Practice orders that behave like real ones
+
+`practice.py` fills an order with the first real price after it was placed, never with one from before.
+
+- While the market is open that is the latest price, if it is under five minutes old. While it is closed, it is the next opening price, whatever the screen showed the evening before.
+- A limit order fills only when the price goes past the limit. Touching it is not enough, because others may have been ahead in the queue. It lapses after 90 days.
+- A purchase costs slightly more than the last price and a sale brings slightly less: 0.01% for the largest companies and for funds, up to 0.2% for small companies. These are estimates, because Yahoo's bid and ask prices are not usable.
+- Money for waiting orders is set aside. A purchase that the cash no longer covers at the opening is refused.
+- Orders are worked out from the prices of the time whenever the page opens, so the app need not be running.
+
+### Looking inside a fund
+
+`funds.py` reads the full list of holdings that each fund files with the SEC. A list can be months old, so each weight is moved by what the share price has done since. Companies are matched by security code, not by name, and a fund inside a fund is opened too.
 
 ### Purchases that really were purchases
 
@@ -223,9 +257,12 @@ The tests check this. They change future prices and confirm past results stay th
 - Results dates come from Yahoo, not from the companies. Confirmed means that they passed the app's checks, so look at the company's own investor page before you rely on one. Reminders need the app or the background check to be running.
 - Warning signs are found by rules that read the filings' text, so one can be missed or mislabelled. Finding none does not make a stock safe. Funds and foreign companies file other forms and are not covered.
 - Insider purchases are not a signal to buy: shares often fall after them. The list covers 12 months, and leaves out large shareholders who are not executives or directors. Filings can arrive late.
-- The portfolio covers US-listed stocks and funds, in dollars. It leaves out cash, options, short sales, tax, and shares received in a spin-off unless you add them. The CSV reader handles the column names Schwab, Fidelity and Robinhood use, but I have only tested it with samples I made, not real exports.
+- The portfolio covers US-listed stocks and funds, in dollars. It leaves out cash, options, short sales, tax, and shares received in a spin-off unless you add them. A spin-off combined with a reverse split, as at DuPont in 2019, is not handled. The CSV reader handles the column names Schwab, Fidelity and Robinhood use, but I have only tested it with samples I made, not real exports.
+- Practice trading leaves out tax, interest on cash, and the way large orders move a price. Doing well with pretend money does not mean the same with real money.
+- What is inside a fund is an estimate between its lists. Gold and other funds without a list count as "Everything else".
+- Dividend payments come from Yahoo. How much spare cash they take up covers up to three financial years, and is left out when the filings do not say.
 - Banks and insurers do not report some lines, such as gross margin. Those stay blank.
-- Past results do not predict future ones. This is not investment advice, and the app cannot place trades.
+- Past results do not predict future ones. This is not investment advice, and the app cannot place real trades.
 
 ## Built with
 

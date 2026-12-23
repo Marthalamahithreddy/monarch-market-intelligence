@@ -9,6 +9,7 @@ SEC XBRL facts need three corrections before they line up across ten years:
 
 import logging
 from datetime import date, timedelta
+from fractions import Fraction
 
 import pandas as pd
 import yfinance as yf
@@ -51,6 +52,7 @@ CONCEPTS = {
         "PaymentsToAcquireOtherProductiveAssets",
         "PaymentsToAcquireOtherPropertyPlantAndEquipment",
     ],
+    "dividends_paid": ["PaymentsOfDividendsCommonStock", "PaymentsOfOrdinaryDividends", "PaymentsOfDividends"],
     "assets": ["Assets"],
     "liabilities": ["Liabilities"],
     "equity": ["StockholdersEquity"],
@@ -77,6 +79,7 @@ YAHOO = {
     "shares": "Diluted Average Shares",
     "operating_cash_flow": "Operating Cash Flow",
     "capex": "Capital Expenditure",
+    "dividends_paid": "Cash Dividends Paid",
     "assets": "Total Assets",
     "liabilities": "Total Liabilities Net Minority Interest",
     "equity": "Stockholders Equity",
@@ -86,6 +89,31 @@ YAHOO = {
 
 
 # Standard names for the numbered sections of an 8-K, in plain words.
+def is_split(ratio: float) -> bool:
+    """Whether a ratio is a real split, such as 4:1 or 3:2.
+
+    Yahoo also records a spin-off as a "split" with an odd ratio, such as 1281:1000. That moves the
+    price but does not change how many shares anyone owns.
+    """
+    ratio = max(ratio, 1 / ratio)
+    return abs(float(Fraction(ratio).limit_denominator(20)) - ratio) < 1e-4
+
+
+def undo_spin_offs(spun: pd.Series, index: pd.DatetimeIndex) -> pd.Series:
+    """What to multiply Yahoo's past prices by, because it lowers those from before a spin-off."""
+    after = pd.Series(1.0, index=index)
+    for day, ratio in spun.items():
+        after[after.index < day] *= ratio
+    return after
+
+
+def as_traded(frame: pd.DataFrame) -> pd.Series:
+    """Closing prices as they were, in today's shares. Profit per share from before a spin-off needs these."""
+    splits = frame.get("Stock Splits", pd.Series(dtype=float))
+    spun = splits[[r > 0 and not is_split(r) for r in splits]] if len(splits) else splits
+    return frame["Close"] * undo_spin_offs(spun, frame.index)
+
+
 def split_factor(splits: pd.Series, after: date) -> float:
     """How many of today's shares one share became, counting splits after the given date."""
     later = splits[[d.date() > after for d in splits.index]] if len(splits) else splits
@@ -222,8 +250,8 @@ def annual_from_yahoo(symbol: str) -> list[dict]:
         row = {line: clean(column.get(label)) for line, label in YAHOO.items()}
         if row["revenue"] is None and row["net_income"] is None:
             continue
-        if row["capex"] is not None:
-            row["capex"] = abs(row["capex"])
+        for line in ("capex", "dividends_paid"):
+            row[line] = abs(row[line]) if row[line] is not None else None
         # Yahoo does not say when a year was published. 90 days covers the SEC's 10-K deadline.
         row |= {
             "period_end": end.date().isoformat(),
@@ -264,8 +292,45 @@ def add_ratios(rows: list[dict]) -> list[dict]:
     return rows
 
 
-def valuation(rows: list[dict], close: pd.Series) -> list[dict]:
-    """Weekly P/E and EV/sales, using only the figures already published on each date."""
+def trailing_eps(facts, splits: pd.Series) -> list[dict]:
+    """Profit per share over the 12 months to each report, as first published, oldest first.
+
+    For a quarterly report that is the last full year, plus this year so far, minus the same part of last year.
+    """
+    best: list[dict] = []
+    for tag in CONCEPTS["eps"]:
+        spans: dict[tuple[date, date], tuple[date, float]] = {}
+        for f in facts:
+            form = f.form_type or ""
+            if _concept(f) != tag or not _usable(f) or not _days(f) or not form.startswith(("10-K", "10-Q")):
+                continue
+            key = (f.period_start, f.period_end)
+            if key not in spans or f.filing_date < spans[key][0]:
+                spans[key] = (f.filing_date, float(f.numeric_value) / split_factor(splits, f.filing_date))
+        years = {end: found for (start, end), found in spans.items() if 340 <= (end - start).days <= 380}
+        out = dict(years)
+        for (start, end), (filed, value) in spans.items():
+            days = (end - start).days
+            if not 80 <= days <= 290 or end in years or any(e == end and s < start for s, e in spans):
+                continue
+            year = next((y for y in years if abs((start - y).days) <= 7), None)
+            before = next(
+                (v for (s, e), (_, v) in spans.items() if abs((end - e).days - 364) <= 10 >= abs((e - s).days - days)),
+                None,
+            )
+            if year is not None and before is not None:
+                out[end] = (filed, years[year][1] + value - before)
+        rows = [{"period_end": e.isoformat(), "filed": f.isoformat(), "eps": v} for e, (f, v) in sorted(out.items())]
+        if rows and (not best or rows[-1]["period_end"] > best[-1]["period_end"]):
+            best = rows
+    return best
+
+
+def valuation(rows: list[dict], close: pd.Series, trailing: list[dict] = ()) -> list[dict]:
+    """Weekly P/E and EV/sales, using only the figures already published on each date.
+
+    P/E uses the last four quarters where `trailing` has them, and otherwise the last full year.
+    """
     weekly = close.resample("W-FRI").last().dropna()
     out = []
     for day, price in weekly.items():
@@ -273,13 +338,15 @@ def valuation(rows: list[dict], close: pd.Series) -> list[dict]:
         if not known:
             continue
         r = known[-1]
+        quarters = [t for t in trailing if t["filed"] <= day.date().isoformat()]
+        eps = quarters[-1]["eps"] if quarters and quarters[-1]["period_end"] >= r["period_end"] else r["eps"]
         ev_sales = None
         if r["shares"] and r["revenue"] and r["cash"] is not None and r["debt"] is not None:
             ev_sales = (price * r["shares"] + r["debt"] - r["cash"]) / r["revenue"]
         out.append(
             {
                 "date": min(day, close.index[-1]).date().isoformat(),
-                "pe": clean(price / r["eps"]) if r["eps"] and r["eps"] > 0 else None,
+                "pe": clean(price / eps) if eps and eps > 0 else None,
                 "ev_sales": clean(ev_sales),
             }
         )
@@ -423,6 +490,8 @@ def _sec(symbol: str) -> dict:
     company = edgar.Company(symbol)
     facts = list(company.get_facts() or [])
     splits = yf.Ticker(symbol).splits
+    if len(splits):
+        splits = splits[[is_split(r) for r in splits]]  # a spin-off does not change anyone's number of shares
     rows = annual_from_facts(facts, company.cik, splits)
     if not rows:
         raise market.DataUnavailable("no annual 10-K data")
@@ -441,7 +510,13 @@ def _sec(symbol: str) -> dict:
     except Exception:
         log.warning("Recent filings unavailable for %s", symbol, exc_info=True)
         filings = []
-    return {"annual": rows, "quarters": quarters, "quarter": quarter_change(facts, company.cik), "filings": filings}
+    return {
+        "annual": rows,
+        "quarters": quarters,
+        "quarter": quarter_change(facts, company.cik),
+        "filings": filings,
+        "trailing": trailing_eps(facts, splits),
+    }
 
 
 @ttl_cache(3600)
@@ -467,6 +542,7 @@ def financials(symbol: str) -> dict:
     # Copy so the cached SEC rows are not modified.
     result["annual"] = add_ratios([{**r, "sources": dict(r["sources"])} for r in result["annual"]])
     result["quarters"] = add_ratios([{**r, "sources": dict(r["sources"])} for r in result["quarters"]])
-    result["valuation"] = valuation(result["annual"], market.daily(symbol, 5, False)["Close"])
+    trailing = result.pop("trailing", [])
+    result["valuation"] = valuation(result["annual"], as_traded(market.daily(symbol, 5, False)), trailing)
     result["note"] = note
     return result

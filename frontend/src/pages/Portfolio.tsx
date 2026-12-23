@@ -1,20 +1,11 @@
-import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
-import { Change, Failed, Loading } from "../components/Bits";
-import { LineChart, type Series } from "../components/LineChart";
+import { useEffect, useState } from "react";
+import { Failed, Loading } from "../components/Bits";
+import { Curve, dollars, Gain, Holdings, Kinds, Spread, Trades } from "../components/Owned";
+import { ReallyOwned } from "../components/ReallyOwned";
 import { Reason } from "../components/Reason";
 import { Waiting } from "../components/Skeleton";
-import { DEMO, type Holding, type Import, type Portfolio as Data, request, type Trade, useApi } from "../lib/api";
-import { day, moment, money, number, percent } from "../lib/format";
-
-const dollars = (value: number) => `$${number(value, 0)}`;
-const signedDollars = (value: number) => `${value > 0 ? "+" : value < 0 ? "\u2212" : ""}$${number(Math.abs(value), 0)}`;
-const count = (value: number) => value.toLocaleString("en-US", { maximumFractionDigits: 4 });
-
-function Gain({ value, digits = 0 }: { value: number; digits?: number }) {
-  const side = Math.abs(value) < 0.5 ? "flat" : value > 0 ? "up" : "down";
-  return <span className={`change ${side}`}>{digits ? money(value) : signedDollars(value)}</span>;
-}
+import { DEMO, type Import, type Portfolio as Data, request, useApi } from "../lib/api";
+import { percent } from "../lib/format";
 
 function Summary({ data }: { data: Data }) {
   const { total, market } = data;
@@ -72,118 +63,6 @@ function Summary({ data }: { data: Data }) {
         </p>
       )}
     </>
-  );
-}
-
-function Curve({ curve, name }: { curve: Data["curve"]; name?: string }) {
-  const series = useMemo<Series[]>(() => {
-    const mine: Series = {
-      name: "Your portfolio",
-      color: "--main-line",
-      points: curve.map((p) => ({ date: p.date, value: p.value })),
-    };
-    const fund: Series = {
-      name: `Same money in ${name}`,
-      color: "--second",
-      points: curve.map((p) => ({ date: p.date, value: p.market })),
-    };
-    return curve.some((p) => p.market != null) ? [fund, mine] : [mine];
-  }, [curve, name]);
-  if (curve.length < 2) return null;
-  return (
-    <section>
-      <LineChart label="Value" series={series} format={dollars} height={300} />
-      <p className="fine">Adding or taking out money moves both lines.</p>
-    </section>
-  );
-}
-
-function Spread({ data }: { data: Data }) {
-  const top = data.holdings[0];
-  if (top?.weight == null) return null;
-  return (
-    <section>
-      <h2>How spread out it is</h2>
-      <p className="prose">
-        {data.holdings.length === 1
-          ? `Everything is in ${top.symbol}.`
-          : `${top.symbol} is your largest holding, at ${percent(top.weight, 0)}. If it fell by half, the whole portfolio would lose ${percent(top.weight / 2, 0)}.`}
-      </p>
-      <ul className="shares">
-        {data.sectors.map((s) => (
-          <li key={s.name}>
-            <span>{s.name}</span>
-            <i style={{ width: `${s.weight}%` }} />
-            <span>{percent(s.weight, 0)}</span>
-          </li>
-        ))}
-      </ul>
-      <p className="fine">A fund counts under "Funds and other", although it already holds many companies.</p>
-    </section>
-  );
-}
-
-function Holdings({ rows, sold }: { rows: Holding[]; sold?: boolean }) {
-  if (!rows.length) return null;
-  return (
-    <section>
-      <h2>{sold ? "Sold completely" : "What you own"}</h2>
-      <div className="scroll" tabIndex={0} role="region" aria-label={sold ? "Sold stocks" : "Stocks you own"}>
-        <table className={sold ? "ledger narrow" : "ledger"}>
-          <thead>
-            <tr>
-              <th scope="col">Company</th>
-              {!sold && (
-                <>
-                  <th scope="col">Value</th>
-                  <th scope="col">Share of total</th>
-                  <th scope="col">Shares</th>
-                  <th scope="col">Average cost</th>
-                  <th scope="col">Price</th>
-                  <th scope="col">Day</th>
-                </>
-              )}
-              <th scope="col">Dividends</th>
-              <th scope="col">Gain</th>
-              <th scope="col">Gain, %</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((h) => (
-              <tr key={h.symbol}>
-                <th scope="row">
-                  <Link to={`/company/${h.symbol}`}>
-                    <strong>{h.symbol}</strong> {h.name}
-                  </Link>
-                </th>
-                {!sold && (
-                  <>
-                    <td>{dollars(h.value)}</td>
-                    <td>{percent(h.weight, 0)}</td>
-                    <td>{count(h.shares)}</td>
-                    <td>{money(h.average_cost)}</td>
-                    <td title={`${moment(h.price_time)}, ${h.price_source}`}>
-                      {money(h.price)}
-                      {h.old && <strong className="error"> old</strong>}
-                    </td>
-                    <td>
-                      <Change value={h.change_pct} />
-                    </td>
-                  </>
-                )}
-                <td>{dollars(h.dividends)}</td>
-                <td>
-                  <Gain value={h.gain} />
-                </td>
-                <td>
-                  <Change value={h.gain_pct} digits={1} />
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </section>
   );
 }
 
@@ -372,54 +251,6 @@ function ImportFile({ done }: { done: () => void }) {
   );
 }
 
-function Trades({ trades, remove }: { trades: (Omit<Trade, "id"> & { id?: number })[]; remove?: (t: Trade) => void }) {
-  return (
-    <div className="scroll" tabIndex={0} role="region" aria-label="Trades">
-      <table className="ledger narrow">
-        <thead>
-          <tr>
-            <th scope="col">Date</th>
-            <th scope="col">Trade</th>
-            <th scope="col">Shares</th>
-            <th scope="col">Price</th>
-            <th scope="col">Fee</th>
-            {remove && (
-              <th scope="col">
-                <span className="hidden">Delete</span>
-              </th>
-            )}
-          </tr>
-        </thead>
-        <tbody>
-          {trades.map((t, i) => (
-            <tr key={t.id ?? i}>
-              <th scope="row">{day(t.day)}</th>
-              <td>
-                {t.side === "buy" ? "Bought" : "Sold"} <strong>{t.symbol}</strong>
-              </td>
-              <td>{count(t.shares)}</td>
-              <td>{money(t.price)}</td>
-              <td>{money(t.fee)}</td>
-              {remove && (
-                <td>
-                  <button
-                    type="button"
-                    className="link quiet"
-                    aria-label={`Delete the ${t.symbol} trade of ${day(t.day)}`}
-                    onClick={() => remove(t as Trade)}
-                  >
-                    Delete
-                  </button>
-                </td>
-              )}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
 export function Portfolio() {
   const { data: fresh, error, reload } = useApi<Data>("/portfolio");
   // Keep showing the last result while a change is being worked out.
@@ -452,7 +283,10 @@ export function Portfolio() {
   return (
     <>
       <header className="page-head">
-        <h1>Portfolio</h1>
+        <div className="chart-head">
+          <h1>Portfolio</h1>
+          <Kinds />
+        </div>
         <p>
           {DEMO
             ? "A made-up example with simulated prices. The full app works out your own trades."
@@ -470,6 +304,7 @@ export function Portfolio() {
       <Summary data={data} />
       <Curve curve={data.curve} name={data.market?.name} />
       <Holdings rows={data.holdings} />
+      <ReallyOwned path="/portfolio/inside" holdings={data.holdings} />
       <Spread data={data} />
       {data.holdings.length > 0 && (
         <section>
@@ -485,7 +320,14 @@ export function Portfolio() {
       )}
       <Holdings rows={data.sold} sold />
       <section>
-        <h2>{empty ? "Add your trades" : "Trades"}</h2>
+        <div className="chart-head">
+          <h2>{empty ? "Add your trades" : "Trades"}</h2>
+          {!DEMO && !empty && (
+            <a href="/api/portfolio/copy" download>
+              Save a copy
+            </a>
+          )}
+        </div>
         {!DEMO && (
           <>
             <AddTrade done={reload} />

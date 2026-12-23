@@ -3,7 +3,7 @@
 import io
 import logging
 import threading
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from functools import lru_cache
 from zoneinfo import ZoneInfo
 
@@ -141,6 +141,33 @@ def is_trading_day(day: date) -> bool:
     return day.weekday() < 5 and day not in _holidays(day.year)
 
 
+def _early(day: date) -> bool:
+    """Days that close at 1 PM: the day after Thanksgiving, and the eves of Independence Day and Christmas."""
+    thanksgiving = next(d for d in range(22, 29) if date(day.year, 11, d).weekday() == 3)
+    return (day.month, day.day) in ((7, 3), (12, 24), (11, thanksgiving + 1))
+
+
+def session(day: date) -> tuple[datetime, datetime] | None:
+    """When the New York Stock Exchange opens and closes on a day. None if it stays shut."""
+    if not is_trading_day(day):
+        return None
+    at = datetime(day.year, day.month, day.day, tzinfo=NY)
+    return at.replace(hour=9, minute=30), at.replace(hour=13 if _early(day) else 16)
+
+
+def is_open(now: datetime) -> bool:
+    hours = session(now.astimezone(NY).date())
+    return bool(hours) and hours[0] <= now < hours[1]
+
+
+def next_open(now: datetime) -> datetime:
+    """The next time trading starts after `now`."""
+    day = now.astimezone(NY).date()
+    while not (hours := session(day)) or hours[0] <= now:
+        day += timedelta(days=1)
+    return hours[0]
+
+
 def last_close_time(now: datetime) -> datetime:
     """The last weekday 16:30 New York time before `now`, when daily prices should be final.
 
@@ -223,6 +250,39 @@ def daily(symbol: str, years: int, adjusted: bool) -> pd.DataFrame:
     path.parent.mkdir(parents=True, exist_ok=True)
     df.to_parquet(path)
     return df
+
+
+@ttl_cache(15)
+def live(symbol: str) -> dict:
+    """The price right now. Quotes elsewhere in the app can be five minutes old."""
+    try:
+        ticker = yf.Ticker(symbol)
+        ticker.history(period="1d", interval="1m", prepost=False)
+        about_it = ticker.history_metadata
+        time = about_it["regularMarketTime"]
+        out = {
+            "price": float(about_it["regularMarketPrice"]),
+            "price_time": float(time.timestamp() if hasattr(time, "timestamp") else time),
+            "previous": about_it.get("previousClose") or about_it.get("chartPreviousClose"),
+            "kind": about_it.get("instrumentType"),
+            "currency": about_it.get("currency"),
+            "place": about_it.get("exchangeTimezoneName"),
+        }
+    except Exception as exc:
+        log.warning("No live price for %s", symbol, exc_info=True)
+        raise DataUnavailable(f"No live price for {symbol} right now. Try again in a minute.") from exc
+    return out
+
+
+@ttl_cache(30)
+def bars(symbol: str, since: date, minutes: int) -> pd.DataFrame:
+    """Steps of one minute from a date until now, or longer steps for that date alone.
+
+    Yahoo keeps the first kind for a week and 5-minute steps for 60 days.
+    """
+    end = since + timedelta(days=1) if minutes > 1 else datetime.now(NY).date() + timedelta(days=1)
+    frame = yf.Ticker(symbol).history(start=since, end=end, interval=f"{minutes}m", auto_adjust=False, prepost=False)
+    return frame[["Open", "High", "Low"]].dropna() if not frame.empty else pd.DataFrame(columns=["Open", "High", "Low"])
 
 
 def price_day(price_time: float) -> datetime:
@@ -361,6 +421,8 @@ def _fetch_profile(symbol: str) -> dict:
         "pe": info.get("trailingPE"),
         "high_52w": info.get("fiftyTwoWeekHigh"),
         "low_52w": info.get("fiftyTwoWeekLow"),
+        # The first day on which buying no longer brings the next dividend.
+        "ex_dividend": str(datetime.fromtimestamp(ex, UTC).date()) if (ex := info.get("exDividendDate")) else None,
         "news": news[:5],
     }
 
@@ -377,18 +439,30 @@ def closes_to_now(close: pd.Series, price: float | None, price_time: float | Non
     return out
 
 
+# Funds people search for most, first the ones to offer first. The list of funds has no sizes to go by.
+KNOWN_FUNDS = (
+    "VOO SPY IVV VTI QQQ VT VXUS SCHD BND VUG VTV VEA VWO IWM VYM AGG QQQM DIA RSP VIG VGT XLK SMH GLD IBIT JEPI JEPQ "
+    "DGRO IEFA IEMG IJH IJR VO VB ITOT VNQ BNDX TLT SGOV BIL LQD HYG SLV ARKK XLF XLE XLV SOXX AVUV COWZ"
+).split()
+
+
 @ttl_cache(24 * 3600)
 def directory() -> pd.DataFrame:
-    """Every US-listed company in FinanceDatabase, for the search box."""
+    """Every US-listed company and exchange-traded fund in FinanceDatabase, for the search box."""
     path = DATA / "directory.parquet"
     if path.exists():
-        return pd.read_parquet(path)
+        saved = pd.read_parquet(path)
+        if "fund" in saved:  # older copies have no funds
+            return saved
     import financedatabase as fd
 
-    df = fd.Equities().select()
-    df = df[df["exchange"].isin(US_EXCHANGES) & df["name"].notna()]
-    out = pd.DataFrame({"symbol": df.index.astype(str), "name": df["name"].astype(str).values})
-    out = out.drop_duplicates("symbol").reset_index(drop=True)
+    parts = []
+    for listed, fund in ((fd.Equities(), False), (fd.ETFs(), True)):
+        df = listed.select()
+        df = df[df["exchange"].isin([*US_EXCHANGES, "PCX"] if fund else US_EXCHANGES) & df["name"].notna()]
+        rows = {"symbol": df.index.astype(str), "name": df["name"].astype(str).values, "fund": fund}
+        parts.append(pd.DataFrame(rows))
+    out = pd.concat(parts).drop_duplicates("symbol").reset_index(drop=True)
     out.to_parquet(path)
     return out
 
@@ -412,6 +486,8 @@ def search(text: str, limit: int = 8) -> list[dict]:
         caps = {s: q.get("marketCap") or 0 for s, q in quotes().items()}
     except Exception:
         caps = {}
+    # Known funds come after every company with a value, and before everything else.
+    caps |= {s: len(KNOWN_FUNDS) - i for i, s in enumerate(KNOWN_FUNDS)}
     found = found.assign(cap=found["symbol"].map(caps).fillna(0))
     # A large company whose name matches is a better guess than a tiny ticker-prefix match.
     found["rank"] = found["rank"].where((found["rank"] == 0) | (found["cap"] == 0), 1)

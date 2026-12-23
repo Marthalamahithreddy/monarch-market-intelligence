@@ -1,0 +1,232 @@
+import { type CSSProperties, useMemo } from "react";
+import { Link, NavLink, useLocation } from "react-router-dom";
+import { DEMO, type Holding, type Portfolio as Data, type Trade } from "../lib/api";
+import { day, moment, money, number, percent } from "../lib/format";
+import { Change } from "./Bits";
+import { LineChart, type Series } from "./LineChart";
+
+/* What the real portfolio and the practice one share, so they look and count the same. */
+
+/** Whole dollars, or cents for small amounts, where they matter. */
+const digits = (value: number) => (value && Math.abs(value) < 100 ? 2 : 0);
+export const dollars = (value: number) => `$${number(value, digits(value))}`;
+const signedDollars = (value: number) => `${value > 0 ? "+" : value < 0 ? "\u2212" : ""}${dollars(Math.abs(value))}`;
+export const count = (value: number) => value.toLocaleString("en-US", { maximumFractionDigits: 4 });
+
+export function Gain({ value }: { value: number }) {
+  const side = Math.abs(value) < 0.005 ? "flat" : value > 0 ? "up" : "down";
+  return <span className={`change ${side}`}>{side === "flat" ? "$0" : signedDollars(value)}</span>;
+}
+
+/** Switches between the real trades and the practice ones. The demo has no server to practice with. */
+export function Kinds() {
+  if (DEMO) return null;
+  const practice = useLocation().pathname.endsWith("/practice");
+  return (
+    <nav className="segments" aria-label="Portfolios" style={{ "--n": 2, "--i": practice ? 1 : 0 } as CSSProperties}>
+      <NavLink to="/portfolio" end>
+        Your trades
+      </NavLink>
+      <NavLink to="/portfolio/practice">Practice</NavLink>
+    </nav>
+  );
+}
+
+export function Curve({ curve, name, note }: { curve: Data["curve"]; name?: string; note?: string }) {
+  const series = useMemo<Series[]>(() => {
+    const mine: Series = {
+      name: "Your portfolio",
+      color: "--main-line",
+      points: curve.map((p) => ({ date: p.date, value: p.value })),
+    };
+    const fund: Series = {
+      name: `Same money in ${name}`,
+      color: "--second",
+      points: curve.map((p) => ({ date: p.date, value: p.market })),
+    };
+    return curve.some((p) => p.market != null) ? [fund, mine] : [mine];
+  }, [curve, name]);
+  if (curve.length < 2) return null;
+  return (
+    <section>
+      <LineChart label="Value" series={series} format={dollars} height={300} />
+      <p className="fine">{note ?? "Adding or taking out money moves both lines."}</p>
+    </section>
+  );
+}
+
+export function Spread({ data }: { data: Pick<Data, "holdings" | "sectors"> }) {
+  const top = data.holdings[0];
+  if (top?.weight == null) return null;
+  return (
+    <section>
+      <h2>How spread out it is</h2>
+      <p className="prose">
+        {data.sectors.length === 1 && data.holdings.length === 1
+          ? `Everything is in ${top.symbol}.`
+          : `${top.symbol} is your largest holding, at ${percent(top.weight, 0)}. If it fell by half, the whole portfolio would lose ${percent(top.weight / 2, 0)}.`}
+      </p>
+      <ul className="shares">
+        {data.sectors.map((s) => (
+          <li key={s.name}>
+            <span>{s.name}</span>
+            <i style={{ width: `${s.weight}%` }} />
+            <span>{percent(s.weight, 0)}</span>
+          </li>
+        ))}
+      </ul>
+      {data.sectors.some((s) => s.name === "Funds and other") && (
+        <p className="fine">A fund counts under "Funds and other", although it already holds many companies.</p>
+      )}
+    </section>
+  );
+}
+
+export function Holdings({
+  rows,
+  sold,
+  trade,
+}: {
+  rows: Holding[];
+  sold?: boolean;
+  /** Adds buttons to trade each one, in place of its dividends, so the table still fits. */
+  trade?: (symbol: string, side: Trade["side"]) => void;
+}) {
+  if (!rows.length) return null;
+  return (
+    <section>
+      <h2>{sold ? "Sold completely" : "What you own"}</h2>
+      <div className="scroll" tabIndex={0} role="region" aria-label={sold ? "Sold stocks" : "Stocks you own"}>
+        <table className={sold ? "ledger narrow" : "ledger"}>
+          <thead>
+            <tr>
+              <th scope="col">Company</th>
+              {trade && (
+                <th scope="col">
+                  <span className="hidden">Trade</span>
+                </th>
+              )}
+              {!sold && (
+                <>
+                  <th scope="col">Value</th>
+                  <th scope="col">Share of total</th>
+                  <th scope="col">Shares</th>
+                  <th scope="col">Average cost</th>
+                  <th scope="col">Price</th>
+                  <th scope="col">Day</th>
+                </>
+              )}
+              {!trade && <th scope="col">Dividends</th>}
+              <th scope="col">Gain</th>
+              <th scope="col">Gain, %</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((h) => (
+              <tr key={h.symbol}>
+                <th scope="row">
+                  <Link to={`/company/${h.symbol}`}>
+                    <strong>{h.symbol}</strong> {h.name}
+                  </Link>
+                </th>
+                {trade && (
+                  <td className="deals">
+                    {(["buy", "sell"] as const).map((side) => (
+                      <button
+                        key={side}
+                        type="button"
+                        className="link"
+                        aria-label={`${side === "buy" ? "Buy more" : "Sell"} ${h.symbol}`}
+                        onClick={() => trade(h.symbol, side)}
+                      >
+                        {side === "buy" ? "Buy" : "Sell"}
+                      </button>
+                    ))}
+                  </td>
+                )}
+                {!sold && (
+                  <>
+                    <td>{dollars(h.value)}</td>
+                    <td>{percent(h.weight, 0)}</td>
+                    <td>{count(h.shares)}</td>
+                    <td>{money(h.average_cost)}</td>
+                    <td title={`${moment(h.price_time)}, ${h.price_source}`}>
+                      {money(h.price)}
+                      {h.old && <strong className="error"> old</strong>}
+                    </td>
+                    <td>
+                      <Change value={h.change_pct} />
+                    </td>
+                  </>
+                )}
+                {!trade && <td>{dollars(h.dividends)}</td>}
+                <td>
+                  <Gain value={h.gain} />
+                </td>
+                <td>
+                  <Change value={h.gain_pct} digits={1} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
+export function Trades({
+  trades,
+  remove,
+  fees = true,
+}: {
+  trades: (Omit<Trade, "id"> & { id?: number })[];
+  remove?: (t: Trade) => void;
+  fees?: boolean;
+}) {
+  return (
+    <div className="scroll" tabIndex={0} role="region" aria-label="Trades">
+      <table className="ledger narrow">
+        <thead>
+          <tr>
+            <th scope="col">Date</th>
+            <th scope="col">Trade</th>
+            <th scope="col">Shares</th>
+            <th scope="col">Price</th>
+            {fees && <th scope="col">Fee</th>}
+            {remove && (
+              <th scope="col">
+                <span className="hidden">Delete</span>
+              </th>
+            )}
+          </tr>
+        </thead>
+        <tbody>
+          {trades.map((t, i) => (
+            <tr key={t.id ?? i}>
+              <th scope="row">{day(t.day)}</th>
+              <td>
+                {t.side === "buy" ? "Bought" : "Sold"} <strong>{t.symbol}</strong>
+              </td>
+              <td>{count(t.shares)}</td>
+              <td>{money(t.price)}</td>
+              {fees && <td>{money(t.fee)}</td>}
+              {remove && (
+                <td>
+                  <button
+                    type="button"
+                    className="link quiet"
+                    aria-label={`Delete the ${t.symbol} trade of ${day(t.day)}`}
+                    onClick={() => remove(t as Trade)}
+                  >
+                    Delete
+                  </button>
+                </td>
+              )}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}

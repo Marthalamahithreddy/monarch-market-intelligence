@@ -8,12 +8,14 @@ import { WatchButton } from "../components/WatchButton";
 import { YearBars } from "../components/YearBars";
 import { AgainstMarket } from "../components/AgainstMarket";
 import { AfterEarnings } from "../components/AfterEarnings";
+import { Dividends } from "../components/Dividends";
 import { InsiderBuying } from "../components/InsiderBuying";
 import { WarningSigns } from "../components/WarningSigns";
+import { Rank, UsualMove, UsualPrice } from "../components/Normal";
 import { WhatItDoes } from "../components/WhatItDoes";
 import { Reason } from "../components/Reason";
 import { Ghost, GhostRows, Waiting } from "../components/Skeleton";
-import { DEMO, type Financials, type Insiders, type Intraday, type Line, type Price, type Profile, useApi, type Year } from "../lib/api";
+import { DEMO, type Financials, type Insiders, type Intraday, type Line, type Normal, type Price, type Profile, useApi, type Year } from "../lib/api";
 import { remember } from "../lib/recent";
 import { useTheme } from "../theme/theme";
 import { compact, day, LINES, lineValue, money, number, percent } from "../lib/format";
@@ -60,6 +62,7 @@ const TABLE: Line[] = [
   "operating_cash_flow",
   "capex",
   "free_cash_flow",
+  "dividends_paid",
   "assets",
   "liabilities",
   "equity",
@@ -242,7 +245,7 @@ function Numbers({ symbol, currency }: { symbol: string; currency: string | null
           <p className="fine">
             {DEMO
               ? "Based on simulated prices and real earnings. Each point uses the last annual report already published on that date."
-              : "Each point uses the last annual report already published on that date, so it can differ from the P/E at the top, which uses the last four quarters."}{" "}
+              : "Each point uses only reports already published on that date: the last four quarters for price to earnings, and the last full year for sales."}{" "}
             Company value here means shares plus debt minus cash.
           </p>
         </section>
@@ -329,6 +332,7 @@ function YearRange({ price, low, high }: { price: number; low: number | null; hi
 export function Company() {
   const symbol = (useParams().symbol ?? "").toUpperCase();
   const { data, error, reload } = useApi<Profile>(`/company/${encodeURIComponent(symbol)}`);
+  const { data: normal } = useApi<Normal>(data ? `/company/${symbol}/normal` : null);
   const insiders = useApi<Insiders>(data ? `/company/${symbol}/insiders` : null);
   const { data: tests } = useApi<string[]>(DEMO ? "/tests" : null);
   useEffect(() => {
@@ -358,6 +362,7 @@ export function Company() {
           <p className="price flare">
             {money(data.price)} <Change value={data.change_pct} />
             {DEMO && <small> simulated</small>}
+            <UsualMove of={normal} />
           </p>
           {!DEMO && <PriceAge time={data.price_time} source={data.price_source} old={data.old} />}
         </div>
@@ -367,10 +372,16 @@ export function Company() {
             <div>
               <dt>Company value</dt>
               <dd>{compact(data.market_cap, "$")}</dd>
+              <dd className="aside">
+                <Rank of={normal} />
+              </dd>
             </div>
             <div>
               <dt>Price to earnings</dt>
               <dd>{number(data.pe, 1)}</dd>
+              <dd className="aside">
+                <UsualPrice of={normal} profile={data} />
+              </dd>
             </div>
           </dl>
         </div>
@@ -380,6 +391,7 @@ export function Company() {
         <Link to={`/changes/${symbol}`}>See what changed in its reports</Link>
         <Link to={`/compare?tickers=${symbol}`}>Compare with others</Link>
         {(!DEMO || tests?.includes(symbol)) && <Link to={`/test?symbol=${symbol}`}>Test a strategy on it</Link>}
+        {!DEMO && data.currency === "USD" && <Link to={`/portfolio/practice?symbol=${symbol}`}>Practice buying it</Link>}
       </p>
       <SectionBar />
       <Prices symbol={symbol} buys={insiders.data?.buys} />
@@ -387,6 +399,7 @@ export function Company() {
       {!DEMO && <AgainstMarket symbol={symbol} />}
       {/* A made-up price cannot react to a real report. */}
       {!DEMO && <AfterEarnings symbol={symbol} />}
+      <Dividends symbol={symbol} profile={data} />
       <InsiderBuying {...insiders} />
       <Numbers symbol={symbol} currency={data.currency} />
       <Reason symbol={symbol} heading={<h2 data-part="Your reason">Your reason to own it</h2>} />

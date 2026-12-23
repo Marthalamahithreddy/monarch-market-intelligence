@@ -1,4 +1,5 @@
 import { Link, NavLink, useNavigate } from "react-router-dom";
+import { DEMO } from "../lib/api";
 import { useWatchlist } from "../lib/watch";
 import { switchMode, update, useTheme } from "../theme/theme";
 import { Icon, Mark } from "./Icons";
@@ -12,7 +13,12 @@ const PAGES = [
   { to: "/compare", icon: "compare", full: "Compare", short: "Compare" },
   { to: "/test", icon: "test", full: "Strategy tester", short: "Test" },
 ] as const;
-const FINDABLE = [...PAGES, { to: "/settings", full: "Settings" }, { to: "/name", full: "Why Monarch" }];
+const FINDABLE = [
+  ...PAGES,
+  ...(DEMO ? [] : [{ to: "/portfolio/practice", full: "Practice portfolio" }]),
+  { to: "/settings", full: "Settings" },
+  { to: "/name", full: "Why Monarch" },
+];
 
 /** Navigation and search. styles.css gives it its three shapes: names, icons only, and tabs on a phone. */
 export function Sidebar() {
