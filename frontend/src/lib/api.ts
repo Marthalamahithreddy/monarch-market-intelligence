@@ -122,11 +122,19 @@ export type Reason = {
   sector_pct: number | null;
 };
 export type Events = { reasons: Record<string, Reason>; filings: Filing[] };
-export type Passage = { heading: string | null; new_heading: boolean; pieces: [string, boolean][]; words: number };
+export type Passage = {
+  heading: string | null;
+  new_heading: boolean;
+  pieces: [string, boolean][];
+  words: number;
+  topics: string[];
+};
 export type ChangedSection = {
   name: string;
   status: "compared" | "missing" | "short" | "unreliable";
   text?: string;
+  /** Read from the notes to the accounts, because the section itself only points there. */
+  from_note: boolean;
   unchanged_pct: number | null;
   added: Passage[];
   removed: Passage[];
@@ -136,7 +144,6 @@ export type ChangedSection = {
   reworded_total: number;
 };
 type ReportInfo = { form: "10-K" | "10-Q"; filed: string; period_end: string | null; url: string };
-export type Report = { now: ReportInfo; before: ReportInfo | null; sections: ChangedSection[] };
 export type NumberChange = {
   line: Line;
   unit: "percent" | "points";
@@ -146,10 +153,77 @@ export type NumberChange = {
   notable: boolean;
   url: string | null;
 };
-export type Changes = {
+export type Numbers = { period_end: string; before_end: string; lines: NumberChange[] };
+export type Report = { now: ReportInfo; before: ReportInfo | null; sections: ChangedSection[]; numbers: Numbers | null };
+export type Changes = { symbol: string; reports: Report[] };
+export type Trade = {
+  id: number;
   symbol: string;
-  reports: Report[];
-  numbers: { period_end: string; before_end: string; lines: NumberChange[] } | null;
+  day: string;
+  side: "buy" | "sell";
+  shares: number;
+  price: number;
+  fee: number;
+};
+export type Holding = {
+  symbol: string;
+  name: string;
+  shares: number;
+  average_cost: number | null;
+  price: number;
+  price_time: number;
+  price_source: string;
+  old: boolean;
+  change_pct: number | null;
+  value: number;
+  dividends: number;
+  gain: number;
+  gain_pct: number;
+  weight?: number | null;
+  sector?: string;
+};
+export type Portfolio = {
+  trades: Trade[];
+  holdings: Holding[];
+  sold: Holding[];
+  sectors: { name: string; weight: number }[];
+  curve: { date: string; value: number; market: number | null }[];
+  notes: string[];
+  /** null when a price is missing, because a partial total would be wrong. */
+  total: {
+    value: number;
+    day_change: number;
+    gain: number;
+    dividends: number;
+    yearly: number | null;
+    since: string;
+  } | null;
+  market: { name: string; value: number | null; yearly: number | null } | null;
+};
+export type Import = { trades: Omit<Trade, "id">[]; already: number; problems: string[] };
+export type ConditionKind =
+  | "debt"
+  | "revenue"
+  | "operating_margin"
+  | "net_margin"
+  | "free_cash_flow"
+  | "shares"
+  | "price_below"
+  | "price_above";
+export type Note = {
+  symbol: string;
+  text: string;
+  written: string;
+  conditions: {
+    id: number;
+    kind: ConditionKind;
+    value: number;
+    text: string;
+    now: number | null;
+    period_end: string | null;
+    met: boolean | null;
+    met_since: string | null;
+  }[];
 };
 export type Status = {
   feeds: { name: string; ok_at: string | null; failed_at: string | null; error: string | null; working: boolean }[];
@@ -226,7 +300,7 @@ export function useApi<T>(path: string | null) {
   return {
     data: current.data,
     error: current.error,
-    loading: path !== null && !current.data && !current.error,
+    loading: path !== null && current.data === undefined && !current.error,
     reload: () => setAttempt((n) => n + 1),
   };
 }

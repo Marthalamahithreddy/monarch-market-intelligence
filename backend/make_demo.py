@@ -10,14 +10,16 @@ import json
 import math
 import shutil
 import sys
+import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
 from fastapi.testclient import TestClient
 
-from app import changes, config, financials, main, market, strategy
+from app import changes, config, financials, journal, main, market, portfolio, strategy, watchlist
 
 OUT = config.ROOT / "frontend" / "demo-data" / "demo"
 YEARS = 10
@@ -31,6 +33,24 @@ COMPANIES = {
     "Financials": "JPM JPMorgan Chase|BAC Bank of America|GS Goldman Sachs|MS Morgan Stanley",
     "Industrials": "CAT Caterpillar|GE GE Aerospace|HON Honeywell|UPS UPS|DAL Delta Air Lines",
     "Energy and utilities": "XOM ExxonMobil|CVX Chevron|COP ConocoPhillips|NEE NextEra Energy|DUK Duke Energy",
+}
+# A made-up portfolio: ticker, how many trading days ago, and dollars spent (or taken out, if negative).
+TRADES = [
+    ("MSFT", 1150, 6000),
+    ("KO", 1100, 3000),
+    ("NVDA", 900, 4000),
+    ("META", 640, 3500),
+    ("KO", 500, 1500),
+    ("NVDA", 320, -2000),
+    ("COST", 260, 2500),
+    ("JNJ", 120, 2000),
+]
+NOTES = {
+    "META": (
+        "Advertising pays for everything else, and margins are high. I am watching how much the AI build-out costs.",
+        [("debt", 100), ("operating_margin", 30), ("free_cash_flow", 0)],
+    ),
+    "KO": ("Steady sales and dividends.", [("revenue", 0), ("debt", 25)]),
 }
 TESTS = ["AAPL", "MSFT", "NVDA", "AMZN", "TSLA", "JPM", "JNJ", "KO", "WMT", "XOM", "CAT", "DIS"]
 
@@ -126,10 +146,21 @@ def install(companies: pd.DataFrame, bars: dict[str, pd.DataFrame], annual: dict
             "news": [],
         }
 
+    # The index to compare with is the average of these companies, in equal parts.
+    average = pd.DataFrame({s: b["Close"].pct_change().fillna(0) for s, b in bars.items()}).mean(axis=1)
+    index = pd.DataFrame({"Close": 100 * (1 + average).cumprod()})
+    portfolio.MARKET = ("AVERAGE", "the average demo company")
+
+    def latest(symbol: str) -> dict:
+        if symbol == "AVERAGE":
+            return {"price": float(index["Close"].iloc[-1]), "price_time": quotes["AAPL"]["regularMarketTime"]}
+        return {**profile(symbol), "price_source": "Simulated", "old": False}
+
+    watchlist.latest_quote = latest
     market.members = lambda: companies
     market.quotes = lambda: quotes
     market.profile = profile
-    market.daily = lambda symbol, years, adjusted: bars[symbol].iloc[-252 * years :]
+    market.daily = lambda symbol, years, adjusted: (index if symbol == "AVERAGE" else bars[symbol]).iloc[-252 * years :]
     market.history = lambda: {f: pd.DataFrame({s: b[f] for s, b in bars.items()}).iloc[-504:] for f in market.FIELDS}
 
 
@@ -150,7 +181,8 @@ def build_changes() -> None:
 
     def one(symbol: str) -> None:
         found = changes.changes(symbol)
-        if found["numbers"] and not any(line["url"] for line in found["numbers"]["lines"]):
+        numbers = [r["numbers"] for r in found["reports"] if r["numbers"]]
+        if any(not any(line["url"] for line in n["lines"]) for n in numbers):
             raise RuntimeError(f"{symbol}'s numbers fell back to Yahoo, which must not be published.")
         (folder / f"{symbol}.json").write_text(json.dumps(rounded(found), separators=(",", ":")))
 
@@ -204,6 +236,21 @@ def build() -> None:
     for symbol in TESTS:
         for name in strategy.STRATEGIES:
             write(f"backtest/{symbol}-{name}", call("/api/backtest", {"symbol": symbol, "strategy": name}))
+    folder = Path(tempfile.mkdtemp())
+    portfolio.DB = folder / "portfolio.db"  # never the user's own
+    trades = []
+    for symbol, ago, dollars in TRADES:
+        bar = market.daily(symbol, 10, False).iloc[-ago]
+        price = round(float(bar["Close"]), 2)
+        shares = max(1, round(abs(dollars) / price))
+        trades.append({"symbol": symbol, "day": bar.name.date(), "side": "buy" if dollars > 0 else "sell"})
+        trades[-1] |= {"shares": shares, "price": price, "fee": 0}
+    portfolio.add([portfolio.tidy(t) for t in trades])
+    for symbol, (text, conditions) in NOTES.items():
+        journal.save(symbol, text, conditions)
+    write("portfolio", call("/api/portfolio"))
+    write("journal", call("/api/journal"))
+    shutil.rmtree(folder)
     size = sum(p.stat().st_size for p in OUT.rglob("*.json")) / 1e6
     print(f"{len(companies)} companies, {len(TESTS) * len(strategy.STRATEGIES)} tests, {size:.1f} MB in {OUT}")
 

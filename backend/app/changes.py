@@ -18,16 +18,37 @@ from .financials import filing_url, financials
 
 log = logging.getLogger(__name__)
 SAVED = DATA / "changes"
-VERSION = 2  # raise this when the comparison changes, so saved results are worked out again
+VERSION = 4  # raise this when the comparison changes, so saved results are worked out again
 
+RISKS, LEGAL, RESULTS = "Risk factors", "Legal proceedings", "Management's discussion"
 SECTIONS = {
-    "10-K": {"Item 1A": "Risk factors", "Item 3": "Legal proceedings"},
-    "10-Q": {"Part II, Item 1A": "Risk factors", "Part II, Item 1": "Legal proceedings"},
+    "10-K": {"Item 1A": RISKS, "Item 3": LEGAL, "Item 7": RESULTS},
+    "10-Q": {"Part II, Item 1A": RISKS, "Part II, Item 1": LEGAL, "Part I, Item 2": RESULTS},
 }
 SAME_SENTENCE = 0.6  # share of words two sentences have in common to count as one reworded
 CONTAINED = 0.85  # or the share of the new sentence found in a single old one
 SHORT = 1500  # characters. Below this, a section only points to another part of the report
 MOST = 12  # passages shown per list
+
+# What a passage is about, from the words in it. Only used to decide what to show first.
+TOPICS = {
+    "Legal": r"lawsuits?|class actions?|litigation|subpoenas?|investigations?|indict\w+|plaintiffs?"
+    r"|jury|verdict|antitrust|department of justice|attorneys? general",
+    "Debt and cash": r"indebtedness|credit ratings?|downgrad\w+|covenants?|going concern|senior notes|term loans?"
+    r"|credit facilit\w+|borrow\w*|debt|additional capital|refinanc\w+",
+    "Customers and demand": r"(?:lower|weaker|reduced|decreased|declin\w+(?: in)?) (?:consumer |customer )?demand"
+    r"|largest customers?|loss of (?:a |any |one )?(?:\w+ )?customers?|cancell?ed (?:orders|contracts)",
+    "Security": r"cyber\w*|data breach\w*|ransomware|unauthorized access|security incidents?",
+    "Accounting": r"restatements?|restated (?:financial|results|earnings)|material weakness\w*"
+    r"|impairments?|write-?downs?|write-?offs?",
+    "Trade": r"tariffs?|export controls?|export licen[cs]es?|sanctions",
+    "Jobs": r"layoffs?|restructuring|workforce reductions?|severance",
+    "Supply": r"shortages?|supply constraints?|sole[- ]source\w*",
+}
+TOPICS = {name: re.compile(rf"\b(?:{words})\b", re.I) for name, words in TOPICS.items()}
+MONTH = "January|February|March|April|May|June|July|August|September|October|November|December"
+SPECIFIC = re.compile(rf"\$\s?\d|\b(?:{MONTH})(?: \d{{1,2}},)? 20\d\d\b")  # an amount or a date
+LEGAL_NOTE = re.compile(r"litigat|contingenc|legal", re.I)
 
 PAGE_FURNITURE = re.compile(r"^(\W*\d{1,3}\W*|table of contents|part i{1,2}|.{0,60}\|\s*\d{1,3})$", re.I)
 PAGE_FOOTER = re.compile(r"[A-Z][\w'’.&]* Corporation (?:19|20)\d\d Annual Report \d{1,3}\b")
@@ -39,13 +60,20 @@ YEAR = re.compile(r"\b(?:19|20)\d\d\b")
 WORD = re.compile(r"[a-z][a-z'’-]*")
 
 
+def is_table(block: str) -> bool:
+    """Rows of figures are covered by the numbers above the text, and read as new wording every time."""
+    words = block.split()
+    figures = sum(not re.search(r"[A-Za-z]", w) for w in words)
+    return "──" in block or (len(words) >= 8 and figures / len(words) > 0.25)
+
+
 def paragraphs(text: str) -> list[str]:
     """Paragraphs without page numbers or running headers, rejoined where a page break split them."""
     out: list[str] = []
     text = PAGE_FOOTER.sub(" ", text.replace("\xa0", " "))
     for block in re.split(r"\n\s*\n", text):
         block = " ".join(block.split())
-        if not block or PAGE_FURNITURE.match(block):
+        if not block or PAGE_FURNITURE.match(block) or is_table(block):
             continue
         # A long paragraph with no full stop was cut by a page break. A short one is a heading.
         cut = out and out[-1][-1] not in '.!?:;”"' and (block[0].islower() or len(out[-1]) > 200)
@@ -173,8 +201,22 @@ def _marked(before: str, after: str) -> list[list]:
 
 
 def _top(found: list[dict]) -> list[dict]:
-    """Whole new topics first, then the passages with the most new wording."""
-    return sorted(found, key=lambda p: (p["new_heading"], p["words"]), reverse=True)[:MOST]
+    """The passages most likely to matter, first: serious subjects, with an amount or date, then new topics.
+
+    Companies warn about everything that could happen. One that names an amount or a date is more
+    often about something that did.
+    """
+    for p in found:
+        text = " ".join(t for t, new in p["pieces"] if new)
+        if p["new_heading"]:
+            text = f"{p['heading']} {text}"
+        p["topics"] = [name for name, words in TOPICS.items() if words.search(text)]
+        p["specific"] = bool(SPECIFIC.search(text))
+
+    def rank(p: dict) -> tuple:
+        return 2 * bool(p["topics"]) + p["specific"] + p["new_heading"], len(p["topics"]), p["words"]
+
+    return sorted(found, key=rank, reverse=True)[:MOST]
 
 
 def compare_section(name: str, now: str | None, before: str | None, extra: list[str], annual: bool) -> dict:
@@ -216,12 +258,43 @@ def _report(filing, cik: int) -> dict:
 
 
 def _section(filing, key: str) -> str | None:
-    if filing is None:
-        return None
     try:
         return filing.obj()[key]
     except (KeyError, AttributeError):  # edgartools' SectionNotFoundError is a KeyError
         return None
+
+
+def _legal_note(filing, number: str) -> str | None:
+    """The note to the accounts that covers legal matters.
+
+    The title must be about legal matters, because the numbers cannot be relied on: Microsoft's
+    Note 14 is the seventeenth note in its data.
+    """
+    try:
+        notes = [n for n in filing.obj().notes or [] if LEGAL_NOTE.search(n.title or "")]
+        texts = [(str(n.number) == number, n.text or "") for n in notes]
+    except Exception:
+        log.warning("Notes unavailable for %s", filing.accession_no, exc_info=True)
+        return None
+    named = re.compile(rf"\s*note\s+{number}\b", re.I)
+    found = [t for same, t in texts if named.match(t)] or [t for same, t in texts if same]
+    found = found or ([texts[0][1]] if len(texts) == 1 else [])
+    return found[0] if found else None
+
+
+def _read(filings: list, name: str) -> tuple[list[str | None], bool]:
+    """One section from each report, and whether they came from the notes to the accounts.
+
+    Many legal sections only point to a note. If the first report's does, every report's note is
+    read, so that a note is never compared with a different kind of text.
+    """
+    texts = [_section(f, next(k for k, n in SECTIONS[f.form].items() if n == name)) for f in filings]
+    points_to = re.search(r"\bNotes?\s(\d{1,2})", texts[0] or "") if name == LEGAL else None
+    if points_to:
+        note = _legal_note(filings[0], points_to[1])
+        if note and len(note) > 3 * len(texts[0]):
+            return [note, *[_legal_note(f, points_to[1]) for f in filings[1:]]], True
+    return texts, False
 
 
 def _latest(company, form: str) -> list:
@@ -240,10 +313,11 @@ def _compare(company, form: str, now, before, extra: list) -> dict:
     if path.exists():
         return json.loads(path.read_text())
     sections = []
-    for key, name in SECTIONS[form].items():
-        older = [_section(f, k) for f in extra for k, n in SECTIONS[f.form].items() if n == name]
-        parts = (_section(now, key), _section(before, key), [t for t in older if t])
-        sections.append(compare_section(name, *parts, annual=form == "10-K"))
+    for name in SECTIONS[form].values():
+        texts, from_note = _read([f for f in (now, before, *extra) if f], name)
+        older = texts[1 + bool(before) :]
+        parts = (texts[0], texts[1] if before else None, [t for t in older if t])
+        sections.append({**compare_section(name, *parts, annual=form == "10-K"), "from_note": from_note})
     result = {
         "now": _report(now, company.cik),
         "before": _report(before, company.cik) if before else None,
@@ -267,11 +341,11 @@ NUMBERS = [
 ]
 
 
-def number_changes(annual: list[dict]) -> dict | None:
-    """The latest year's figures next to the year before."""
-    if len(annual) < 2:
+def number_changes(rows: list[dict]) -> dict | None:
+    """The latest figures next to those a year before. `rows` are full years, or one quarter from each of two."""
+    if len(rows) < 2:
         return None
-    before, now = annual[-2:]
+    before, now = rows[-2:]
     if (date.fromisoformat(now["period_end"]) - date.fromisoformat(before["period_end"])).days > 400:
         return None
     lines = []
@@ -293,6 +367,14 @@ def number_changes(annual: list[dict]) -> dict | None:
             }
         )
     return {"period_end": now["period_end"], "before_end": before["period_end"], "lines": lines}
+
+
+def _add_numbers(report: dict, rows: list[dict]) -> None:
+    """The SEC publishes figures as data shortly after a report. Until then, show none rather than old ones."""
+    found = number_changes(rows)
+    end = report["now"]["period_end"]
+    same = found and end and abs((date.fromisoformat(found["period_end"]) - date.fromisoformat(end)).days) <= 7
+    report["numbers"] = found if same else None
 
 
 @ttl_cache(3600)
@@ -320,4 +402,11 @@ def changes(symbol: str) -> dict:
         reports.append(_compare(company, "10-K", annual[0], annual[1], []))
     if not reports:
         raise market.DataUnavailable(f"{symbol} has no two US annual reports to compare.")
-    return {"symbol": symbol, "reports": reports, "numbers": number_changes(financials(symbol)["annual"])}
+    try:
+        figures = financials(symbol)
+    except Exception:
+        log.warning("No figures for %s", symbol, exc_info=True)
+        figures = {"annual": [], "quarters": []}  # the text is still worth reading
+    for r in reports:
+        _add_numbers(r, figures["annual" if r["now"]["form"] == "10-K" else "quarters"])
+    return {"symbol": symbol, "reports": reports}

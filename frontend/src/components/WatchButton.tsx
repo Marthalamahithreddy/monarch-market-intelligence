@@ -10,9 +10,11 @@ export function WatchButton({ symbol }: { symbol: string }) {
     <>
       <button
         type="button"
+        className={watching ? "watch on" : "watch"}
         disabled={busy}
         onClick={async () => setProblem(await change(`/watchlist/${symbol}`, watching ? "DELETE" : "PUT"))}
       >
+        <i aria-hidden="true" />
         {watching ? "Remove from watchlist" : "Add to watchlist"}
       </button>
       {problem && <span role="alert">{problem}</span>}

@@ -1,6 +1,6 @@
 import pytest
 
-from app import changes
+from app import changes, market
 
 RISK = "Our suppliers may raise prices or stop making the parts that we need for our products."
 OUTAGE = "A long outage at our main data center could interrupt sales and harm our reputation with customers."
@@ -121,3 +121,94 @@ def test_number_changes_mark_only_large_moves():
 
 def test_numbers_are_not_compared_across_a_missing_year():
     assert changes.number_changes([year("2023-12-31"), year("2025-12-31")]) is None
+
+
+def test_numbers_from_an_older_report_are_not_shown_beside_a_newer_one():
+    rows = [year("2025-03-31", debt=100.0), year("2026-03-31", debt=110.0)]
+    shown, hidden = ({"now": {"period_end": end}} for end in ("2026-03-28", "2026-09-30"))
+    changes._add_numbers(shown, rows)
+    changes._add_numbers(hidden, rows)
+    assert shown["numbers"]["lines"][0]["line"] == "debt"
+    assert hidden["numbers"] is None
+
+
+def test_serious_events_come_before_longer_general_wording():
+    general = " ".join(
+        f"Our plans for {a} may take longer than expected and may not appeal to every buyer."
+        for a in ("new colours", "larger stores", "a loyalty scheme", "a second brand")
+    )
+    lawsuit = "On March 3, 2026, a class action was filed against us over faulty batteries sold in Europe."
+    out = section(f"{OLD}\n\n{general}\n\n{lawsuit}")
+    first = out["added"][0]
+    assert new_text([first]) == lawsuit
+    assert (first["topics"], first["specific"]) == (["Legal"], True)
+
+
+def test_tables_are_left_to_the_numbers_section():
+    table = "Net sales by region 2026 2025 Change Americas $ 178,353 $ 167,045 7 % Europe 111,032 101,328 10 %"
+    assert changes.is_table(table)
+    assert not changes.is_table(
+        "Costs rose by $303 million, or 7%, and $396 million, or 3%, because we hired more people."
+    )
+    assert section(f"{OLD}\n\n{table}")["added"] == []
+
+
+class Note:
+    def __init__(self, number, title, text):
+        self.number, self.title, self.text = number, title, text
+
+
+class Filing:
+    form, accession_no = "10-K", "1"
+
+    def __init__(self, section, notes):
+        self.section, self.notes = section, notes
+
+    def obj(self):
+        return self
+
+    def __getitem__(self, key):
+        return self.section
+
+
+POINTER = "See Note 14, Contingencies, in the financial statements."
+
+
+def test_a_legal_section_that_points_to_a_note_is_read_from_the_note():
+    # As at Microsoft, the note's position in the data is not the number the report gives it.
+    notes = [
+        Note(14, "Leases", "Leases " * 200),
+        Note(16, "Commitments and contingencies", "NOTE 13 - GUARANTEES " * 40),
+        Note(17, "CONTINGENCIES", "NOTE 14 - CONTINGENCIES " * 40),
+    ]
+    old = Filing("Item 3. We settled one small case last year.", [Note(9, "Legal matters", "Older note " * 40)])
+    texts, from_note = changes._read([Filing(POINTER, notes), old], changes.LEGAL)
+    assert from_note
+    assert texts[0].startswith("NOTE 14") and texts[1].startswith("Older note")
+
+
+def test_an_ambiguous_note_is_not_guessed():
+    notes = [Note(3, "Legal costs", "a " * 400), Note(4, "Contingencies", "b " * 400)]
+    assert changes._read([Filing(POINTER, notes)], changes.LEGAL) == ([POINTER], False)
+
+
+def test_a_fund_is_told_it_has_no_reports_and_missing_figures_do_not_hide_the_text(monkeypatch):
+    import edgar
+
+    def no_figures(symbol):
+        raise market.DataUnavailable("No financial statements found.")
+
+    report = {"form": "10-K", "period_end": "2025-12-31"}
+    monkeypatch.setattr(changes, "sec_identity", lambda: "A Name a@b.co")
+    monkeypatch.setattr(edgar, "set_identity", lambda _: None)
+    monkeypatch.setattr(edgar, "Company", lambda symbol: symbol)
+    monkeypatch.setattr(changes, "financials", no_figures)
+    monkeypatch.setattr(changes, "_compare", lambda *_: {"now": report})
+    monkeypatch.setattr(
+        changes, "_latest", lambda company, form: ["new", "old"] if (company, form) == ("CO", "10-K") else []
+    )
+    changes.changes.clear()
+    with pytest.raises(market.DataUnavailable, match="no two US annual reports"):
+        changes.changes("FUND")
+    assert changes.changes("CO")["reports"] == [{"now": report, "numbers": None}]
+    changes.changes.clear()

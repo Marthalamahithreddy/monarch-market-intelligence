@@ -33,7 +33,7 @@ export function Status() {
               {data.feeds.map((f) => (
                 <tr key={f.name}>
                   <th scope="row">{f.name}</th>
-                  <td>{f.working ? "Working" : <strong className="change down">Failing</strong>}</td>
+                  <td>{f.working ? "Working" : <strong className="error">Failing</strong>}</td>
                   <td>{f.ok_at ? moment(f.ok_at) : "Never"}</td>
                   <td>{f.failed_at ? `${moment(f.failed_at)}: ${f.error}` : "None"}</td>
                 </tr>

@@ -1,5 +1,5 @@
 /** Answers the app's requests from saved files, so the public demo needs no server. */
-import type { Backtest, Compared, Filters, Financials, Market, Price, Profile, Row, Screen, Watchlist } from "./api";
+import type { Backtest, Compared, Filters, Financials, Market, Note, Price, Profile, Row, Screen, Watchlist } from "./api";
 
 type Saved = { profile: Profile; prices: Price[]; financials: Financials };
 
@@ -158,5 +158,6 @@ export async function demoRequest(path: string, options: RequestInit): Promise<u
     }
     return saved();
   }
+  if (area === "journal" && id) return (await file<Note[]>("journal")).find((n) => n.symbol === id) ?? null;
   return file(area);
 }

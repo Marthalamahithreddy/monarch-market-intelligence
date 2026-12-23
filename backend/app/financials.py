@@ -348,6 +348,85 @@ def quarter_change(facts, cik: int) -> dict | None:
     return out
 
 
+def annual_tag(facts, line: str) -> str | None:
+    """The tag the latest annual report uses for a line."""
+    years = {
+        (f.period_end, _concept(f))
+        for f in facts
+        if _concept(f) in CONCEPTS[line]
+        and _usable(f)
+        and (f.form_type or "").startswith("10-K")
+        and 340 <= (_days(f) or 0) <= 380
+    }
+    last = max((end for end, _ in years), default=None)
+    return next((t for t in CONCEPTS[line] if (last, t) in years), None)
+
+
+def quarters_from_facts(facts, cik: int, splits: pd.Series) -> list[dict]:
+    """The latest 10-Q quarter and the same quarter a year earlier, oldest first. Empty without both."""
+    wanted = {tag for tags in CONCEPTS.values() for tag in tags}
+    newest: dict[tuple[str, date | None, date], object] = {}
+    for f in facts:
+        if _concept(f) not in wanted or not _usable(f) or not (f.form_type or "").startswith("10-Q"):
+            continue
+        key = (_concept(f), f.period_start, f.period_end)
+        if key not in newest or f.filing_date > newest[key].filing_date:
+            newest[key] = f
+
+    income_tags = CONCEPTS["net_income"] + CONCEPTS["revenue"]
+    ends = {end for (tag, _, end), f in newest.items() if tag in income_tags and 80 <= (_days(f) or 0) <= 100}
+    if not ends:
+        return []
+    last = max(ends)
+    year_ago = next((d for d in ends if 350 <= (last - d).days <= 380), None)
+    if year_ago is None:
+        return []
+
+    def value(tag: str, end: date) -> tuple[float, object] | None:
+        spans = sorted((f for (t, _, e), f in newest.items() if t == tag and e == end), key=lambda f: _days(f) or 0)
+        if not spans:
+            return None
+        f = spans[0]
+        if (_days(f) or 90) <= 100:  # a balance, or the quarter itself
+            return (float(f.numeric_value), f) if _days(f) is None or _days(f) >= 80 else None
+        # Cash flows are reported from the start of the year. Take away the part up to the last quarter.
+        for (t, start, e), before in newest.items():
+            if t == tag and start == f.period_start and 80 <= (end - e).days <= 100:
+                return float(f.numeric_value) - float(before.numeric_value), f
+        return None
+
+    rows = []
+    for end in (year_ago, last):
+        row = {"period_end": end.isoformat(), "sources": {}}
+        for line, tags in CONCEPTS.items():
+            if line == "capex":
+                # Tags for this differ in meaning: Delta has one for ground equipment alone.
+                tags = [t for t in tags if t == annual_tag(facts, line)]
+            if not line.startswith("_"):
+                tags = [t for t in tags if value(t, last) and value(t, year_ago)]
+            found = next((v for t in tags if (v := value(t, end))), None)
+            row[line] = found[0] if found else None
+            if found:
+                if line in ("shares", "eps"):
+                    factor = split_factor(splits, found[1].filing_date)
+                    row[line] = found[0] * factor if line == "shares" else found[0] / factor
+                row["sources"][line] = filing_url(cik, found[1].accession)
+        fill_gaps(row)
+        for extra in [line for line in CONCEPTS if line.startswith("_")]:
+            row.pop(extra)
+            row["sources"].pop(extra, None)
+        rows.append(row)
+    return rows
+
+
+def latest_pair(data: dict) -> list[dict]:
+    """The newest report's figures and those a year before it: a quarter if one is newer than the last full year."""
+    quarters, annual = data["quarters"], data["annual"]
+    if quarters and (not annual or quarters[-1]["period_end"] > annual[-1]["period_end"]):
+        return quarters
+    return annual[-2:]
+
+
 def recent_filings(company, limit: int = 6) -> list[dict]:
     out = []
     # The latest thousand or so are enough. Banks have many thousands more, which take 30 seconds.
@@ -384,12 +463,16 @@ def _sec(symbol: str) -> dict:
         log.warning("No second source for %s", symbol, exc_info=True)
         yahoo = []
     confirm_gross_profit(rows, yahoo)
+    quarters = quarters_from_facts(facts, company.cik, splits)
+    if rows[-1]["cost_of_revenue"] is None:
+        for q in quarters:
+            q["cost_of_revenue"] = None  # not confirmed for the year, so not trusted for a quarter
     try:
         filings = recent_filings(company)
     except Exception:
         log.warning("Recent filings unavailable for %s", symbol, exc_info=True)
         filings = []
-    return {"annual": rows, "quarter": quarter_change(facts, company.cik), "filings": filings}
+    return {"annual": rows, "quarters": quarters, "quarter": quarter_change(facts, company.cik), "filings": filings}
 
 
 @ttl_cache(3600)
@@ -411,9 +494,10 @@ def financials(symbol: str) -> dict:
         rows = annual_from_yahoo(symbol)
         if not rows:
             raise market.DataUnavailable(f"No financial statements found for {symbol}.")
-        result = {"source": "yahoo", "annual": rows, "quarter": None, "filings": []}
+        result = {"source": "yahoo", "annual": rows, "quarters": [], "quarter": None, "filings": []}
     # Copy so the cached SEC rows are not modified.
     result["annual"] = add_ratios([{**r, "sources": dict(r["sources"])} for r in result["annual"]])
+    result["quarters"] = add_ratios([{**r, "sources": dict(r["sources"])} for r in result["quarters"]])
     result["valuation"] = valuation(result["annual"], market.daily(symbol, 5, False)["Close"])
     result["note"] = note
     return result

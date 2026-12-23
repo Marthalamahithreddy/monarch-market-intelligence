@@ -2,16 +2,32 @@
 
 import asyncio
 import contextlib
+import datetime as dt
 import logging
 from concurrent.futures import ThreadPoolExecutor
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import FastAPI, HTTPException, Path, Query, Request
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 
-from . import alerts, changes, config, events, feeds, financials, market, screener, screens, strategy, watchlist
+from . import (
+    alerts,
+    changes,
+    config,
+    events,
+    feeds,
+    financials,
+    journal,
+    market,
+    portfolio,
+    screener,
+    screens,
+    strategy,
+    watchlist,
+)
 from .cache import ttl_cache
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
@@ -38,19 +54,57 @@ async def every_15_minutes():
         await asyncio.sleep(15 * 60)
 
 
+_prepared: dict[str, str | None] = {}
+
+
+def prepare_reports() -> None:
+    """Compare the reports of followed companies in advance, because the first time is slow."""
+    for symbol in sorted({*watchlist.saved()[0], *portfolio.symbols()}):
+        try:
+            newest = next((f["id"] for f in events.filings(symbol) if f["form"] != "8-K"), None)
+            if symbol in _prepared and _prepared[symbol] == newest:
+                continue
+            if symbol in _prepared:
+                changes.changes.clear()  # a new report came out
+            changes.changes(symbol)
+        except market.DataUnavailable:
+            pass  # a fund, for example, has no reports
+        except Exception:
+            log.warning("Could not prepare %s", symbol, exc_info=True)
+            continue
+        _prepared[symbol] = newest
+
+
+async def keep_reports_ready():
+    while True:
+        try:
+            await asyncio.to_thread(prepare_reports)
+        except Exception:
+            log.warning("Reports could not be prepared", exc_info=True)
+        await asyncio.sleep(10 * 60)
+
+
 @contextlib.asynccontextmanager
 async def lifespan(_: FastAPI):
-    task = asyncio.create_task(every_15_minutes())
+    tasks = [asyncio.create_task(every_15_minutes()), asyncio.create_task(keep_reports_ready())]
     yield
-    task.cancel()
+    for task in tasks:
+        task.cancel()
 
 
 app = FastAPI(title="Monarch Market Intelligence (MMI)", lifespan=lifespan)
+# Other websites could otherwise point their own address at this computer and read the portfolio.
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "testserver"])
 
 
 @app.exception_handler(market.DataUnavailable)
 async def unavailable(_: Request, exc: market.DataUnavailable):
     return JSONResponse({"detail": str(exc)}, status_code=404)
+
+
+@app.exception_handler(portfolio.BadTrade)
+async def bad_trade(_: Request, exc: portfolio.BadTrade):
+    return JSONResponse({"detail": str(exc)}, status_code=422)
 
 
 class Range(BaseModel):
@@ -91,6 +145,37 @@ class Backtest(BaseModel):
 
 class Threshold(BaseModel):
     threshold: float = Field(ge=1, le=50)
+
+
+class Trade(BaseModel):
+    symbol: str = Field(pattern=TICKER)
+    day: dt.date
+    side: Literal["buy", "sell"]
+    shares: float
+    price: float
+    fee: float = 0
+
+
+class File(BaseModel):
+    text: str = Field(max_length=2_000_000)
+    save: bool = False
+
+
+class Condition(BaseModel):
+    kind: str
+    value: float = Field(0, ge=-1e6, le=1e9, allow_inf_nan=False)
+
+    @field_validator("kind")
+    @classmethod
+    def known_kind(cls, value):
+        if value not in journal.KINDS:
+            raise ValueError("unknown condition")
+        return value
+
+
+class Note(BaseModel):
+    text: str = Field(min_length=1, max_length=2000)
+    conditions: list[Condition] = Field([], max_length=journal.MOST)
 
 
 @app.get("/api/market")
@@ -145,6 +230,56 @@ def watch(symbol: Ticker):
 @app.delete("/api/watchlist/{symbol}", status_code=204)
 def unwatch(symbol: Ticker):
     watchlist.remove(symbol.upper())
+
+
+@app.get("/api/portfolio")
+def get_portfolio():
+    return portfolio.view()
+
+
+@app.delete("/api/portfolio", status_code=204)
+def delete_portfolio():
+    portfolio.delete_all()
+
+
+@app.post("/api/portfolio/trades", status_code=204)
+def add_trade(trade: Trade):
+    portfolio.add([portfolio.tidy(trade.model_dump())])
+
+
+@app.delete("/api/portfolio/trades/{trade_id}", status_code=204)
+def delete_trade(trade_id: int):
+    if not portfolio.delete(trade_id):
+        raise HTTPException(404, "That trade no longer exists.")
+
+
+@app.post("/api/portfolio/import")
+def import_trades(file: File):
+    found = portfolio.preview(file.text)
+    if file.save:
+        portfolio.add(found["trades"])
+    return found
+
+
+@app.get("/api/journal")
+def get_journal():
+    return journal.view()
+
+
+@app.get("/api/journal/{symbol}")
+def get_note(symbol: Ticker):
+    return next(iter(journal.view(symbol.upper())), None)
+
+
+@app.put("/api/journal/{symbol}", status_code=204)
+def save_note(symbol: Ticker, note: Note):
+    watchlist.latest_quote(symbol.upper())  # refuses a stock that does not exist
+    journal.save(symbol.upper(), note.text.strip(), [(c.kind, c.value) for c in note.conditions])
+
+
+@app.delete("/api/journal/{symbol}", status_code=204)
+def delete_note(symbol: Ticker):
+    journal.delete(symbol.upper())
 
 
 @app.get("/api/search")

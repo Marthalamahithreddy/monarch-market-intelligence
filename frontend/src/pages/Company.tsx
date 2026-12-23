@@ -2,12 +2,17 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { Change, Failed, Loading, PriceAge } from "../components/Bits";
 import { LineChart, type Series } from "../components/LineChart";
+import { SectionBar } from "../components/SectionBar";
+import { Segments } from "../components/Segments";
 import { WatchButton } from "../components/WatchButton";
 import { YearBars } from "../components/YearBars";
+import { Reason } from "../components/Reason";
 import { DEMO, type Financials, type Line, type Price, type Profile, useApi, type Year } from "../lib/api";
+import { remember } from "../lib/recent";
 import { compact, day, LINES, lineValue, money, number, percent } from "../lib/format";
 
 const RANGES = { "6 months": 126, "1 year": 252, "5 years": Infinity };
+const RANGE_NAMES = { "6 months": "6 months", "1 year": "1 year", "5 years": "5 years" };
 const BARS: Line[] = ["revenue", "free_cash_flow", "gross_margin", "operating_margin", "return_on_equity", "shares"];
 const TABLE: Line[] = [
   "revenue",
@@ -36,25 +41,29 @@ const drop = (v: number) => percent(v, 0);
 function Prices({ symbol }: { symbol: string }) {
   const { data, error, reload } = useApi<Price[]>(`/company/${symbol}/prices`);
   const [range, setRange] = useState<keyof typeof RANGES>("1 year");
-  const [price, drawdown] = useMemo(() => {
+  const [price, drawdown, change, since] = useMemo(() => {
     const points = (data ?? []).slice(-Math.min(RANGES[range], data?.length ?? 0));
+    const [first, last] = [points[0], points.at(-1)];
+    const change = first && last ? (last.close / first.close - 1) * 100 : null;
     const line = (name: string, color: string, key: "close" | "drawdown"): Series[] => [
       { name, color, area: true, points: points.map((p) => ({ date: p.date, value: p[key] })) },
     ];
-    return [line("Close", "--up", "close"), line("Below peak", "--down", "drawdown")];
+    const color = change != null && change < 0 ? "--down" : "--up";
+    return [line("Close", color, "close"), line("Below peak", "--down", "drawdown"), change, first?.date] as const;
   }, [data, range]);
   if (error) return <Failed message={error} retry={reload} />;
   if (!data) return <Loading>Loading prices.</Loading>;
   return (
     <section>
-      <div className="ranges" role="group" aria-label="Time range">
-        {(Object.keys(RANGES) as (keyof typeof RANGES)[]).map((r) => (
-          <button key={r} type="button" aria-pressed={r === range} onClick={() => setRange(r)}>
-            {r}
-          </button>
-        ))}
+      <div className="chart-head">
+        {since && (
+          <p data-part="Price">
+            <Change value={change} digits={1} /> since {day(since)}, without dividends
+          </p>
+        )}
+        <Segments label="Time range" options={RANGE_NAMES} value={range} onChange={setRange} />
       </div>
-      <LineChart label={DEMO ? "Simulated share price" : "Share price"} series={price} format={money} height={280} />
+      <LineChart label={DEMO ? "Simulated share price" : "Share price"} series={price} format={money} height={320} />
       <LineChart label="Drop from its highest close in 5 years" series={drawdown} format={drop} height={130} />
     </section>
   );
@@ -113,7 +122,7 @@ function Numbers({ symbol, currency }: { symbol: string; currency: string | null
   const { data, error, reload } = useApi<Financials>(`/company/${symbol}/financials`);
   const [pe, sales] = useMemo(() => {
     const line = (name: string, key: "pe" | "ev_sales"): Series[] => [
-      { name, color: "--up", points: (data?.valuation ?? []).map((v) => ({ date: v.date, value: v[key] })) },
+      { name, color: "--main-line", points: (data?.valuation ?? []).map((v) => ({ date: v.date, value: v[key] })) },
     ];
     return [line("P/E", "pe"), line("EV/sales", "ev_sales")];
   }, [data]);
@@ -123,7 +132,7 @@ function Numbers({ symbol, currency }: { symbol: string; currency: string | null
   return (
     <>
       <section>
-        <h2>{data.annual.length} years of financials</h2>
+        <h2 data-part="Financials">{data.annual.length} years of financials</h2>
         {data.note && <p className="notice">{data.note}</p>}
         <div className="bar-grid">
           {BARS.map((line) => (
@@ -134,7 +143,7 @@ function Numbers({ symbol, currency }: { symbol: string; currency: string | null
       </section>
       {(has(pe) || has(sales)) && (
         <section>
-          <h2>What investors paid for it</h2>
+          <h2 data-part="Valuation">What investors paid for it</h2>
           <div className="pair">
             {has(pe) && <LineChart label="Price to earnings" series={pe} format={times} height={200} />}
             {has(sales) && <LineChart label="Company value to sales" series={sales} format={times} height={200} />}
@@ -149,21 +158,34 @@ function Numbers({ symbol, currency }: { symbol: string; currency: string | null
       )}
       {data.quarter && (
         <section>
-          <h2>Latest quarterly report</h2>
-          <ul className="plain">
-            {data.quarter.lines.map((l) => (
-              <li key={l.line}>
-                {LINES[l.line].label} was {lineValue(l.line, l.now)}
-                {l.year_ago != null && `, against ${lineValue(l.line, l.year_ago)} a year earlier`}
-                {l.year_ago != null && l.year_ago > 0 && (
-                  <>
-                    {" "}
-                    (<Change value={(l.now / l.year_ago - 1) * 100} digits={0} />)
-                  </>
-                )}
-              </li>
-            ))}
-          </ul>
+          <h2 data-part="Latest quarter">Latest quarterly report</h2>
+          <div className="scroll" tabIndex={0} role="region" aria-label="Latest quarter">
+            <table className="ledger narrow">
+              <thead>
+                <tr>
+                  <th scope="col">Three months</th>
+                  <th scope="col">A year earlier</th>
+                  <th scope="col">Now</th>
+                  <th scope="col">Change</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.quarter.lines.map((l) => (
+                  <tr key={l.line}>
+                    <th scope="row">{LINES[l.line].label}</th>
+                    <td>{lineValue(l.line, l.year_ago)}</td>
+                    <td>
+                      <strong>{lineValue(l.line, l.now)}</strong>
+                    </td>
+                    {/* A percentage means nothing when the earlier figure was a loss. */}
+                    <td>
+                      <Change value={l.year_ago != null && l.year_ago > 0 ? (l.now / l.year_ago - 1) * 100 : null} digits={0} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
           <p className="fine">
             Three months to {day(data.quarter.period_end)}.{" "}
             {data.quarter.url && (
@@ -176,7 +198,7 @@ function Numbers({ symbol, currency }: { symbol: string; currency: string | null
       )}
       {data.filings.length > 0 && (
         <section>
-          <h2>Recent filings</h2>
+          <h2 data-part="Filings">Recent filings</h2>
           <ul className="plain">
             {data.filings.map((f) => (
               <li key={f.url}>
@@ -195,56 +217,76 @@ function Numbers({ symbol, currency }: { symbol: string; currency: string | null
   );
 }
 
+/** Where today's price sits between the lowest and highest of the last year. */
+function YearRange({ price, low, high }: { price: number; low: number | null; high: number | null }) {
+  if (low == null || high == null || high <= low) return null;
+  const place = Math.min(100, Math.max(0, ((price - low) / (high - low)) * 100));
+  return (
+    <div className="span">
+      <span className="fine">1-year range</span>
+      <div className="span-track" aria-hidden="true">
+        <i style={{ left: `${place}%` }} />
+      </div>
+      <div className="span-ends">
+        <span>{money(low)} low</span>
+        <span>{money(high)} high</span>
+      </div>
+    </div>
+  );
+}
+
 export function Company() {
   const symbol = (useParams().symbol ?? "").toUpperCase();
   const { data, error, reload } = useApi<Profile>(`/company/${encodeURIComponent(symbol)}`);
   const { data: tests } = useApi<string[]>(DEMO ? "/tests" : null);
   useEffect(() => {
     document.title = `${data?.name ?? symbol} | MMI`;
+    if (data) remember({ symbol, name: data.name });
   }, [data, symbol]);
   if (error) return <Failed message={error} retry={reload} />;
   if (!data) return <Loading>Loading {symbol}.</Loading>;
   return (
     <>
       <header className="page-head company-head">
-        <h1>{data.name}</h1>
-        <p>
-          {symbol}
-          {data.industry && `, ${data.industry}`}
-        </p>
-        <p className="price">
-          {money(data.price)} <Change value={data.change_pct} />
-          {DEMO && <small> simulated</small>}
-        </p>
-        {!DEMO && <PriceAge time={data.price_time} source={data.price_source} old={data.old} />}
-        <dl className="facts">
-          <div>
-            <dt>Company value</dt>
-            <dd>{compact(data.market_cap, "$")}</dd>
-          </div>
-          <div>
-            <dt>Price to earnings</dt>
-            <dd>{number(data.pe, 1)}</dd>
-          </div>
-          <div>
-            <dt>1-year range</dt>
-            <dd>
-              {money(data.low_52w)} to {money(data.high_52w)}
-            </dd>
-          </div>
-        </dl>
-        <p className="actions">
-          <WatchButton symbol={symbol} />
-          <Link to={`/changes/${symbol}`}>See what changed in its reports</Link>
-          <Link to={`/compare?tickers=${symbol}`}>Compare with others</Link>
-          {(!DEMO || tests?.includes(symbol)) && <Link to={`/test?symbol=${symbol}`}>Test a strategy on it</Link>}
-        </p>
+        <div>
+          <h1>{data.name}</h1>
+          <p>
+            {symbol}
+            {data.industry && `, ${data.industry}`}
+          </p>
+          <p className="price flare">
+            {money(data.price)} <Change value={data.change_pct} />
+            {DEMO && <small> simulated</small>}
+          </p>
+          {!DEMO && <PriceAge time={data.price_time} source={data.price_source} old={data.old} />}
+        </div>
+        <div>
+          <YearRange price={data.price} low={data.low_52w} high={data.high_52w} />
+          <dl className="facts">
+            <div>
+              <dt>Company value</dt>
+              <dd>{compact(data.market_cap, "$")}</dd>
+            </div>
+            <div>
+              <dt>Price to earnings</dt>
+              <dd>{number(data.pe, 1)}</dd>
+            </div>
+          </dl>
+        </div>
       </header>
+      <p className="actions">
+        <WatchButton symbol={symbol} />
+        <Link to={`/changes/${symbol}`}>See what changed in its reports</Link>
+        <Link to={`/compare?tickers=${symbol}`}>Compare with others</Link>
+        {(!DEMO || tests?.includes(symbol)) && <Link to={`/test?symbol=${symbol}`}>Test a strategy on it</Link>}
+      </p>
+      <SectionBar />
       <Prices symbol={symbol} />
       <Numbers symbol={symbol} currency={data.currency} />
+      <Reason symbol={symbol} heading={<h2 data-part="Your reason">Your reason to own it</h2>} />
       {data.news.length > 0 && (
         <section>
-          <h2>Headlines</h2>
+          <h2 data-part="Headlines">Headlines</h2>
           <ul className="plain">
             {data.news.map((n) => (
               <li key={n.url}>
@@ -262,7 +304,7 @@ export function Company() {
       )}
       {data.summary && (
         <section>
-          <h2>What the company does</h2>
+          <h2 data-part="About">What the company does</h2>
           <p className="prose">{data.summary}</p>
         </section>
       )}

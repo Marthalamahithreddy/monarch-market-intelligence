@@ -45,7 +45,7 @@ def members() -> pd.DataFrame:
     """Current S&P 500 companies. Falls back to the last saved copy if the source is down."""
     path = DATA / "sp500.parquet"
     try:
-        html = requests.get(MEMBERS_URL, headers={"User-Agent": "monarch-market-intelligence/1.1"}, timeout=20)
+        html = requests.get(MEMBERS_URL, headers={"User-Agent": "monarch-market-intelligence/1.2"}, timeout=20)
         html.raise_for_status()
         raw = pd.read_html(io.StringIO(html.text))[0]
         df = pd.DataFrame(

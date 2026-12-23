@@ -222,3 +222,47 @@ def test_sec_identity_rejects_the_placeholder(monkeypatch):
 @pytest.mark.parametrize("after,expected", [(date(2024, 6, 9), 10), (date(2024, 6, 10), 1)])
 def test_split_factor_boundary(after, expected):
     assert fin.split_factor(pd.Series([10.0], index=pd.to_datetime(["2024-06-10"])), after) == expected
+
+
+def quarter(tag, value, start, end, **kw):
+    return fact(tag, value, end, date(end.year, 11, 1), start=start, form="10-Q", **kw)
+
+
+JUL, SEP, JAN = (lambda y: date(y, 7, 1)), (lambda y: date(y, 9, 30)), (lambda y: date(y, 1, 1))
+
+
+def two_quarters(now=130.0):
+    return [
+        quarter("NetIncomeLoss", 100.0, JUL(2025), SEP(2025)),
+        quarter("NetIncomeLoss", now, JUL(2026), SEP(2026)),
+    ]
+
+
+def test_a_quarter_is_worked_out_from_year_to_date_cash_flow():
+    cash = "NetCashProvidedByUsedInOperatingActivities"
+    facts = two_quarters()
+    for y, half, nine in ((2025, 50.0, 90.0), (2026, 60.0, 75.0)):
+        facts.append(fact(cash, half, date(y, 6, 30), date(y, 8, 1), start=JAN(y), form="10-Q"))
+        facts.append(quarter(cash, nine, JAN(y), SEP(y)))
+    before, now = fin.quarters_from_facts(facts, 1, NO_SPLITS)
+    assert (before["period_end"], now["period_end"]) == ("2025-09-30", "2026-09-30")
+    assert (before["operating_cash_flow"], now["operating_cash_flow"]) == (40, 15)
+    # Without the first half, nine months of cash flow must not pass for a quarter.
+    alone = [f for f in facts if f.period_end.month != 6]
+    assert fin.quarters_from_facts(alone, 1, NO_SPLITS)[1]["operating_cash_flow"] is None
+
+
+def test_capital_spending_uses_the_annual_reports_tag_or_stays_blank():
+    small, whole = "PaymentsToAcquirePropertyPlantAndEquipment", "PaymentsToAcquireProductiveAssets"
+    facts = two_quarters() + [quarter(small, 2.0, JUL(y), SEP(y)) for y in (2025, 2026)]
+    facts.append(year(whole, 500.0, 2025))
+    assert fin.quarters_from_facts(facts, 1, NO_SPLITS)[1]["capex"] is None
+    facts += [quarter(whole, 120.0, JUL(y), SEP(y)) for y in (2025, 2026)]
+    assert fin.quarters_from_facts(facts, 1, NO_SPLITS)[1]["capex"] == 120
+
+
+def test_the_newest_figures_are_a_quarter_only_until_the_next_annual_report():
+    q, y = [{"period_end": e} for e in ("2025-09-30", "2026-09-30")], [{"period_end": "2025-12-31"}]
+    assert fin.latest_pair({"quarters": q, "annual": y}) == q
+    newer = [*y, {"period_end": "2026-12-31"}]
+    assert fin.latest_pair({"quarters": q, "annual": newer}) == newer

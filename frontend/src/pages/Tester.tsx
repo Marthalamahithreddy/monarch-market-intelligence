@@ -32,12 +32,12 @@ function Results({ symbol, info, test }: { symbol: string; info: Strategy; test:
     return [
       [
         { name: "Buy and hold", color: "--second", points: line("hold") },
-        { name: info.label, color: "--up", points: line("strategy") },
+        { name: info.label, color: "--main-line", points: line("strategy") },
       ],
       [
         {
           name: symbol,
-          color: "--muted",
+          color: "--edge",
           points: line("price"),
           markers: test.trades
             .flatMap((t) => [

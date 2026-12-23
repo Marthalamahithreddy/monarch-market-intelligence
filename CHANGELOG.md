@@ -1,5 +1,20 @@
 # Changelog
 
+## v1.2.0
+
+- **New design:** the market map is drawn like a monarch's wing. Orange fell, blue rose, and the rest of the app stays quiet so that colour always means data. Works on phones and in dark mode.
+- **More from the map:** colour it by today's change or by distance from the 50-day or 200-day average, and choose a sector's name to see only that one.
+- **Easier to get around:** press ⌘K (or Ctrl K) to find companies and pages, with the ones you opened lately. Long pages show which section you are in and let you jump.
+- **Light and dark switch.** Until you use it, the app follows your computer.
+- **Drop your broker's file** straight onto the portfolio page.
+- **The day at a glance:** how many stocks rose and fell, and the biggest moves.
+- **Fixed:** changing a filter no longer shows the previous filter's count while the new one loads, and pressing Enter quickly in the search no longer opens a match for what you had typed before.
+- **Portfolio:** import trades from a CSV file or add them by hand. Shows your yearly return with dividends and fees, the same money in an S&P 500 fund, and how spread out your holdings are.
+- **Your reasons:** write why you own a stock and what would prove you wrong. The app checks each new report and the price, and can alert you.
+- **What changed, improved:** the latest quarter's numbers against a year before, management's discussion, legal notes that sections only point to, and serious subjects first.
+- **Faster:** reports of companies you follow are compared in advance.
+- **Safer:** the app only answers requests addressed to this computer, so other websites cannot read your portfolio.
+
 ## v1.1.0
 
 - **What changed:** compares a company's latest annual and quarterly reports with the ones before, and highlights new, removed and reworded sentences.

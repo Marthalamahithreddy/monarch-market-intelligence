@@ -1,33 +1,60 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { request } from "../lib/api";
+import { type Company, forget, recent } from "../lib/recent";
 
-type Hit = { symbol: string; name: string };
+type Page = { to: string; full: string };
+type Item = { key: string; company?: Company; page?: Page };
+const find = (text: string, signal?: AbortSignal) =>
+  request<Company[]>(`/search?q=${encodeURIComponent(text)}`, { signal });
+const MAC = /Mac|iPhone|iPad/.test(navigator.platform);
 
 export function Search({
   label,
   placeholder,
+  pages,
   onPick,
+  onPage,
 }: {
   label: string;
   placeholder: string;
+  /** Makes this the app's main search: it also finds pages, lists recent companies and has a shortcut. */
+  pages?: readonly Page[];
   onPick: (symbol: string) => void;
+  onPage?: (to: string) => void;
 }) {
   const [text, setText] = useState("");
-  const [hits, setHits] = useState<Hit[]>([]);
+  /** `for` is the text these were found with, so old results are never taken for new ones. */
+  const [found, setFound] = useState<{ for: string; companies: Company[] }>({ for: "", companies: [] });
+  const [lately, setLately] = useState<Company[]>([]);
   const [active, setActive] = useState(0);
   const [open, setOpen] = useState(false);
   const id = useId();
+  const input = useRef<HTMLInputElement>(null);
+  const main = pages !== undefined;
+  const typed = text.trim();
 
   useEffect(() => {
-    if (!text.trim()) {
-      setHits([]);
-      return;
-    }
+    if (!main) return;
+    const jump = (e: KeyboardEvent) => {
+      const command = (e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === "k";
+      const typing = (e.target as HTMLElement).closest?.("input, select, textarea");
+      const slash = e.key === "/" && !typing && !e.metaKey && !e.ctrlKey && !e.altKey;
+      if (!command && !slash) return;
+      e.preventDefault();
+      input.current?.focus();
+      input.current?.select();
+    };
+    document.addEventListener("keydown", jump);
+    return () => document.removeEventListener("keydown", jump);
+  }, [main]);
+
+  useEffect(() => {
+    if (!typed) return;
     const abort = new AbortController();
     const timer = setTimeout(() => {
-      request<Hit[]>(`/search?q=${encodeURIComponent(text.trim())}`, { signal: abort.signal })
-        .then((found) => {
-          setHits(found);
+      find(typed, abort.signal)
+        .then((companies) => {
+          setFound({ for: typed, companies });
           setActive(0);
         })
         .catch(() => {});
@@ -36,28 +63,50 @@ export function Search({
       clearTimeout(timer);
       abort.abort();
     };
-  }, [text]);
+  }, [typed]);
 
-  function pick(symbol: string) {
+  const matching = typed.length > 1 ? (pages ?? []).filter((p) => p.full.toLowerCase().includes(typed.toLowerCase())) : [];
+  const companies = typed ? found.companies : lately;
+  const items: Item[] = [
+    ...matching.map((page) => ({ key: page.to, page })),
+    ...companies.map((company) => ({ key: company.symbol, company })),
+  ];
+
+  function choose(item: Item) {
     setText("");
-    setHits([]);
+    setFound({ for: "", companies: [] });
     setOpen(false);
-    onPick(symbol);
+    if (item.page) onPage?.(item.page.to);
+    else onPick(item.company!.symbol);
+    if (main) input.current?.blur();
   }
 
-  const showing = open && hits.length > 0;
+  async function submit() {
+    if (!typed || found.for === typed || matching.length) {
+      const item = items[active];
+      if (item && open) return choose(item);
+    } else {
+      // Enter was pressed before the results for this text arrived.
+      const [first] = await find(typed).catch(() => []);
+      if (input.current?.value.trim() !== typed) return;
+      if (first) return choose({ key: first.symbol, company: first });
+    }
+    const ticker = typed.toUpperCase();
+    if (/^[A-Z][A-Z0-9.-]{0,9}$/.test(ticker)) choose({ key: ticker, company: { symbol: ticker, name: "" } });
+  }
+
+  const showing = open && items.length > 0;
   return (
     <form
       className="search"
       role="search"
       onSubmit={(e) => {
         e.preventDefault();
-        const typed = text.trim().toUpperCase();
-        const choice = hits[active]?.symbol ?? (/^[A-Z][A-Z0-9.-]{0,9}$/.test(typed) ? typed : null);
-        if (choice) pick(choice);
+        submit();
       }}
     >
       <input
+        ref={input}
         type="text"
         role="combobox"
         aria-label={label}
@@ -71,36 +120,66 @@ export function Search({
         value={text}
         onChange={(e) => {
           setText(e.target.value);
+          setActive(0);
           setOpen(true);
         }}
-        onFocus={() => setOpen(true)}
+        onFocus={() => {
+          if (main) setLately(recent());
+          setActive(0);
+          setOpen(true);
+        }}
         onBlur={() => setOpen(false)}
         onKeyDown={(e) => {
           if (e.key === "Escape") setOpen(false);
-          if ((e.key === "ArrowDown" || e.key === "ArrowUp") && hits.length) {
+          if ((e.key === "ArrowDown" || e.key === "ArrowUp") && items.length) {
             e.preventDefault();
-            setActive((i) => (i + (e.key === "ArrowDown" ? 1 : hits.length - 1)) % hits.length);
+            setOpen(true);
+            setActive((i) => (i + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length);
           }
         }}
       />
+      {main && !text && <kbd aria-hidden="true">{MAC ? "⌘K" : "Ctrl K"}</kbd>}
       {showing && (
-        <ul role="listbox" id={id}>
-          {hits.map((hit, i) => (
-            <li
-              key={hit.symbol}
-              id={`${id}-${i}`}
-              role="option"
-              aria-selected={i === active}
-              onMouseEnter={() => setActive(i)}
-              onMouseDown={(e) => {
-                e.preventDefault();
-                pick(hit.symbol);
-              }}
-            >
-              <strong>{hit.symbol}</strong> <span>{hit.name}</span>
-            </li>
-          ))}
-        </ul>
+        <div className="hits" onMouseDown={(e) => e.preventDefault()}>
+          {!typed && (
+            <p>
+              Opened lately
+              <button
+                type="button"
+                className="link"
+                tabIndex={-1}
+                onClick={() => {
+                  forget();
+                  setLately([]);
+                }}
+              >
+                Clear
+              </button>
+            </p>
+          )}
+          <ul role="listbox" id={id} aria-label={typed ? "Results" : "Opened lately"}>
+            {items.map((item, i) => (
+              <li
+                key={item.key}
+                id={`${id}-${i}`}
+                role="option"
+                aria-selected={i === active}
+                onMouseEnter={() => setActive(i)}
+                onClick={() => choose(item)}
+              >
+                {item.page ? (
+                  <>
+                    <strong>{item.page.full}</strong> <span>Page</span>
+                  </>
+                ) : (
+                  <>
+                    <strong>{item.company!.symbol}</strong> <span>{item.company!.name}</span>
+                  </>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
     </form>
   );

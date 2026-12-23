@@ -41,7 +41,7 @@ export function YearBars({ line, years }: { line: Line; years: Year[] }) {
               <rect x={i * step} y={0} width={step} height={H} fill="transparent" />
               {v != null && (
                 <path
-                  className={hover === null || hover === i ? "bar" : "bar rest"}
+                  className={`bar${v < 0 ? " loss" : ""}${i === shown ? "" : " rest"}`}
                   d={
                     v >= 0
                       ? `M${x} ${y(0)}v${-(height - r)}q0 ${-r} ${r} ${-r}h${bar - 2 * r}q${r} 0 ${r} ${r}v${height - r}z`

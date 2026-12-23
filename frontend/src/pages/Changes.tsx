@@ -1,11 +1,13 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { Failed, Loading } from "../components/Bits";
+import { SectionBar } from "../components/SectionBar";
 import { Search } from "../components/Search";
 import {
   type Changes as Data,
   type ChangedSection,
   type NumberChange,
+  type Numbers as NumbersData,
   type Passage,
   type Report,
   useApi,
@@ -13,6 +15,8 @@ import {
 import { day, LINES, lineValue, number, percent } from "../lib/format";
 import { useWatchlist } from "../lib/watch";
 
+/** Passages shown before the reader asks for more. The server puts those most likely to matter first. */
+const FIRST = 3;
 const FORM = { "10-K": "annual report", "10-Q": "quarterly report" };
 
 function Pieces({ pieces }: { pieces: [string, boolean][] }) {
@@ -22,15 +26,18 @@ function Pieces({ pieces }: { pieces: [string, boolean][] }) {
 }
 
 function Passages({ title, passages, total, gone }: { title: string; passages: Passage[]; total: number; gone?: boolean }) {
+  const [all, setAll] = useState(false);
   if (!passages.length) return null;
+  const shown = all ? passages : passages.slice(0, FIRST);
   return (
     <details className={gone ? "gone" : undefined} open={!gone}>
       <summary>
         {title} ({total})
       </summary>
       <ol className="passages">
-        {passages.map((p, i) => (
+        {shown.map((p, i) => (
           <li key={i}>
+            {p.topics.length > 0 && <p className="topics">{p.topics.join(", ")}</p>}
             {p.heading && (
               <h4>
                 {p.new_heading && <span className="tag">{gone ? "Topic removed" : "New topic"}</span>} {p.heading}
@@ -42,7 +49,16 @@ function Passages({ title, passages, total, gone }: { title: string; passages: P
           </li>
         ))}
       </ol>
-      {total > passages.length && <p className="fine">The {passages.length} longest of {total} are shown.</p>}
+      {!all && passages.length > FIRST && (
+        <button type="button" onClick={() => setAll(true)}>
+          Show {passages.length - FIRST} more
+        </button>
+      )}
+      {all && total > passages.length && (
+        <p className="fine">
+          {passages.length} of {total} are shown, those most likely to matter first.
+        </p>
+      )}
     </details>
   );
 }
@@ -52,7 +68,11 @@ function Section({ section, report }: { section: ChangedSection; report: Report 
   const nothing = !section.added_total && !section.removed_total && !section.reworded_total;
   return (
     <section className="changed">
-      <h3>{section.name}</h3>
+      <h3 data-part={section.name}>{section.name}</h3>
+      {section.name === "Management's discussion" && <p className="fine">How the company explains its own results.</p>}
+      {section.from_note && (
+        <p className="fine">Read from the notes to the accounts, because the section itself only points there.</p>
+      )}
       {section.status === "missing" && <p className="fine">This report has no such section that could be read.</p>}
       {section.status === "unreliable" && (
         <p className="fine">The two versions could not be compared reliably. Open both reports to read this section.</p>
@@ -99,47 +119,48 @@ function Section({ section, report }: { section: ChangedSection; report: Report 
   );
 }
 
-function sentence(l: NumberChange): string {
-  const [was, now] = [lineValue(l.line, l.before), lineValue(l.line, l.now)];
-  const size =
-    l.change == null
-      ? ""
-      : l.unit === "points"
-        ? ` (${percent(l.change, 1, true).replace("%", "")} points)`
-        : ` (${percent(l.change, 1, true)})`;
-  return `${was} to ${now}${size}`;
+function size(l: NumberChange): string {
+  if (l.change == null) return "\u2013";
+  const text = percent(l.change, 1, true);
+  return l.unit === "points" ? `${text.replace("%", "")} points` : text;
 }
 
-function Numbers({ numbers }: { numbers: NonNullable<Data["numbers"]> }) {
+function Numbers({ numbers, form }: { numbers: NumbersData; form: keyof typeof FORM }) {
+  const period = form === "10-K" ? "Year" : "Quarter";
   return (
-    <section>
-      <h2>The numbers</h2>
+    <section className="changed">
+      <h3 data-part="Numbers">The numbers</h3>
       <p className="fine">
-        Year to {day(numbers.period_end)}, against the year to {day(numbers.before_end)}. Large changes are in bold.
+        {period} to {day(numbers.period_end)}, against the {period.toLowerCase()} to {day(numbers.before_end)}. Large
+        changes are in bold.
       </p>
       <div className="scroll" tabIndex={0} role="region" aria-label="Changes in the numbers">
         <table className="ledger narrow">
           <thead>
             <tr>
               <th scope="col">Line</th>
+              <th scope="col">Before</th>
+              <th scope="col">Now</th>
               <th scope="col">Change</th>
             </tr>
           </thead>
           <tbody>
             {numbers.lines.map((l) => {
-              const text = l.notable ? <strong>{sentence(l)}</strong> : sentence(l);
+              const now = lineValue(l.line, l.now);
               return (
                 <tr key={l.line}>
                   <th scope="row">{LINES[l.line].label}</th>
+                  <td>{lineValue(l.line, l.before)}</td>
                   <td>
                     {l.url ? (
                       <a href={l.url} target="_blank" rel="noreferrer">
-                        {text}
+                        {now}
                       </a>
                     ) : (
-                      text
+                      now
                     )}
                   </td>
+                  <td>{l.notable ? <strong>{size(l)}</strong> : size(l)}</td>
                 </tr>
               );
             })}
@@ -193,10 +214,10 @@ function Compared({ symbol }: { symbol: string }) {
           <Link to="/changes">Choose another company</Link>
         </p>
       </header>
-      {data.numbers && <Numbers numbers={data.numbers} />}
+      <SectionBar />
       {data.reports.map((r) => (
         <section key={r.now.url}>
-          <h2>In the latest {FORM[r.now.form]}</h2>
+          <h2 data-part={r.now.form === "10-K" ? "Annual report" : "Quarterly report"}>In the latest {FORM[r.now.form]}</h2>
           <p className="fine">
             <a href={r.now.url} target="_blank" rel="noreferrer">
               Filed {day(r.now.filed)}
@@ -209,8 +230,13 @@ function Compared({ symbol }: { symbol: string }) {
                 </a>
               </>
             )}
-            . New wording is highlighted.
+            . New wording is highlighted, and passages about serious subjects come first.
           </p>
+          {r.numbers ? (
+            <Numbers numbers={r.numbers} form={r.now.form} />
+          ) : (
+            <p className="fine">The SEC has not published this report's figures as data, so only its text is compared.</p>
+          )}
           {r.sections.map((s) => (
             <Section key={s.name} section={s} report={r} />
           ))}

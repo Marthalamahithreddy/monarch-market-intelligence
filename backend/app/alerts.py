@@ -12,7 +12,7 @@ from email.message import EmailMessage
 
 import requests
 
-from . import events, feeds, market, watchlist
+from . import events, feeds, journal, market, watchlist
 from .config import setting
 
 log = logging.getLogger(__name__)
@@ -112,12 +112,35 @@ def _move_text(move: dict, why: dict | None) -> str:
     return "\n".join(lines)
 
 
+def _proved_wrong(since: str) -> list[dict]:
+    """Conditions from the journal that became true. The user's own words and holdings are not sent."""
+    try:
+        notes = journal.view()
+    except Exception:
+        log.warning("The journal could not be checked", exc_info=True)
+        return []
+    out = []
+    for note in notes:
+        for c in note["conditions"]:
+            if not c["met"] or c["known"] or c["met_since"][:10] < since:
+                continue
+            period = f", in the report to {c['period_end']}" if c["period_end"] else ""
+            out.append(
+                {
+                    "id": f"journal {note['symbol']} {c['kind']} {c['value']:g} {c['met_since'][:10]}",
+                    "title": f"{note['symbol']}: check your reason",
+                    "text": f"{note['symbol']}: a condition you set is now true{period}. {c['text']}.",
+                }
+            )
+    return out
+
+
 def pending() -> list[dict]:
     """Every alert from the last few days, sent or not: {id, title, text}."""
     watched = watchlist.view()
     found = events.view(watched)
     since = (datetime.now(market.NY).date() - timedelta(days=RECENT)).isoformat()
-    out, covered = [], set()
+    out, covered = _proved_wrong(since), set()
     for m in watched["moves"]:
         if m["date"] < since:
             continue

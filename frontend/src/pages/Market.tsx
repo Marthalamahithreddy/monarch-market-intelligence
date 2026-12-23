@@ -235,6 +235,49 @@ function Screens({ filters, filtering }: { filters: Filters; filtering: boolean 
   );
 }
 
+/** The day in one line: how many stocks rose, and which moved most. */
+function Day({ data }: { data: MarketData }) {
+  const known = data.rows.filter((r) => r.change_pct != null).sort((a, b) => a.change_pct! - b.change_pct!);
+  const rose = known.filter((r) => r.change_pct! >= 0.005).length;
+  const fell = known.filter((r) => r.change_pct! <= -0.005).length;
+  const level = known.length - rose - fell;
+  const [worst, best] = [known[0], known.at(-1)];
+  return (
+    <header className="page-head day">
+      <div>
+        <h1>
+          {rose} of {known.length} {DEMO ? "large US stocks" : "S&P\u00a0500 stocks"} rose
+        </h1>
+        <p>
+          {data.old && <strong className="error">These prices are out of date. </strong>}
+          {DEMO
+            ? `Simulated prices, saved on ${day(data.as_of)}`
+            : `${data.market_open ? "Market open. Prices may be delayed" : "Market closed"}. Last trade ${moment(data.as_of)}`}
+        </p>
+      </div>
+      {known.length > 0 && (
+        <div>
+          <div className="breadth" aria-hidden="true">
+            <i className="rose" style={{ flexGrow: rose }} />
+            {level > 0 && <i className="level" style={{ flexGrow: level }} />}
+            <i className="fell" style={{ flexGrow: fell }} />
+          </div>
+          <div className="breadth-key">
+            <span>
+              {rose} rose{level > 0 && `, ${level} level`}
+            </span>
+            <span>{fell} fell</span>
+          </div>
+          <p>
+            Biggest moves: <Link to={`/company/${best!.symbol}`}>{best!.symbol}</Link> <Change value={best!.change_pct} digits={1} />,{" "}
+            <Link to={`/company/${worst.symbol}`}>{worst.symbol}</Link> <Change value={worst.change_pct} digits={1} />
+          </p>
+        </div>
+      )}
+    </header>
+  );
+}
+
 export function Market() {
   const { data, error, reload } = useApi<MarketData>("/market");
   const [params, setParams] = useSearchParams();
@@ -263,14 +306,19 @@ export function Market() {
   }, [filters, filtering, key, data]);
 
   if (error) return <Failed message={error} retry={reload} />;
-  if (!data) return (
-      <Loading>
-        {DEMO ? "Loading companies." : "Loading 500 companies. The first load of the day takes about 30 seconds."}
-      </Loading>
+  if (!data) {
+    return (
+      <div className="wing wait">
+        <Loading>
+          {DEMO ? "Loading companies." : "Loading 500 companies. The first load of the day takes about 30 seconds."}
+        </Loading>
+      </div>
     );
+  }
 
   // While a new filter is loading, keep showing the previous matches.
   const matches = filtering ? (found?.symbols ?? null) : null;
+  const checking = filtering && !failed && found?.key !== key;
   const rows = matches ? data.rows.filter((r) => matches.has(r.symbol)) : data.rows;
   const sectors = [...new Set(data.rows.map((r) => r.sector))].sort();
   const set = (field: string, value: string) => {
@@ -282,19 +330,16 @@ export function Market() {
 
   return (
     <>
-      <header className="page-head">
-        <h1>{DEMO ? `${data.rows.length} large US companies` : "S&P 500"}</h1>
-        <p>
-          {data.old && <strong className="change down">These prices are out of date. </strong>}
-          {DEMO
-            ? `Simulated prices, saved on ${day(data.as_of)}`
-            : `${data.market_open ? "Market open. Prices may be delayed" : "Market closed"}. Last trade ${moment(data.as_of)}`}
-        </p>
-      </header>
-      <MarketMap rows={data.rows} matches={matches} />
-      <form className="filters" aria-label="Filters" onSubmit={(e) => e.preventDefault()}>
-        <label>
-          Sector
+      <Day data={data} />
+      <MarketMap
+        rows={data.rows}
+        matches={matches}
+        sector={sectors.find((s) => s === params.get("sector")) ?? null}
+        onSector={(s) => set("sector", s ?? "")}
+      />
+      <form className="chips" aria-label="Filters" onSubmit={(e) => e.preventDefault()}>
+        <label className={params.get("sector") ? "on" : undefined}>
+          <span>Sector</span>
           <select value={params.get("sector") ?? ""} onChange={(e) => set("sector", e.target.value)}>
             <option value="">Any</option>
             {sectors.map((s) => (
@@ -303,8 +348,8 @@ export function Market() {
           </select>
         </label>
         {CHOICES.map((c) => (
-          <label key={c.field} title={c.help}>
-            {c.label}
+          <label key={c.field} title={c.help} className={params.get(c.field) ? "on" : undefined}>
+            <span>{c.label}</span>
             <select value={params.get(c.field) ?? ""} onChange={(e) => set(c.field, e.target.value)}>
               <option value="">Any</option>
               {c.options.map((o) => (
@@ -318,8 +363,14 @@ export function Market() {
       </form>
       <div className="results">
         <p role="status">
-          <strong>{rows.length}</strong> {rows.length === 1 ? "company" : "companies"}
-          {filtering ? " match" : ""}
+          {checking ? (
+            "Checking the filters."
+          ) : (
+            <>
+              <strong>{rows.length}</strong> {rows.length === 1 ? "company" : "companies"}
+              {filtering && (rows.length === 1 ? " matches" : " match")}
+            </>
+          )}
         </p>
         {filtering && (
           <button type="button" className="link" onClick={() => setParams({}, { replace: true })}>

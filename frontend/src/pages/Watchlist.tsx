@@ -62,7 +62,7 @@ export function Watchlist() {
         <h1>Watchlist</h1>
         <p>
           {old.length > 0 && (
-            <strong className="change down">Out of date: {old.map((s) => s.symbol).join(", ")}. </strong>
+            <strong className="error">Out of date: {old.map((s) => s.symbol).join(", ")}. </strong>
           )}
           {latest && `${DEMO ? "Simulated prices, saved on" : "Last trade"} ${day(latest)}. `}
           {stocks.length > 0 &&

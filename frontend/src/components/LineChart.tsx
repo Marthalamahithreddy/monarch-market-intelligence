@@ -6,10 +6,12 @@ import {
   LineSeries,
   type ISeriesApi,
   type SeriesMarker,
+  TickMarkType,
   type Time,
 } from "lightweight-charts";
 import { useEffect, useRef, useState } from "react";
 import { day } from "../lib/format";
+import { useTheme } from "../lib/theme";
 
 export type Series = {
   name: string;
@@ -19,16 +21,13 @@ export type Series = {
   markers?: { date: string; side: "buy" | "sell" }[];
 };
 
-function useDark() {
-  const query = "(prefers-color-scheme: dark)";
-  const [dark, setDark] = useState(() => matchMedia(query).matches);
-  useEffect(() => {
-    const media = matchMedia(query);
-    const update = () => setDark(media.matches);
-    media.addEventListener("change", update);
-    return () => media.removeEventListener("change", update);
-  }, []);
-  return dark;
+/** The library labels some months with only the day a price falls on, so name the month too. */
+function tick(time: Time, type: TickMarkType): string {
+  const part = { [TickMarkType.Year]: { year: "numeric" }, [TickMarkType.Month]: { month: "short" } } as const;
+  return new Date(`${time}T12:00:00Z`).toLocaleDateString("en-US", {
+    timeZone: "UTC",
+    ...(type === TickMarkType.Year || type === TickMarkType.Month ? part[type] : { month: "short", day: "numeric" }),
+  });
 }
 
 /** `series` and `format` must be stable between renders (useMemo or module scope). */
@@ -45,7 +44,7 @@ export function LineChart({
 }) {
   const box = useRef<HTMLDivElement>(null);
   const [at, setAt] = useState<{ date: string; values: (number | null)[] } | null>(null);
-  const dark = useDark();
+  const theme = useTheme();
 
   useEffect(() => {
     const css = getComputedStyle(document.documentElement);
@@ -55,12 +54,14 @@ export function LineChart({
       layout: {
         background: { type: ColorType.Solid, color: "transparent" },
         textColor: color("--muted"),
-        fontFamily: "Archivo Variable, sans-serif",
+        fontFamily: "Figures, Commissioner Variable, sans-serif",
         fontSize: 12,
+        attributionLogo: false, // credited in the footer instead
       },
       grid: { vertLines: { visible: false }, horzLines: { color: color("--rule") } },
-      rightPriceScale: { borderVisible: false },
-      timeScale: { borderVisible: false, fixLeftEdge: true, fixRightEdge: true },
+      // A fixed width lines up charts that share the same dates.
+      rightPriceScale: { borderVisible: false, minimumWidth: 72, entireTextOnly: true },
+      timeScale: { borderVisible: false, fixLeftEdge: true, fixRightEdge: true, tickMarkFormatter: tick },
       crosshair: { horzLine: { visible: false, labelVisible: false } },
       localization: { priceFormatter: format },
       // Let the page scroll normally over the chart.
@@ -105,7 +106,7 @@ export function LineChart({
       });
     });
     return () => chart.remove();
-  }, [series, format, dark]);
+  }, [series, format, theme]);
 
   const last = series.map((s) => s.points.findLast((p) => p.value != null)?.value ?? null);
   const date = at?.date ?? series[0]?.points.at(-1)?.date;

@@ -11,7 +11,7 @@ export function PriceAge({ time, source, old }: { time?: number | null; source?:
   if (!time) return null;
   return (
     <span className="fine">
-      {old && <strong className="change down">Out of date. </strong>}
+      {old && <strong className="error">Out of date. </strong>}
       Price from {moment(time)}
       {source && `, ${source}`}
     </span>
@@ -20,7 +20,12 @@ export function PriceAge({ time, source, old }: { time?: number | null; source?:
 
 export function Loading({ children }: { children: ReactNode }) {
   return (
-    <p className="notice" role="status">
+    <p className="waiting" role="status">
+      <span className="spots" aria-hidden="true">
+        <i />
+        <i />
+        <i />
+      </span>
       {children}
     </p>
   );

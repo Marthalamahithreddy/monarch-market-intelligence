@@ -2,7 +2,7 @@
 
 [![Tests](https://github.com/Marthalamahithreddy/monarch-market-intelligence/actions/workflows/tests.yml/badge.svg)](https://github.com/Marthalamahithreddy/monarch-market-intelligence/actions/workflows/tests.yml)
 
-A stock research app for everyday investors. Screen the S&P 500, see what a company changed in its latest SEC reports, read its financials with a link from each number to its filing, get alerts that show what else happened that day, and test trading rules on years they have not seen.
+A stock research app for everyday investors. Screen the S&P 500, see what a company changed in its latest SEC reports, read its financials with a link from each number to its filing, get alerts that show what else happened that day, track your own trades and the reasons behind them, and test trading rules on years they have not seen.
 
 **[Try the live demo](https://marthalamahithreddy.github.io/monarch-market-intelligence/)**, or go straight to [what changed at Meta](https://marthalamahithreddy.github.io/monarch-market-intelligence/#/changes/META). The demo uses real SEC reports and financials for 48 large companies, and simulated prices. Alerts and live prices need the full app. See the [latest release](https://github.com/Marthalamahithreddy/monarch-market-intelligence/releases/latest) for what is new.
 
@@ -10,17 +10,25 @@ A stock research app for everyday investors. Screen the S&P 500, see what a comp
 
 ## What it does
 
-**Market map and screener.** All S&P 500 companies on one map and in one table. Filter by sector, size, valuation, trend and momentum. Save a screen, and the app re-runs it every 15 minutes while it is open and shows which companies joined or left.
+**Market map and screener.** All S&P 500 companies on one map and in one table. Orange fell and blue rose. Colour the map by today's change or by distance from the 50-day or 200-day average, choose a sector to see only that one, or filter by size, valuation, trend and momentum. Save a screen, and the app re-runs it every 15 minutes while it is open and shows which companies joined or left.
 
 **Company pages.** Up to ten years of statements from SEC filings, margins, free cash flow, share count, and how its valuation has changed. Compare up to five companies side by side.
 
-**What changed.** Annual reports repeat most of their wording every year. This page compares the latest annual and quarterly reports with the ones before, and highlights only the sentences that are new, gone or reworded in the risk and legal sections, next to the changes in the numbers.
+**What changed.** Annual reports repeat most of their wording every year. This page compares the latest annual and quarterly reports with the ones before, and highlights only the sentences that are new, gone or reworded. It covers risk factors, legal proceedings and management's discussion, next to how the quarter's and the year's numbers moved. Passages about serious subjects, such as lawsuits and debt, come first.
 
 ![What changed at Meta, with new wording highlighted](docs/mmi-changes.png)
 
 **Watchlist.** Follow any US-listed stock and choose what counts as a big move, from 2% to 10%. For each big move, the app shows what else happened that day: SEC filings, headlines, and how the typical stock in the same sector did. Alerts can arrive in the browser, by Telegram or by email.
 
+**Portfolio.** Import your trades from a CSV file or type them in. See your true yearly return with dividends and fees, what the same money would be worth in an S&P 500 fund, and how much depends on one stock. Your trades stay in a file on your computer.
+
+![A made-up portfolio compared with the same money in an S&P 500 fund](docs/mmi-portfolio.png)
+
+**Your reasons.** Write down why you own a stock and what would prove you wrong, such as "debt grows more than 50% in a year". The app checks that against every new report, and can message you when it becomes true.
+
 **Strategy tester.** Three trading rules, each tested against buying and holding the stock after fees.
+
+Press ⌘K, or Ctrl K, to find any company or page. The app works on phones and has a light and a dark mode.
 
 ![Watchlist with today's big moves marked](docs/mmi-watchlist.png)
 
@@ -86,20 +94,22 @@ flowchart LR
     ST[strategy.py + vectorbt]
     WL[watchlist.py + events.py]
     CH[changes.py]
+    PF[portfolio.py + journal.py]
     AL[alerts.py]
-    DB[(SQLite: saved screens, watchlist)]
+    DB[(SQLite: screens, watchlist, trades, notes)]
     P[(Parquet: price history)]
   end
   UI[React app]
   MSG[Telegram or email]
   SEC --> FIN & CH & WL
   Y --> M & FIN
+  M & FIN --> PF
   W & F --> M
   M --> SC & ST & FIN & WL
   M <--> P
-  SC & WL <--> DB
-  FIN & SC & ST & WL & CH --> UI
-  WL --> AL --> MSG
+  SC & WL & PF <--> DB
+  FIN & SC & ST & WL & CH & PF --> UI
+  WL & PF --> AL --> MSG
 ```
 
 ### Ten years of financials that line up
@@ -121,8 +131,18 @@ I compared the results with Yahoo Finance for 50 large companies over the four y
 - A changed year or amount alone does not count as new wording.
 - A quarterly report is compared with the last quarter and the last annual report, because many list only updates.
 - If a section is missing, only points elsewhere, or is a very different length from last year's, the page says so and does not guess.
+- Many legal sections only point to a note in the accounts. The page then compares that note, matched by its title as well as its number.
+- Tables are left out, because their figures are compared separately.
 
-I checked it on ten large companies with a second, slower method. Of 354 sentences marked as new, that method found an old sentence resembling 8 of them.
+I checked it on ten large companies with a second, slower method. Of 353 risk-factor sentences marked as new, that method found an old sentence resembling 8 of them.
+
+### Quarters, worked out from what companies file
+
+A quarterly report gives cash flow only from the start of the year, so `financials.py` subtracts the previous report's figure. If a company uses a narrower label for capital spending in its quarterly reports than in its annual one, as Delta does, the line stays blank. For 39 large companies I compared each latest quarter, and the same quarter a year before, with Yahoo Finance. Net income, operating cash flow and share counts matched within 2% wherever both had a figure.
+
+### Returns that count everything
+
+`portfolio.py` restates old trades in today's shares, so a purchase before a split still adds up. Yahoo also records spin-offs as splits with odd ratios, such as GE's 1281:1000, which would invent shares nobody owns. The app tells the two apart. The comparison puts each payment into the index fund on the same day, with dividends reinvested, and takes money out when you did.
 
 ### What else happened that day
 
@@ -144,7 +164,8 @@ The tests check this. They change future prices and confirm past results stay th
 - The screener covers today's S&P 500. The strategy tester runs on one stock at a time, so choosing a stock you already know did well flatters the result.
 - A stop loss or target is checked from the day after a trade opens, because daily prices do not show what happened first within a day.
 - Figures are as each company reported them, so they can differ from sites that adjust them. Operating income includes one-off charges, and debt leaves out most leases. Disney reports segment operating income under the usual label, so its figure is higher than elsewhere.
-- The report comparison covers risk factors and legal proceedings. New wording is not always new risk, because companies also rewrite for clarity.
+- New wording is not always new risk, because companies also rewrite for clarity. What comes first is decided by simple word lists, so it can misjudge a passage.
+- The portfolio covers US-listed stocks and funds, in dollars. It leaves out cash, options, short sales, tax, and shares received in a spin-off unless you add them. The CSV reader handles the column names Schwab, Fidelity and Robinhood use, but I have only tested it with samples I made, not real exports.
 - Banks and insurers do not report some lines, such as gross margin. Those stay blank.
 - Past results do not predict future ones. This is not investment advice, and the app cannot place trades.
 
