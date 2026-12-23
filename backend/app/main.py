@@ -67,7 +67,7 @@ _prepared: dict[str, str | None] = {}
 
 def prepare_reports() -> None:
     """Read the filings of followed companies in advance, because the first time is slow."""
-    for symbol in sorted({*watchlist.saved()[0], *portfolio.symbols()}):
+    for symbol in sorted({*watchlist.saved()[0], *portfolio.held()}):
         try:
             newest = next((f["id"] for f in events.filings(symbol) if f["form"] != "8-K"), None)
             if symbol in _prepared and _prepared[symbol] == newest:

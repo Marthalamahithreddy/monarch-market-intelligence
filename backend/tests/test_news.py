@@ -22,7 +22,8 @@ def sources(monkeypatch):
     watched = {"threshold": 5, "stocks": [{"symbol": "AAA"}], "moves": [move("AAA", DAY), move("AAA", OLD)]}
     monkeypatch.setattr(watchlist, "view", lambda: watched)
     monkeypatch.setattr(watchlist, "_stock", lambda s, _: ({}, [move(s, DAY)]))
-    monkeypatch.setattr(portfolio, "symbols", lambda: ["AAA", "OWN"])
+    monkeypatch.setattr(portfolio, "held", lambda: ["AAA", "OWN"])
+    monkeypatch.setattr(portfolio, "symbols", lambda: ["AAA", "OWN", "SOLD"])
     listed = [filing("r", "10-Q"), filing("e"), filing("routine", important=False), filing("old", day=OLD)]
     monkeypatch.setattr(events, "safe_filings", lambda s: listed if s == "AAA" else [])
     buy = {"id": "b", "name": "Ann", "role": "CEO", "value": 2_000_000, "filed": DAY, "url": "u"}
@@ -50,3 +51,7 @@ def test_followed_and_owned_companies_share_one_list_with_your_own_reasons_first
 def test_a_source_that_failed_is_reported(monkeypatch):
     monkeypatch.setattr(events, "safe_filings", lambda _: None)
     assert not news.view()["complete"]
+
+
+def test_a_stock_that_was_sold_is_left_out():
+    assert "SOLD" not in {i["symbol"] for i in news.view()["items"]}

@@ -64,7 +64,7 @@ def view() -> dict:
     since = (datetime.now(market.NY).date() - timedelta(days=DAYS)).isoformat()
     watched = watchlist.view()
     symbols = {s["symbol"] for s in watched["stocks"]}
-    owned = sorted(set(portfolio.symbols()) - symbols)
+    owned = sorted(set(portfolio.held()) - symbols)
     with ThreadPoolExecutor(4) as pool:
         extra = [m for _, moves in pool.map(lambda s: watchlist._stock(s, watched["threshold"]), owned) for m in moves]
         moves = [*watched["moves"], *extra]

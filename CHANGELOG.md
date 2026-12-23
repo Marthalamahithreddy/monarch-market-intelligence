@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v1.3.0
 
 - **Insider buying:** company pages show when executives and directors bought shares, with a mark on the price chart and a link to each SEC filing. Awards, gifts and tax sales are filtered out.
 - **Insider alerts** by Telegram or email, for companies you follow or own: one purchase of $100,000 or more, or three insiders buying within 30 days.
@@ -8,10 +8,10 @@
 - **After earnings:** how a stock moved the day after its last eight results and over the month that followed, next to the S&P 500.
 - **Coming up:** results due in the next 30 days from companies you follow or own, each marked Confirmed or Expected. Company pages show the next date too.
 - **Reminders before results,** off until you turn them on: one Telegram or email message on the last trading day before a company you own reports, with your own reasons if you choose.
-- **Fixed:** new results could be missing from After earnings until the app was restarted.
 - **Settings:** a colour wheel, ready-made themes and your own, backgrounds, spacing, text size, corners, animation, contrast and colours for falls and rises. Every accent is adjusted to stay readable in light and dark.
 - **A sidebar that folds** down to icons, with search and names still at hand. It can sit on the right.
 - **Why Monarch:** a short page on where the name comes from, linked at the bottom of every page.
+- **Fixed:** you no longer get messages about your reasons for a stock you have sold, unless you follow it.
 
 ## v1.2.0
 

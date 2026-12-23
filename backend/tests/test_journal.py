@@ -8,6 +8,7 @@ def now(tmp_path, monkeypatch):
     """The latest figures. A test changes them by assigning to the dictionary."""
     values = {"price": 100.0, "debt_change": 20.0, "period_end": "2026-03-31"}
     monkeypatch.setattr(portfolio, "DB", tmp_path / "p.db")
+    monkeypatch.setattr(watchlist, "DB", tmp_path / "w.db")
     monkeypatch.setattr(journal, "figures", lambda symbol: values)
     monkeypatch.setattr(watchlist, "view", lambda: {"stocks": [], "moves": []})
     monkeypatch.setattr(events, "view", lambda watched: {"reasons": {}, "filings": []})
@@ -73,3 +74,14 @@ def test_figures_come_from_the_newest_report(monkeypatch):
     assert out["revenue_change"] == pytest.approx(-10)
     assert "net_margin" not in out
     assert journal.is_met("free_cash_flow", 0, out) is True
+
+
+def test_a_reason_for_a_sold_stock_is_not_checked_unless_it_is_followed(now, monkeypatch):
+    now["debt_change"] = 10.0
+    journal.save("AAA", "Low debt", [("debt", 50)])
+    now["debt_change"] = 60.0
+    monkeypatch.setattr(portfolio, "symbols", lambda: ["AAA"])
+    monkeypatch.setattr(portfolio, "held", list)
+    assert alerts.proved_wrong("2000-01-01") == []
+    monkeypatch.setattr(watchlist, "saved", lambda: (["AAA"], 5))
+    assert [c["symbol"] for c in alerts.proved_wrong("2000-01-01")] == ["AAA"]

@@ -115,7 +115,9 @@ def _move_text(move: dict, why: dict | None) -> str:
 def proved_wrong(since: str) -> list[dict]:
     """Conditions from the journal that became true. The user's own words and holdings are not sent."""
     try:
-        notes = journal.view()
+        # A reason for owning a stock no longer matters once it is sold, unless the user still follows it.
+        sold = set(portfolio.symbols()) - set(portfolio.held()) - set(watchlist.saved()[0])
+        notes = [n for n in journal.view() if n["symbol"] not in sold]
     except Exception:
         log.warning("The journal could not be checked", exc_info=True)
         return []
@@ -210,7 +212,7 @@ def pending() -> list[dict]:
                     "covered": f["id"] in covered,
                 }
             )
-    return out + _results() + _insider_buys({*watchlist.saved()[0], *portfolio.symbols()}, since)
+    return out + _results() + _insider_buys({*watchlist.saved()[0], *portfolio.held()}, since)
 
 
 def run() -> dict[str, str]:
