@@ -19,7 +19,7 @@ export type Row = {
   from_high: number | null;
   on_map: boolean;
 };
-export type Market = { as_of: string; market_open: boolean; rows: Row[] };
+export type Market = { as_of: string; old?: boolean; market_open: boolean; rows: Row[] };
 export type Filters = {
   sectors: string[];
   ranges: Record<string, { min?: number | null; max?: number | null }>;
@@ -41,6 +41,9 @@ export type Profile = {
   summary: string | null;
   currency: string | null;
   price: number;
+  price_time?: number | null;
+  price_source?: string;
+  old?: boolean;
   change_pct: number | null;
   market_cap: number | null;
   pe: number | null;
@@ -102,9 +105,57 @@ export type Watchlist = {
     month_pct: number | null;
     market_cap: number | null;
     day: string | null;
+    price_time?: number | null;
+    price_source?: string | null;
+    old?: boolean;
     big: boolean;
   }[];
   moves: { symbol: string; name: string; date: string; change_pct: number; close: number }[];
+};
+export type Filing = { id: string; symbol: string; form: string; events: string[]; accepted: string; url: string };
+export type Reason = {
+  /** null when the SEC could not be reached, which is not the same as no filings. */
+  filings: Filing[] | null;
+  news: Profile["news"];
+  market_pct: number | null;
+  sector: string | null;
+  sector_pct: number | null;
+};
+export type Events = { reasons: Record<string, Reason>; filings: Filing[] };
+export type Passage = { heading: string | null; new_heading: boolean; pieces: [string, boolean][]; words: number };
+export type ChangedSection = {
+  name: string;
+  status: "compared" | "missing" | "short" | "unreliable";
+  text?: string;
+  unchanged_pct: number | null;
+  added: Passage[];
+  removed: Passage[];
+  reworded: { heading: string | null; before: string; after: string; pieces: [string, boolean][] }[];
+  added_total: number;
+  removed_total: number;
+  reworded_total: number;
+};
+type ReportInfo = { form: "10-K" | "10-Q"; filed: string; period_end: string | null; url: string };
+export type Report = { now: ReportInfo; before: ReportInfo | null; sections: ChangedSection[] };
+export type NumberChange = {
+  line: Line;
+  unit: "percent" | "points";
+  now: number;
+  before: number;
+  change: number | null;
+  notable: boolean;
+  url: string | null;
+};
+export type Changes = {
+  symbol: string;
+  reports: Report[];
+  numbers: { period_end: string; before_end: string; lines: NumberChange[] } | null;
+};
+export type Status = {
+  feeds: { name: string; ok_at: string | null; failed_at: string | null; error: string | null; working: boolean }[];
+  alerts: string[];
+  backup: boolean;
+  sec: boolean;
 };
 export type Strategy = { label: string; rule: string; settings: number[]; setting_label: string };
 export type Stats = {

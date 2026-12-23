@@ -60,13 +60,15 @@ def latest_quote(symbol: str) -> dict:
     """The quote list covers companies over $1bn. Anything else is looked up on its own."""
     q = market.quotes().get(symbol)
     if q and q.get("regularMarketPrice") and q.get("regularMarketTime"):
-        return {
+        quote = {
             "name": q.get("longName") or q.get("shortName") or symbol,
             "price": q["regularMarketPrice"],
             "price_time": q["regularMarketTime"],
             "change_pct": q.get("regularMarketChangePercent"),
             "market_cap": q.get("marketCap"),
+            "price_source": market.YAHOO,
         }
+        return market.freshest(quote, symbol)
     return market.profile(symbol)
 
 
@@ -89,7 +91,7 @@ def big_moves(close: pd.Series, day: pd.Timestamp, price: float, change: float |
 
 def _stock(symbol: str, threshold: float) -> tuple[dict, list[dict]]:
     empty = {"symbol": symbol, "name": symbol, "price": None, "change_pct": None, "month_pct": None}
-    empty |= {"market_cap": None, "day": None, "big": False}
+    empty |= {"market_cap": None, "day": None, "big": False, "price_time": None, "price_source": None, "old": False}
     try:
         q = latest_quote(symbol)
         day = pd.Timestamp(datetime.fromtimestamp(q["price_time"], market.NY).date())
@@ -100,6 +102,9 @@ def _stock(symbol: str, threshold: float) -> tuple[dict, list[dict]]:
             "change_pct": change,
             "market_cap": clean(q["market_cap"]),
             "day": day.date().isoformat(),
+            "price_time": q["price_time"],
+            "price_source": q["price_source"],
+            "old": q["old"],
             "big": change is not None and abs(change) >= threshold,
         }
     except Exception:

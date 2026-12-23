@@ -1,5 +1,5 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { DEMO, request, type Watchlist } from "./api";
+import { DEMO, type Events, request, type Watchlist } from "./api";
 import { money, percent } from "./format";
 
 const EVERY = 5 * 60 * 1000;
@@ -8,6 +8,9 @@ const TOLD = "mmi-notified";
 
 type State = {
   data?: Watchlist;
+  /** Loaded after the prices, because filings take longer. Never loaded in the demo. */
+  events?: Events;
+  eventsError?: string;
   error?: string;
   busy: boolean;
   notify: boolean;
@@ -41,15 +44,16 @@ function write(key: string, value: string) {
 }
 
 /** One notification per stock, per day, per direction. */
-function announce({ stocks }: Watchlist) {
+function announce({ stocks }: Watchlist, events?: Events) {
   const told: string[] = JSON.parse(read(TOLD) ?? "[]");
   for (const s of stocks) {
     if (!s.big || s.change_pct == null) continue;
     const up = s.change_pct > 0;
     const id = `${s.symbol} ${s.day} ${up ? "up" : "down"}`;
     if (told.includes(id)) continue;
+    const filed = events?.reasons[`${s.symbol} ${s.day}`]?.filings?.flatMap((f) => f.events) ?? [];
     new Notification(`${s.symbol} is ${up ? "up" : "down"} ${percent(Math.abs(s.change_pct))}`, {
-      body: `${s.name}, now ${money(s.price)}`,
+      body: `${s.name}, now ${money(s.price)}${filed.length ? `. SEC filing: ${filed.join("; ")}` : ""}`,
       tag: id,
     });
     told.push(id);
@@ -60,6 +64,8 @@ function announce({ stocks }: Watchlist) {
 export function WatchProvider({ children }: { children: ReactNode }) {
   const canNotify = !DEMO && "Notification" in window;
   const [data, setData] = useState<Watchlist>();
+  const [events, setEvents] = useState<Events>();
+  const [eventsError, setEventsError] = useState<string>();
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [notify, setOn] = useState(
@@ -82,8 +88,22 @@ export function WatchProvider({ children }: { children: ReactNode }) {
     return () => clearInterval(timer);
   }, [reload]);
 
+  // The reasons follow the prices. A newer price list replaces a request that is still running.
   useEffect(() => {
-    if (notify && data) announce(data);
+    if (DEMO || !data) return;
+    const abort = new AbortController();
+    request<Events>("/watchlist/events", { signal: abort.signal })
+      .then((found) => {
+        setEvents(found);
+        setEventsError(undefined);
+        if (notify) announce(data, found);
+      })
+      .catch((e: Error) => {
+        if (e.name === "AbortError") return;
+        setEventsError(e.message);
+        if (notify) announce(data);
+      });
+    return () => abort.abort();
   }, [notify, data]);
 
   const change = useCallback<State["change"]>(
@@ -112,8 +132,8 @@ export function WatchProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ data, error, busy, notify, canNotify, change, reload, setNotify }),
-    [data, error, busy, notify, canNotify, change, reload, setNotify],
+    () => ({ data, events, eventsError, error, busy, notify, canNotify, change, reload, setNotify }),
+    [data, events, eventsError, error, busy, notify, canNotify, change, reload, setNotify],
   );
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }

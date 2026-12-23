@@ -4,7 +4,7 @@ import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
 
-from app import main, market, watchlist
+from app import feeds, main, market, watchlist
 
 DAYS = pd.bdate_range(end="2026-06-12", periods=60)
 TODAY = pd.Timestamp("2026-06-15")
@@ -27,6 +27,8 @@ def client(monkeypatch, tmp_path):
 
     bars = pd.DataFrame({"Close": 100.0}, index=DAYS)
     monkeypatch.setattr(watchlist, "DB", tmp_path / "watchlist.db")
+    monkeypatch.setattr(feeds, "DB", tmp_path / "feeds.db")
+    monkeypatch.delenv("ALPHA_VANTAGE_KEY", raising=False)
     monkeypatch.setattr(market, "quotes", lambda: {"UPP": quote(6.0), "DWN": quote(-7.0), "FLT": quote(0.5)})
     monkeypatch.setattr(market, "profile", missing)
     monkeypatch.setattr(market, "daily", lambda *_: bars)

@@ -1,0 +1,323 @@
+"""What changed between a company's latest reports and the ones before them.
+
+Annual reports repeat most of their wording every year. This finds the sentences that are new, gone or
+reworded, and never claims more than that: if a section cannot be read reliably, it says so.
+"""
+
+import json
+import logging
+import re
+from collections import defaultdict
+from datetime import date
+from difflib import SequenceMatcher
+
+from . import feeds, market
+from .cache import ttl_cache
+from .config import DATA, sec_identity
+from .financials import filing_url, financials
+
+log = logging.getLogger(__name__)
+SAVED = DATA / "changes"
+VERSION = 2  # raise this when the comparison changes, so saved results are worked out again
+
+SECTIONS = {
+    "10-K": {"Item 1A": "Risk factors", "Item 3": "Legal proceedings"},
+    "10-Q": {"Part II, Item 1A": "Risk factors", "Part II, Item 1": "Legal proceedings"},
+}
+SAME_SENTENCE = 0.6  # share of words two sentences have in common to count as one reworded
+CONTAINED = 0.85  # or the share of the new sentence found in a single old one
+SHORT = 1500  # characters. Below this, a section only points to another part of the report
+MOST = 12  # passages shown per list
+
+PAGE_FURNITURE = re.compile(r"^(\W*\d{1,3}\W*|table of contents|part i{1,2}|.{0,60}\|\s*\d{1,3})$", re.I)
+PAGE_FOOTER = re.compile(r"[A-Z][\w'’.&]* Corporation (?:19|20)\d\d Annual Report \d{1,3}\b")
+SENTENCE_END = re.compile(r"(?:(?<=[.!?])|(?<=[.!?][\"”’)]))\s+(?=[A-Z“\"(•])")
+ABBREVIATION = re.compile(
+    r"\b(?:U\.S|U\.K|E\.U|Inc|Corp|Co|Ltd|No|Nos|vs|v|Mr|Ms|Mrs|Dr|Jr|St|e\.g|i\.e|[A-Z]|Items?\s\d+[A-Z]?)\.$"
+)
+YEAR = re.compile(r"\b(?:19|20)\d\d\b")
+WORD = re.compile(r"[a-z][a-z'’-]*")
+
+
+def paragraphs(text: str) -> list[str]:
+    """Paragraphs without page numbers or running headers, rejoined where a page break split them."""
+    out: list[str] = []
+    text = PAGE_FOOTER.sub(" ", text.replace("\xa0", " "))
+    for block in re.split(r"\n\s*\n", text):
+        block = " ".join(block.split())
+        if not block or PAGE_FURNITURE.match(block):
+            continue
+        # A long paragraph with no full stop was cut by a page break. A short one is a heading.
+        cut = out and out[-1][-1] not in '.!?:;”"' and (block[0].islower() or len(out[-1]) > 200)
+        if cut and block[0] != "•":
+            out[-1] += " " + block
+        else:
+            out.append(block)
+    return out
+
+
+def sentences(paragraph: str) -> list[str]:
+    out: list[str] = []
+    for part in SENTENCE_END.split(paragraph):
+        if out and ABBREVIATION.search(out[-1]):
+            out[-1] += " " + part
+        else:
+            out.append(part)
+    return [s for s in out if s.strip()]
+
+
+def _words(sentence: str) -> frozenset[str]:
+    """Words only, so a changed year or amount alone does not count as a rewrite."""
+    return frozenset(WORD.findall(sentence.lower()))
+
+
+class Baseline:
+    """The sentences of older documents, indexed so that a similar one is quick to find."""
+
+    def __init__(self, texts: list[str]):
+        self.sentences = [s for t in texts for p in paragraphs(t) for s in sentences(p)]
+        self.words = [_words(s) for s in self.sentences]
+        self.exact = set(self.words)
+        self.index: dict[str, list[int]] = defaultdict(list)
+        for i, words in enumerate(self.words):
+            for w in words:
+                self.index[w].append(i)
+
+    def closest(self, sentence: str) -> tuple[str, str | None]:
+        """('same' | 'reworded' | 'new', the old sentence it was reworded from)."""
+        words = _words(sentence)
+        if len(words) < 4 or words in self.exact:
+            return "same", None
+        shared: dict[int, int] = defaultdict(int)
+        for w in words:
+            for i in self.index.get(w, ()):
+                shared[i] += 1
+        best, found = 0.0, None
+        for i in sorted(shared, key=shared.get, reverse=True)[:40]:
+            both = len(words & self.words[i])
+            score = both / len(words | self.words[i])
+            if len(words) >= 8 and both / len(words) >= CONTAINED:
+                score = max(score, SAME_SENTENCE)
+            if score > best:
+                best, found = score, i
+        return ("reworded", self.sentences[found]) if best >= SAME_SENTENCE else ("new", None)
+
+
+def _is_heading(items: list[str], i: int) -> bool:
+    """Risk factors are introduced by a short paragraph of one sentence, above a longer one."""
+    text = items[i]
+    return (
+        len(text) < 420
+        and not YEAR.search(text)
+        and len(sentences(text)) == 1
+        and not text.startswith("•")
+        and i + 1 < len(items)
+        and (len(items[i + 1]) > len(text) or items[i + 1].startswith("•"))
+    )
+
+
+def passages(text: str, base: Baseline) -> tuple[list[dict], list[dict], float]:
+    """Paragraphs with new sentences, reworded sentences, and the percentage of wording unchanged.
+
+    Each passage is a list of [text, is_new] pieces, so the page can mark exactly what is new.
+    """
+    items = paragraphs(text)
+    found, reworded, heading, heading_new = [], [], None, False
+    kept = total = 0
+    for i, paragraph in enumerate(items):
+        checked = [(s, *base.closest(s)) for s in sentences(paragraph)]
+        for s, kind, old in checked:
+            size = len(s.split())
+            total += size
+            kept += size if kind == "same" else 0
+            if kind == "reworded":
+                reworded.append({"heading": heading, "before": old, "after": s})
+        if _is_heading(items, i):
+            heading, heading_new = paragraph, checked[0][1] == "new"
+            if heading_new:
+                found.append({"heading": heading, "new_heading": True, "pieces": [], "words": 0})
+            continue
+        new = sum(len(s.split()) for s, kind, _ in checked if kind == "new")
+        if not new:
+            continue
+        pieces: list[list] = []
+        for s, kind, _ in checked:
+            if pieces and pieces[-1][1] == (kind == "new"):
+                pieces[-1][0] += " " + s
+            else:
+                pieces.append([s, kind == "new"])
+        last = found[-1] if found else None
+        if heading_new and last and last["heading"] == heading:
+            last["pieces"] += [["\n", False]] * bool(last["pieces"]) + pieces
+            last["words"] += new
+        else:
+            found.append({"heading": heading, "new_heading": False, "pieces": pieces, "words": new})
+    for p in found:
+        if not p["pieces"]:  # a new sentence that looked like a title, with nothing new under it
+            title = p["heading"]
+            p |= {"heading": None, "new_heading": False, "pieces": [[title, True]], "words": len(title.split())}
+    found = [p for p in found if p["words"] >= 8]
+    for p in found:  # a new title above mostly old text is a rewrite, not a new risk
+        p["new_heading"] &= 2 * p["words"] >= sum(len(text.split()) for text, _ in p["pieces"])
+    return found, reworded, 100 * kept / total if total else 100.0
+
+
+def _marked(before: str, after: str) -> list[list]:
+    """The new sentence as [text, changed] pieces."""
+    old, new = before.split(), after.split()
+    pieces = []
+    for op, _, _, start, end in SequenceMatcher(None, old, new, autojunk=False).get_opcodes():
+        if end > start:
+            pieces.append([" ".join(new[start:end]), op != "equal"])
+    return pieces
+
+
+def _top(found: list[dict]) -> list[dict]:
+    """Whole new topics first, then the passages with the most new wording."""
+    return sorted(found, key=lambda p: (p["new_heading"], p["words"]), reverse=True)[:MOST]
+
+
+def compare_section(name: str, now: str | None, before: str | None, extra: list[str], annual: bool) -> dict:
+    """Compare one section. `extra` holds other older text that also counts as already known."""
+    out = {"name": name, "status": "compared", "unchanged_pct": None}
+    out |= {"added": [], "removed": [], "reworded": [], "added_total": 0, "removed_total": 0, "reworded_total": 0}
+    if not now:
+        return out | {"status": "missing"}
+    if len(now) < SHORT:
+        return out | {"status": "short", "text": " ".join(paragraphs(now))[:SHORT]}
+    if not before and not extra:
+        return out | {"status": "missing"}
+    # One text several times the length of the other usually means a section was cut wrongly.
+    if annual and (len(before or "") < SHORT or not 1 / 3 <= len(now) / len(before) <= 3):
+        return out | {"status": "unreliable"}
+    known = [t for t in [before, *extra] if t]
+    added, reworded, unchanged = passages(now, Baseline(known))
+    # A quarterly report may list only updates, so text it leaves out has not been dropped.
+    removed = passages(before, Baseline([now]))[0] if annual else []
+    ranked = sorted(reworded, key=lambda r: len(_words(r["after"]) - _words(r["before"])), reverse=True)[:MOST]
+    return out | {
+        "unchanged_pct": round(unchanged, 1) if annual else None,
+        "added": _top(added),
+        "removed": _top(removed),
+        "reworded": [{**r, "pieces": _marked(r["before"], r["after"])} for r in ranked],
+        "added_total": len(added),
+        "removed_total": len(removed),
+        "reworded_total": len(reworded),
+    }
+
+
+def _report(filing, cik: int) -> dict:
+    return {
+        "form": filing.form,
+        "filed": str(filing.filing_date),
+        "period_end": str(filing.period_of_report or "") or None,
+        "url": filing_url(cik, filing.accession_no),
+    }
+
+
+def _section(filing, key: str) -> str | None:
+    if filing is None:
+        return None
+    try:
+        return filing.obj()[key]
+    except (KeyError, AttributeError):  # edgartools' SectionNotFoundError is a KeyError
+        return None
+
+
+def _latest(company, form: str) -> list:
+    """The newest two reports of one kind."""
+    recent = company.get_filings(form=form, amendments=False, trigger_full_load=False)
+    found = list(recent.head(2)) if recent else []
+    if len(found) < 2:  # Banks file so much that last year's report is outside the recent list.
+        full = company.get_filings(form=form, amendments=False)
+        found = list(full.head(2)) if full else []
+    return found
+
+
+def _compare(company, form: str, now, before, extra: list) -> dict:
+    ids = "_".join(f.accession_no for f in (now, before, *extra) if f)
+    path = SAVED / f"v{VERSION}_{ids}.json"
+    if path.exists():
+        return json.loads(path.read_text())
+    sections = []
+    for key, name in SECTIONS[form].items():
+        older = [_section(f, k) for f in extra for k, n in SECTIONS[f.form].items() if n == name]
+        parts = (_section(now, key), _section(before, key), [t for t in older if t])
+        sections.append(compare_section(name, *parts, annual=form == "10-K"))
+    result = {
+        "now": _report(now, company.cik),
+        "before": _report(before, company.cik) if before else None,
+        "sections": sections,
+    }
+    SAVED.mkdir(exist_ok=True)
+    path.write_text(json.dumps(result))
+    return result
+
+
+# Line, how it is compared, and the size of change worth pointing out.
+NUMBERS = [
+    ("revenue", "percent", 10),
+    ("gross_margin", "points", 2),
+    ("operating_margin", "points", 2),
+    ("net_margin", "points", 2),
+    ("free_cash_flow", "percent", 20),
+    ("debt", "percent", 20),
+    ("cash", "percent", 30),
+    ("shares", "percent", 3),
+]
+
+
+def number_changes(annual: list[dict]) -> dict | None:
+    """The latest year's figures next to the year before."""
+    if len(annual) < 2:
+        return None
+    before, now = annual[-2:]
+    if (date.fromisoformat(now["period_end"]) - date.fromisoformat(before["period_end"])).days > 400:
+        return None
+    lines = []
+    for line, unit, notable in NUMBERS:
+        new, old = now[line], before[line]
+        if new is None or old is None:
+            continue
+        # A percentage change from zero or a loss has no meaning.
+        change = new - old if unit == "points" else (new / old - 1) * 100 if old > 0 else None
+        lines.append(
+            {
+                "line": line,
+                "unit": unit,
+                "now": new,
+                "before": old,
+                "change": change,
+                "notable": abs(change) >= notable if change is not None else (new > 0) != (old > 0),
+                "url": now["sources"].get(line),
+            }
+        )
+    return {"period_end": now["period_end"], "before_end": before["period_end"], "lines": lines}
+
+
+@ttl_cache(3600)
+def changes(symbol: str) -> dict:
+    if not sec_identity():
+        raise market.DataUnavailable("Add your SEC contact to the .env file to compare reports.")
+    import edgar
+
+    edgar.set_identity(sec_identity())
+    try:
+        company = edgar.Company(symbol)
+        annual = _latest(company, "10-K")
+        quarterly = _latest(company, "10-Q")
+    except edgar.CompanyNotFoundError as exc:
+        raise market.DataUnavailable(f"No company found for {symbol}.") from exc
+    except Exception as exc:
+        feeds.failed("SEC: filings", exc)
+        log.warning("Reports unavailable for %s", symbol, exc_info=True)
+        raise market.DataUnavailable(f"The SEC's reports for {symbol} could not be loaded.") from exc
+    reports = []
+    if quarterly and (not annual or quarterly[0].filing_date > annual[0].filing_date):
+        before = quarterly[1] if len(quarterly) > 1 else None
+        reports.append(_compare(company, "10-Q", quarterly[0], before, annual[:1]))
+    if len(annual) > 1:
+        reports.append(_compare(company, "10-K", annual[0], annual[1], []))
+    if not reports:
+        raise market.DataUnavailable(f"{symbol} has no two US annual reports to compare.")
+    return {"symbol": symbol, "reports": reports, "numbers": number_changes(financials(symbol)["annual"])}

@@ -101,6 +101,9 @@ export async function demoRequest(path: string, options: RequestInit): Promise<u
   const rows = async () => (await file<Market>("market")).rows;
 
   if (area === "company") {
+    if (part === "changes") {
+      return file(`changes/${id}`, `The demo has no saved comparison for ${id}. The full app covers US-listed companies.`);
+    }
     const data = await company(id);
     return part === "prices" ? data.prices : part === "financials" ? data.financials : data.profile;
   }

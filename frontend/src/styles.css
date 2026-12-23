@@ -23,6 +23,8 @@
   --up3: #1b64be;
   --strong-ink: #ffffff; /* on the two strongest steps */
   --tile-ink: #14261c;
+  --mark: #cfe9d8;
+  --mark-gone: #f7dada;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -48,6 +50,8 @@
     --up3: #6aabf1;
     --strong-ink: #0f1a14;
     --tile-ink: #ffffff;
+    --mark: #27523b;
+    --mark-gone: #5a2f30;
   }
 }
 
@@ -565,6 +569,60 @@ p.fine {
   min-width: 6.5rem;
   padding: 0.75rem;
   text-align: center;
+}
+
+.ledger.tall :is(th, td) {
+  vertical-align: top;
+}
+.ledger .wide {
+  min-width: 20rem;
+  text-align: left;
+  white-space: normal;
+}
+.same-day {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.875rem;
+}
+
+/* What changed */
+.changed {
+  margin-top: 1.5rem;
+}
+.changed h3 {
+  font-size: 1.125rem;
+}
+.passages {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 1.25rem;
+  max-width: 46rem;
+}
+.passages li {
+  padding-left: 1rem;
+  border-left: 3px solid var(--rule);
+}
+.passages h4 {
+  margin: 0 0 0.25rem;
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+.passages mark {
+  background: var(--mark);
+  color: inherit;
+}
+.gone mark {
+  background: var(--mark-gone);
+}
+.tag {
+  padding: 0.05rem 0.45rem;
+  border-radius: 3px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 0.8125rem;
 }
 
 /* Company page */

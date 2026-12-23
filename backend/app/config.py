@@ -15,6 +15,10 @@ load_dotenv(ROOT / ".env")
 os.environ.setdefault("EDGAR_LOCAL_DATA_DIR", str(DATA / "edgar"))
 
 
+def setting(name: str) -> str | None:
+    return os.environ.get(name, "").strip() or None
+
+
 def sec_identity() -> str | None:
     """The contact the SEC asks automated clients to send, or None if it is not set yet."""
     value = os.environ.get("SEC_IDENTITY", "").strip()

@@ -6,9 +6,11 @@ import { BrowserRouter, HashRouter, Link, NavLink, Route, Routes, useLocation, u
 import { Search } from "./components/Search";
 import { DEMO } from "./lib/api";
 import { useWatchlist, WatchProvider } from "./lib/watch";
+import { Changes } from "./pages/Changes";
 import { Company } from "./pages/Company";
 import { Compare } from "./pages/Compare";
 import { Market } from "./pages/Market";
+import { Status } from "./pages/Status";
 import { Tester } from "./pages/Tester";
 import { Watchlist } from "./pages/Watchlist";
 
@@ -60,6 +62,7 @@ function App() {
               </span>
             )}
           </NavLink>
+          <NavLink to="/changes">What changed</NavLink>
           <NavLink to="/compare">Compare</NavLink>
           <NavLink to="/test">Strategy tester</NavLink>
         </nav>
@@ -70,6 +73,9 @@ function App() {
           <Route path="/" element={<Market />} />
           <Route path="/company/:symbol" element={<Company />} />
           <Route path="/watchlist" element={<Watchlist />} />
+          <Route path="/changes" element={<Changes />} />
+          <Route path="/changes/:symbol" element={<Changes />} />
+          {!DEMO && <Route path="/status" element={<Status />} />}
           <Route path="/compare" element={<Compare />} />
           <Route path="/test" element={<Tester />} />
           <Route
@@ -87,7 +93,7 @@ function App() {
         {DEMO
           ? "Prices, returns and valuations in this demo are simulated and say nothing about the real companies' shares."
           : "Prices come from Yahoo Finance and can be delayed or wrong."}{" "}
-        This app cannot place trades.
+        This app cannot place trades. {!DEMO && <Link to="/status">Data status</Link>}
       </footer>
     </>
   );

@@ -11,10 +11,11 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 
-from . import config, financials, market, screener, screens, strategy, watchlist
+from . import alerts, changes, config, events, feeds, financials, market, screener, screens, strategy, watchlist
 from .cache import ttl_cache
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+logging.getLogger("edgar").setLevel(logging.WARNING)  # it describes every page it reads
 log = logging.getLogger(__name__)
 
 TICKER = r"^[A-Za-z][A-Za-z0-9.\-]{0,9}$"
@@ -22,20 +23,24 @@ Ticker = Annotated[str, Path(pattern=TICKER)]
 DIST = config.ROOT / "frontend" / "dist"
 
 
-async def watch_screens():
-    """Load the market at startup, then re-run saved screens every 15 minutes."""
+async def every_15_minutes():
+    """Load the market at startup. Then keep saved screens current and send any new alerts."""
     while True:
         try:
             snap = await asyncio.to_thread(screener.snapshot)
             await asyncio.to_thread(screens.refresh, snap["rows"])
         except Exception:
             log.warning("Screen refresh failed; trying again in 15 minutes", exc_info=True)
+        try:
+            await asyncio.to_thread(alerts.run)
+        except Exception:
+            log.warning("Alerts could not be checked; trying again in 15 minutes", exc_info=True)
         await asyncio.sleep(15 * 60)
 
 
 @contextlib.asynccontextmanager
 async def lifespan(_: FastAPI):
-    task = asyncio.create_task(watch_screens())
+    task = asyncio.create_task(every_15_minutes())
     yield
     task.cancel()
 
@@ -119,6 +124,11 @@ def get_watchlist():
     return watchlist.view()
 
 
+@app.get("/api/watchlist/events")
+def get_watchlist_events():
+    return events.view()
+
+
 @app.put("/api/watchlist", status_code=204)
 def set_watchlist_threshold(body: Threshold):
     watchlist.set_threshold(body.threshold)
@@ -161,6 +171,21 @@ def prices(symbol: Ticker):
 @app.get("/api/company/{symbol}/financials")
 def company_financials(symbol: Ticker):
     return financials.financials(symbol.upper())
+
+
+@app.get("/api/company/{symbol}/changes")
+def company_changes(symbol: Ticker):
+    return changes.changes(symbol.upper())
+
+
+@app.get("/api/status")
+def status():
+    return {
+        "feeds": feeds.status(),
+        "alerts": list(alerts.channels()),
+        "backup": bool(config.setting("ALPHA_VANTAGE_KEY")),
+        "sec": bool(config.sec_identity()),
+    }
 
 
 def _compare_one(symbol: str) -> dict:

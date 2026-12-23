@@ -1,5 +1,7 @@
 """Builds the data for the public demo. Run: uv run python make_demo.py
 
+With --changes, only the report comparisons are rebuilt. They come from SEC filings and use no prices.
+
 Company financials are real and come from SEC filings, which are public. Prices are SIMULATED, because
 Yahoo's may not be republished. Everything else is the output of the real app code, run on those inputs.
 """
@@ -15,7 +17,7 @@ import numpy as np
 import pandas as pd
 from fastapi.testclient import TestClient
 
-from app import config, financials, main, market, strategy
+from app import changes, config, financials, main, market, strategy
 
 OUT = config.ROOT / "frontend" / "demo-data" / "demo"
 YEARS = 10
@@ -139,6 +141,26 @@ def rounded(value):
     return [rounded(v) for v in value] if isinstance(value, list) else value
 
 
+def build_changes() -> None:
+    if not config.sec_identity():
+        sys.exit("Set SEC_IDENTITY in .env first: the reports come from the SEC.")
+    folder = OUT / "changes"
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+
+    def one(symbol: str) -> None:
+        found = changes.changes(symbol)
+        if found["numbers"] and not any(line["url"] for line in found["numbers"]["lines"]):
+            raise RuntimeError(f"{symbol}'s numbers fell back to Yahoo, which must not be published.")
+        (folder / f"{symbol}.json").write_text(json.dumps(rounded(found), separators=(",", ":")))
+
+    symbols = company_list()["symbol"]
+    with ThreadPoolExecutor(4) as pool:
+        list(pool.map(one, symbols))
+    size = sum(p.stat().st_size for p in folder.iterdir()) / 1e6
+    print(f"{len(symbols)} report comparisons, {size:.1f} MB")
+
+
 def build() -> None:
     if not config.sec_identity():
         sys.exit("Set SEC_IDENTITY in .env first: the demo's financials come from the SEC.")
@@ -187,4 +209,6 @@ def build() -> None:
 
 
 if __name__ == "__main__":
-    build()
+    if "--changes" not in sys.argv:
+        build()
+    build_changes()

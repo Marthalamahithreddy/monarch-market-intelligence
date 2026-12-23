@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { Change, Failed, Loading } from "../components/Bits";
+import { Change, Failed, Loading, PriceAge } from "../components/Bits";
 import { LineChart, type Series } from "../components/LineChart";
 import { WatchButton } from "../components/WatchButton";
 import { YearBars } from "../components/YearBars";
@@ -216,6 +216,7 @@ export function Company() {
           {money(data.price)} <Change value={data.change_pct} />
           {DEMO && <small> simulated</small>}
         </p>
+        {!DEMO && <PriceAge time={data.price_time} source={data.price_source} old={data.old} />}
         <dl className="facts">
           <div>
             <dt>Company value</dt>
@@ -234,6 +235,7 @@ export function Company() {
         </dl>
         <p className="actions">
           <WatchButton symbol={symbol} />
+          <Link to={`/changes/${symbol}`}>See what changed in its reports</Link>
           <Link to={`/compare?tickers=${symbol}`}>Compare with others</Link>
           {(!DEMO || tests?.includes(symbol)) && <Link to={`/test?symbol=${symbol}`}>Test a strategy on it</Link>}
         </p>

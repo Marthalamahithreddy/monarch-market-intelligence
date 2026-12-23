@@ -41,6 +41,18 @@ export function day(date: string, style: "full" | "month" = "full"): string {
   });
 }
 
+/** A price or event time, in New York, where the market is. */
+export function moment(time: string | number): string {
+  const text = new Date(typeof time === "number" ? time * 1000 : time).toLocaleString("en-US", {
+    timeZone: "America/New_York",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+  return `${text} New York time`;
+}
+
 export const LINES: Record<Line, { label: string; kind: "money" | "percent" | "count" | "each" }> = {
   revenue: { label: "Revenue", kind: "money" },
   revenue_growth: { label: "Revenue growth", kind: "percent" },

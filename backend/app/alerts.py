@@ -1,0 +1,175 @@
+"""Sends watchlist alerts by Telegram or email, so they arrive when the browser is closed.
+
+Each alert is sent once per channel. It is only counted as sent after the channel accepts it.
+"""
+
+import logging
+import smtplib
+import sqlite3
+from contextlib import closing
+from datetime import date, datetime, timedelta
+from email.message import EmailMessage
+
+import requests
+
+from . import events, feeds, market, watchlist
+from .config import setting
+
+log = logging.getLogger(__name__)
+RECENT = 4  # days. Covers a long weekend with the computer off, without sending old news
+
+
+class DeliveryFailed(Exception):
+    """Carries a message that is safe to show: never an address, a key or a password."""
+
+
+def telegram(subject: str, text: str) -> None:
+    url = f"https://api.telegram.org/bot{setting('TELEGRAM_BOT_TOKEN')}/sendMessage"
+    body = {"chat_id": setting("TELEGRAM_CHAT_ID"), "text": text[:4000], "disable_web_page_preview": True}
+    try:
+        answer = requests.post(url, json=body, timeout=20)
+    except requests.RequestException:
+        raise DeliveryFailed("Telegram did not respond.") from None  # the original error contains the token
+    if answer.status_code != 200:
+        hint = {401: "check TELEGRAM_BOT_TOKEN", 404: "check TELEGRAM_BOT_TOKEN"}
+        why = hint.get(answer.status_code, "check TELEGRAM_CHAT_ID, and send your bot a message first")
+        raise DeliveryFailed(f"Telegram refused the message: {why}.")
+
+
+def email(subject: str, text: str) -> None:
+    user = setting("SMTP_USER")
+    message = EmailMessage()
+    message["Subject"], message["From"], message["To"] = subject, user, setting("ALERT_EMAIL") or user
+    message.set_content(text)
+    try:
+        host, port = setting("SMTP_HOST") or "smtp.gmail.com", int(setting("SMTP_PORT") or 465)
+        with smtplib.SMTP_SSL(host, port, timeout=20) as server:
+            server.login(user, setting("SMTP_PASSWORD"))
+            server.send_message(message)
+    except smtplib.SMTPAuthenticationError:
+        raise DeliveryFailed("The mail server refused the login. Gmail needs an app password.") from None
+    except (OSError, smtplib.SMTPException, ValueError) as exc:
+        raise DeliveryFailed(f"The email could not be sent ({type(exc).__name__}).") from None
+
+
+def channels() -> dict:
+    out = {}
+    if setting("TELEGRAM_BOT_TOKEN") and setting("TELEGRAM_CHAT_ID"):
+        out["Telegram"] = telegram
+    if setting("SMTP_USER") and setting("SMTP_PASSWORD"):
+        out["Email"] = email
+    return out
+
+
+def _connect() -> sqlite3.Connection:
+    con = sqlite3.connect(watchlist.DB, timeout=10)
+    con.execute("CREATE TABLE IF NOT EXISTS sent (channel TEXT, id TEXT, at TEXT, PRIMARY KEY (channel, id))")
+    return con
+
+
+def _claim(channel: str, ids: list[str]) -> set[str]:
+    """Reserve alerts before sending, so the app and the background job cannot both send one."""
+    now = datetime.now(market.NY).isoformat()
+    with closing(_connect()) as con, con:
+        return {
+            i for i in ids if con.execute("INSERT OR IGNORE INTO sent VALUES (?, ?, ?)", (channel, i, now)).rowcount
+        }
+
+
+def _release(channel: str, ids: set[str]) -> None:
+    with closing(_connect()) as con, con:
+        con.executemany("DELETE FROM sent WHERE channel=? AND id=?", [(channel, i) for i in ids])
+
+
+def _signed(value: float) -> str:
+    return f"{value:+.1f}%"
+
+
+def _filing_lines(filed: list[dict]) -> list[str]:
+    return [f"- {'; '.join(f['events'])}: {f['url']}" for f in filed]
+
+
+def _move_text(move: dict, why: dict | None) -> str:
+    day = date.fromisoformat(move["date"])
+    verb = "rose" if move["change_pct"] > 0 else "fell"
+    lines = [
+        f"{move['symbol']} ({move['name']}) {verb} {abs(move['change_pct']):.1f}% on {day:%b} {day.day}, "
+        f"to ${move['close']:,.2f}"
+    ]
+    if why is None or why["filings"] is None:
+        lines.append("SEC filings could not be checked.")
+    elif why["filings"]:
+        lines += ["Filed with the SEC since the previous close:", *_filing_lines(why["filings"])]
+    else:
+        lines.append("No SEC filing that day.")
+    if why and why["news"]:
+        lines += ["Headlines:", *[f"- {n['title']}: {n['url']}" for n in why["news"][:2]]]
+    if why and why["market_pct"] is not None:
+        typical = f"Typical S&P 500 stock that day: {_signed(why['market_pct'])}."
+        if why["sector_pct"] is not None:
+            typical += f" Typical {why['sector']} stock: {_signed(why['sector_pct'])}."
+        lines.append(typical)
+    return "\n".join(lines)
+
+
+def pending() -> list[dict]:
+    """Every alert from the last few days, sent or not: {id, title, text}."""
+    watched = watchlist.view()
+    found = events.view(watched)
+    since = (datetime.now(market.NY).date() - timedelta(days=RECENT)).isoformat()
+    out, covered = [], set()
+    for m in watched["moves"]:
+        if m["date"] < since:
+            continue
+        why = found["reasons"].get(f"{m['symbol']} {m['date']}")
+        covered |= {f["id"] for f in (why or {}).get("filings") or []}
+        way = "up" if m["change_pct"] > 0 else "down"
+        out.append(
+            {
+                "id": f"{m['symbol']} {m['date']} {way}",
+                "title": f"{m['symbol']} {way} {abs(m['change_pct']):.1f}%",
+                "text": _move_text(m, why),
+            }
+        )
+    for f in found["filings"]:
+        if f["accepted"][:10] >= since:
+            what = "; ".join(f["events"])
+            out.append(
+                {
+                    "id": f["id"],
+                    "title": f"{f['symbol']} filing",
+                    "text": f"{f['symbol']}: {what}\n{f['url']}",
+                    "covered": f["id"] in covered,
+                }
+            )
+    return out
+
+
+def run() -> dict[str, str]:
+    """Send what is new. Returns what happened on each channel."""
+    ready = channels()
+    if not ready:
+        return {}
+    waiting = pending()
+    results = {}
+    for name, send in ready.items():
+        mine = _claim(name, [a["id"] for a in waiting])
+        # A filing already described under a move is not repeated.
+        new = [a for a in waiting if a["id"] in mine and not a.get("covered")]
+        if not new:
+            results[name] = "nothing new"
+        for start in range(0, len(new), 6):
+            batch = new[start : start + 6]
+            titles = [a["title"] for a in batch]
+            subject = "MMI: " + ", ".join(titles[:3]) + (f" and {len(titles) - 3} more" if len(titles) > 3 else "")
+            try:
+                send(subject, "\n\n".join(a["text"] for a in batch) + "\n\nNot investment advice.")
+            except DeliveryFailed as exc:
+                feeds.failed(f"{name}: alerts", exc)
+                unsent = {a["id"] for a in new[start:]}
+                _release(name, unsent | {a["id"] for a in waiting if a["id"] in mine and a.get("covered")})
+                results[name] = f"failed: {exc}"
+                break
+            feeds.worked(f"{name}: alerts")
+            results[name] = f"sent {start + len(batch)}"
+    return results

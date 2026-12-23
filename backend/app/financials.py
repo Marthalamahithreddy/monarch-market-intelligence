@@ -13,7 +13,7 @@ from datetime import date, timedelta
 import pandas as pd
 import yfinance as yf
 
-from . import market
+from . import feeds, market
 from .cache import ttl_cache
 from .config import sec_identity
 from .screener import clean
@@ -86,15 +86,20 @@ YAHOO = {
 ITEMS_8K = {
     "1.01": "Signed a major agreement",
     "1.02": "Ended a major agreement",
+    "1.03": "Entered bankruptcy",
     "1.05": "Reported a cybersecurity incident",
     "2.01": "Completed a purchase or sale of assets",
     "2.02": "Reported results",
     "2.03": "Took on a major financial obligation",
+    "2.04": "Triggered early repayment of a debt",
     "2.05": "Announced restructuring costs",
     "2.06": "Wrote down asset values",
+    "3.01": "Received a stock exchange delisting notice",
     "3.02": "Sold unregistered shares",
+    "3.03": "Changed shareholders' rights",
     "4.01": "Changed auditor",
     "4.02": "Said past financials should not be relied on",
+    "5.01": "Changed who controls the company",
     "5.02": "Changed directors or executives",
     "5.03": "Changed its bylaws or fiscal year",
     "5.07": "Reported shareholder vote results",
@@ -395,7 +400,11 @@ def financials(symbol: str) -> dict:
     else:
         try:
             result = {"source": "sec", **_sec(symbol)}
-        except Exception:
+            feeds.worked("SEC: filings")
+        except market.DataUnavailable:
+            note = "The SEC has no annual reports to read for this company, so these figures come from Yahoo Finance."
+        except Exception as exc:
+            feeds.failed("SEC: filings", exc)
             log.warning("SEC data unavailable for %s", symbol, exc_info=True)
             note = "SEC filings could not be read for this company, so these figures come from Yahoo Finance."
     if result is None:

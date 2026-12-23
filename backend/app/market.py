@@ -10,14 +10,29 @@ import pandas as pd
 import requests
 import yfinance as yf
 
+from . import feeds
 from .cache import ttl_cache
-from .config import DATA
+from .config import DATA, setting
 
 log = logging.getLogger(__name__)
 NY = ZoneInfo("America/New_York")
 MEMBERS_URL = "https://en.wikipedia.org/wiki/List_of_S%26P_500_companies"
 US_EXCHANGES = ["NMS", "NYQ", "ASE", "BTS", "NCM", "NGM"]
 FIELDS = ["Close", "High", "Volume"]
+QUOTE_FIELDS = [
+    "longName",
+    "shortName",
+    "regularMarketPrice",
+    "regularMarketTime",
+    "regularMarketChangePercent",
+    "regularMarketDayHigh",
+    "regularMarketVolume",
+    "averageDailyVolume3Month",
+    "trailingPE",
+    "marketCap",
+    "marketState",
+]
+YAHOO, BACKUP = "Yahoo Finance", "Alpha Vantage"
 _history_lock = threading.Lock()
 
 
@@ -30,7 +45,7 @@ def members() -> pd.DataFrame:
     """Current S&P 500 companies. Falls back to the last saved copy if the source is down."""
     path = DATA / "sp500.parquet"
     try:
-        html = requests.get(MEMBERS_URL, headers={"User-Agent": "monarch-market-intelligence/1.0"}, timeout=20)
+        html = requests.get(MEMBERS_URL, headers={"User-Agent": "monarch-market-intelligence/1.1"}, timeout=20)
         html.raise_for_status()
         raw = pd.read_html(io.StringIO(html.text))[0]
         df = pd.DataFrame(
@@ -45,8 +60,10 @@ def members() -> pd.DataFrame:
         if len(df) < 480:
             raise DataUnavailable(f"member list has only {len(df)} rows")
         df.to_parquet(path)
+        feeds.worked("Wikipedia: S&P 500 members")
         return df
-    except Exception:
+    except Exception as exc:
+        feeds.failed("Wikipedia: S&P 500 members", exc)
         if path.exists():
             log.warning("Using the saved S&P 500 list", exc_info=True)
             return pd.read_parquet(path)
@@ -55,7 +72,12 @@ def members() -> pd.DataFrame:
 
 @ttl_cache(5 * 60)
 def quotes() -> dict[str, dict]:
-    """Latest quote for every US-listed company worth over $1bn, in about ten requests."""
+    """Latest quote for every US-listed company worth over $1bn. If Yahoo is down, the last ones saved."""
+    return feeds.with_copy(f"{YAHOO}: quotes", "quotes", _fetch_quotes)
+
+
+def _fetch_quotes() -> dict[str, dict]:
+    """About ten requests of 250 companies each."""
     q = yf.EquityQuery
     query = q(
         "and",
@@ -73,7 +95,7 @@ def quotes() -> dict[str, dict]:
         rows = page.get("quotes", [])
         if not rows:
             break
-        out.update({r["symbol"]: r for r in rows})
+        out.update({r["symbol"]: {k: r[k] for k in QUOTE_FIELDS if k in r} for r in rows})
         offset += 250
     if not out:
         raise DataUnavailable("no quotes returned")
@@ -101,9 +123,17 @@ def history() -> dict[str, pd.DataFrame]:
             saved = datetime.fromtimestamp(min(p.stat().st_mtime for p in paths.values()), NY)
             if saved > last_close_time(datetime.now(NY)):
                 return {f: pd.read_parquet(p) for f, p in paths.items()}
-        raw = yf.download(members()["symbol"].tolist(), period="2y", auto_adjust=False, progress=False, threads=8)
-        if raw.empty:
-            raise DataUnavailable("no price history returned")
+        try:
+            raw = yf.download(members()["symbol"].tolist(), period="2y", auto_adjust=False, progress=False, threads=8)
+            if raw.empty or raw["Close"].iloc[-5:].isna().all().mean() > 0.2:
+                raise DataUnavailable("no price history for many of the stocks")
+        except Exception as exc:
+            feeds.failed(f"{YAHOO}: price history", exc)
+            if not all(p.exists() for p in paths.values()):
+                raise
+            log.warning("Using the price history saved earlier", exc_info=True)
+            return {f: pd.read_parquet(p) for f, p in paths.items()}
+        feeds.worked(f"{YAHOO}: price history")
         for f, p in paths.items():
             raw[f].to_parquet(p)
         return {f: raw[f] for f in FIELDS}
@@ -135,16 +165,106 @@ def with_latest_quotes(hist: dict[str, pd.DataFrame], latest: dict[str, dict]) -
 @ttl_cache(30 * 60)
 def daily(symbol: str, years: int, adjusted: bool) -> pd.DataFrame:
     """Daily OHLCV for one stock. `adjusted` also folds in dividends; splits are always applied."""
-    df = yf.Ticker(symbol).history(period=f"{years}y", auto_adjust=adjusted)
-    df = df.dropna(subset=["Open", "High", "Low", "Close"]) if not df.empty else df
-    if df.empty:
-        raise DataUnavailable(f"No price history found for {symbol}.")
+    path = feeds.SAVED / f"daily_{symbol}_{years}_{'adjusted' if adjusted else 'plain'}.parquet"
+    try:
+        df = yf.Ticker(symbol).history(period=f"{years}y", auto_adjust=adjusted)
+        df = df.dropna(subset=["Open", "High", "Low", "Close"]) if not df.empty else df
+        if df.empty:
+            raise DataUnavailable(f"No price history found for {symbol}.")
+    except Exception as exc:
+        if path.exists():
+            feeds.failed(f"{YAHOO}: price history", exc)
+            log.warning("Using the history saved earlier for %s", symbol, exc_info=True)
+            return pd.read_parquet(path)
+        if not isinstance(exc, DataUnavailable):
+            feeds.failed(f"{YAHOO}: price history", exc)
+        raise
     df.index = df.index.tz_localize(None).normalize()
+    feeds.worked(f"{YAHOO}: price history")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    df.to_parquet(path)
     return df
 
 
-@ttl_cache(30 * 60)
+def price_day(price_time: float) -> datetime:
+    return datetime.fromtimestamp(price_time, NY)
+
+
+def is_behind(price_time: float | None, closes: int = 1, now: datetime | None = None) -> bool:
+    """Whether a price is from before the last market close, or before an earlier one.
+
+    Exchange holidays are not modelled, so one close behind can be normal. Two cannot, outside of
+    two holidays in a row.
+    """
+    if not price_time:
+        return True
+    close = last_close_time(now or datetime.now(NY))
+    for _ in range(closes - 1):
+        close = last_close_time(close - timedelta(minutes=1))
+    return price_day(price_time).date() < close.date()
+
+
+@ttl_cache(12 * 3600)
+def backup_quote(symbol: str) -> dict:
+    """The last daily price from a second provider. Free keys allow 25 requests a day, so it is kept for 12 hours."""
+    key = setting("ALPHA_VANTAGE_KEY")
+    if not key:
+        raise DataUnavailable("no backup source is set up")
+    params = {"function": "GLOBAL_QUOTE", "symbol": symbol, "apikey": key}
+    try:
+        answer = requests.get("https://www.alphavantage.co/query", params=params, timeout=15).json()
+    except (requests.RequestException, ValueError):
+        # The original error contains the address, and so the key.
+        feeds.failed(f"{BACKUP}: backup prices", "did not respond")
+        raise DataUnavailable("the backup source did not respond") from None
+    q = answer.get("Global Quote")
+    if q is None:
+        feeds.failed(f"{BACKUP}: backup prices", "refused the request; the key or its daily limit may be the reason")
+        raise DataUnavailable("the backup source refused the request")
+    if not q:
+        raise DataUnavailable(f"the backup source does not know {symbol}")
+    feeds.worked(f"{BACKUP}: backup prices")
+    close = datetime.strptime(q["07. latest trading day"], "%Y-%m-%d").replace(hour=16, tzinfo=NY)
+    return {
+        "price": float(q["05. price"]),
+        "price_time": close.timestamp(),
+        "change_pct": float(q["10. change percent"].rstrip("%")),
+        "price_source": BACKUP,
+    }
+
+
+def freshest(quote: dict | None, symbol: str) -> dict:
+    """The given quote, or the backup source's if that one is newer. Marks a price that is clearly old."""
+    if quote is None or is_behind(quote["price_time"]):
+        try:
+            backup = backup_quote(symbol)
+        except DataUnavailable:
+            backup = None
+        if backup and (quote is None or backup["price_time"] > (quote["price_time"] or 0)):
+            quote = {"name": symbol, "market_cap": None, **(quote or {}), **backup}
+            # These were worked out from the older price.
+            quote |= {k: None for k in ("market_cap", "pe") if k in quote}
+    if quote is None:
+        raise DataUnavailable(f"No price is available for {symbol} right now.")
+    return {**quote, "old": is_behind(quote["price_time"], closes=2)}
+
+
+@ttl_cache(10 * 60)
 def profile(symbol: str) -> dict:
+    try:
+        saved = feeds.with_copy(
+            f"{YAHOO}: company profiles", f"profile_{symbol}", lambda: _fetch_profile(symbol), (DataUnavailable,)
+        )
+    except DataUnavailable:
+        raise
+    except Exception:
+        log.warning("No profile for %s", symbol, exc_info=True)
+        blank = ("sector", "industry", "summary", "currency", "pe", "high_52w", "low_52w")
+        return {"symbol": symbol, **dict.fromkeys(blank), "news": [], **freshest(None, symbol)}
+    return freshest(saved, symbol)
+
+
+def _fetch_profile(symbol: str) -> dict:
     ticker = yf.Ticker(symbol)
     info = ticker.info or {}
     if not info.get("regularMarketPrice"):
@@ -174,6 +294,7 @@ def profile(symbol: str) -> dict:
         "currency": info.get("financialCurrency") or info.get("currency"),
         "price": info.get("regularMarketPrice"),
         "price_time": info.get("regularMarketTime"),
+        "price_source": YAHOO,
         "change_pct": info.get("regularMarketChangePercent"),
         "market_cap": info.get("marketCap"),
         "pe": info.get("trailingPE"),

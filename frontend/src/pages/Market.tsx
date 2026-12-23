@@ -3,7 +3,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { Change, Failed, Loading } from "../components/Bits";
 import { MarketMap } from "../components/MarketMap";
 import { DEMO, type Filters, type Market as MarketData, request, type Row, type Screen, useApi } from "../lib/api";
-import { compact, day, money, number, percent } from "../lib/format";
+import { compact, day, moment, money, number, percent } from "../lib/format";
 
 type Choice = { value: string; label: string; min?: number; max?: number };
 const CHOICES: { field: keyof Row; label: string; help: string; options: Choice[] }[] = [
@@ -285,12 +285,10 @@ export function Market() {
       <header className="page-head">
         <h1>{DEMO ? `${data.rows.length} large US companies` : "S&P 500"}</h1>
         <p>
+          {data.old && <strong className="change down">These prices are out of date. </strong>}
           {DEMO
-            ? "Simulated prices, saved on "
-            : data.market_open
-              ? "Market open. Prices may be delayed. Last trade "
-              : "Market closed. Last trade "}
-          {day(data.as_of)}
+            ? `Simulated prices, saved on ${day(data.as_of)}`
+            : `${data.market_open ? "Market open. Prices may be delayed" : "Market closed"}. Last trade ${moment(data.as_of)}`}
         </p>
       </header>
       <MarketMap rows={data.rows} matches={matches} />

@@ -1,7 +1,6 @@
 """Turns prices and quotes into one row per stock, and filters those rows."""
 
 import math
-from datetime import datetime
 
 import pandas as pd
 
@@ -66,7 +65,8 @@ def snapshot() -> dict:
     rows = build_rows(market.members(), hist, latest)
     times = [q["regularMarketTime"] for q in latest.values() if q.get("regularMarketTime")]
     return {
-        "as_of": datetime.fromtimestamp(max(times), market.NY).isoformat(),
+        "as_of": market.price_day(max(times)).isoformat(),
+        "old": market.is_behind(max(times), closes=2),
         "market_open": any(q.get("marketState") == "REGULAR" for q in list(latest.values())[:20]),
         "rows": rows,
     }
