@@ -16,6 +16,7 @@ import yfinance as yf
 from . import feeds, market
 from .cache import ttl_cache
 from .config import sec_identity
+from .filed import events_of, filing_url
 from .screener import clean
 
 log = logging.getLogger(__name__)
@@ -82,37 +83,9 @@ YAHOO = {
     "cash": "Cash And Cash Equivalents",
     "debt": "Total Debt",
 }
+
+
 # Standard names for the numbered sections of an 8-K, in plain words.
-ITEMS_8K = {
-    "1.01": "Signed a major agreement",
-    "1.02": "Ended a major agreement",
-    "1.03": "Entered bankruptcy",
-    "1.05": "Reported a cybersecurity incident",
-    "2.01": "Completed a purchase or sale of assets",
-    "2.02": "Reported results",
-    "2.03": "Took on a major financial obligation",
-    "2.04": "Triggered early repayment of a debt",
-    "2.05": "Announced restructuring costs",
-    "2.06": "Wrote down asset values",
-    "3.01": "Received a stock exchange delisting notice",
-    "3.02": "Sold unregistered shares",
-    "3.03": "Changed shareholders' rights",
-    "4.01": "Changed auditor",
-    "4.02": "Said past financials should not be relied on",
-    "5.01": "Changed who controls the company",
-    "5.02": "Changed directors or executives",
-    "5.03": "Changed its bylaws or fiscal year",
-    "5.07": "Reported shareholder vote results",
-    "7.01": "Shared information with investors",
-    "8.01": "Reported another event",
-}
-
-
-def filing_url(cik: int, accession: str) -> str:
-    folder = accession.replace("-", "")
-    return f"https://www.sec.gov/Archives/edgar/data/{cik}/{folder}/{accession}-index.htm"
-
-
 def split_factor(splits: pd.Series, after: date) -> float:
     """How many of today's shares one share became, counting splits after the given date."""
     later = splits[[d.date() > after for d in splits.index]] if len(splits) else splits
@@ -428,22 +401,18 @@ def latest_pair(data: dict) -> list[dict]:
 
 
 def recent_filings(company, limit: int = 6) -> list[dict]:
-    out = []
     # The latest thousand or so are enough. Banks have many thousands more, which take 30 seconds.
-    latest = company.get_filings(form=["8-K", "10-Q", "10-K"], amendments=False, trigger_full_load=False)
-    for f in latest.head(limit):
-        codes = [c.strip() for c in (getattr(f, "items", "") or "").split(",")]
-        events = [ITEMS_8K[c] for c in codes if c in ITEMS_8K]
-        names = {"10-Q": "Quarterly report", "10-K": "Annual report"}
-        out.append(
-            {
-                "form": f.form,
-                "filed": str(f.filing_date),
-                "events": events or [names.get(f.form, "Reported an event")],
-                "url": filing_url(company.cik, f.accession_no),
-            }
-        )
-    return out
+    forms = ["8-K", "10-Q", "10-K", "NT 10-Q", "NT 10-K"]
+    latest = company.get_filings(form=forms, amendments=False, trigger_full_load=False)
+    return [
+        {
+            "form": f.form,
+            "filed": str(f.filing_date),
+            "events": events_of(f),
+            "url": filing_url(company.cik, f.accession_no),
+        }
+        for f in (latest.head(limit) if latest else [])
+    ]
 
 
 @ttl_cache(6 * 3600)

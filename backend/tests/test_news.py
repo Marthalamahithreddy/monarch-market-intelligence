@@ -2,7 +2,7 @@ from datetime import datetime, timedelta
 
 import pytest
 
-from app import alerts, events, insiders, market, news, portfolio, watchlist
+from app import alerts, events, insiders, market, news, portfolio, signs, watchlist
 
 TODAY = datetime.now(market.NY)
 DAY = TODAY.date().isoformat()
@@ -28,6 +28,7 @@ def sources(monkeypatch):
     monkeypatch.setattr(events, "safe_filings", lambda s: listed if s == "AAA" else [])
     buy = {"id": "b", "name": "Ann", "role": "CEO", "value": 2_000_000, "filed": DAY, "url": "u"}
     monkeypatch.setattr(insiders, "alerts_for", lambda s, _: [buy] if s == "OWN" else [])
+    monkeypatch.setattr(signs, "since", lambda *_: [])
     wrong = {"id": "journal", "symbol": "AAA", "at": f"{OLD}T09:00:00", "words": "Debt grew"}
     monkeypatch.setattr(alerts, "proved_wrong", lambda _: [wrong])
 

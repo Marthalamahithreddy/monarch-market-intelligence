@@ -63,6 +63,11 @@ export function moment(time: string | number): string {
   return `${text} New York time`;
 }
 
+/** A time within the trading day in New York: 3:55 PM */
+export function hour(time: number): string {
+  return new Date(time * 1000).toLocaleTimeString("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" });
+}
+
 export const LINES: Record<Line, { label: string; kind: "money" | "percent" | "count" | "each" }> = {
   revenue: { label: "Revenue", kind: "money" },
   revenue_growth: { label: "Revenue growth", kind: "percent" },

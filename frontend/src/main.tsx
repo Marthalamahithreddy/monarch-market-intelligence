@@ -4,6 +4,7 @@ import { lazy, StrictMode, Suspense, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, HashRouter, Link, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { Loading } from "./components/Bits";
+import { Clocks } from "./components/Clocks";
 import { Sidebar } from "./components/Sidebar";
 import { DEMO } from "./lib/api";
 import { WatchProvider } from "./lib/watch";
@@ -69,6 +70,7 @@ function App() {
               <a href={CODE}>See the code</a>
             </p>
           )}
+          <Clocks />
           <main id="main" tabIndex={-1}>
             <Suspense fallback={<Loading>Loading.</Loading>}>
 <Routes>
@@ -96,15 +98,12 @@ function App() {
           </main>
           <footer>
             <span>
-              For research and learning only, not investment advice.{" "}
-            {DEMO
-              ? "Prices, returns and valuations in this demo are simulated and say nothing about the real companies' shares."
-              : "Prices come from Yahoo Finance and can be delayed or wrong."}{" "}
-            This app cannot place trades. <Link to="/name">Why Monarch?</Link> {!DEMO && <Link to="/status">Data status</Link>}
+              Not investment advice.{" "}
+              {DEMO ? "Prices, returns and valuations here are simulated." : "Prices can be delayed or wrong."}
             </span>
-            <span>
-              Charts: TradingView Lightweight Charts, copyright 2025 <a href="https://www.tradingview.com/">TradingView, Inc.</a>
-            </span>
+            <Link to="/name">Why Monarch?</Link>
+            {!DEMO && <Link to="/status">Data status</Link>}
+            <a href="https://www.tradingview.com/">Charts by TradingView</a>
           </footer>
         </div>
       </div>

@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { Change, Failed, Loading } from "../components/Bits";
 import { LineChart, type Series } from "../components/LineChart";
 import { Reason } from "../components/Reason";
+import { Waiting } from "../components/Skeleton";
 import { DEMO, type Holding, type Import, type Portfolio as Data, request, type Trade, useApi } from "../lib/api";
 import { day, moment, money, number, percent } from "../lib/format";
 
@@ -431,7 +432,11 @@ export function Portfolio() {
     document.title = "Portfolio | MMI";
   }, []);
   if (!data) {
-    return error ? <Failed message={error} retry={reload} /> : <Loading>Working out your portfolio.</Loading>;
+    return error ? (
+      <Failed message={error} retry={reload} />
+    ) : (
+      <Waiting heading="Portfolio" note="Working out your portfolio." />
+    );
   }
 
   async function remove(path: string) {

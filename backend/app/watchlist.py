@@ -90,7 +90,7 @@ def big_moves(close: pd.Series, day: pd.Timestamp, price: float, change: float |
 
 
 def _stock(symbol: str, threshold: float) -> tuple[dict, list[dict]]:
-    empty = {"symbol": symbol, "name": symbol, "price": None, "change_pct": None, "month_pct": None}
+    empty = {"symbol": symbol, "name": symbol, "price": None, "change_pct": None, "month_pct": None, "month": []}
     empty |= {"market_cap": None, "day": None, "big": False, "price_time": None, "price_source": None, "old": False}
     try:
         q = latest_quote(symbol)
@@ -118,6 +118,7 @@ def _stock(symbol: str, threshold: float) -> tuple[dict, list[dict]]:
     past = close[close.index < day]
     if len(past) >= MONTH:
         row["month_pct"] = clean(float((q["price"] / past.iloc[-MONTH] - 1) * 100))
+        row["month"] = [round(float(c), 4) for c in past.iloc[-MONTH:]] + [q["price"]]
     moves = big_moves(close, day, q["price"], change, threshold)
     return row, [{"symbol": symbol, "name": row["name"], **m} for m in moves]
 

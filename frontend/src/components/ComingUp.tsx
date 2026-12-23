@@ -6,15 +6,30 @@ import { Failed, Loading } from "./Bits";
 
 const HOURS = { before: ", before the market opens", after: ", after the market closes" };
 
-/** The day, and how sure it is. An expected date never shows an hour. */
+/** The day, and how sure it is, which opens the source. An expected date never shows an hour. */
 export function ResultsDate({ of: r, full = false }: { of: NextResults; full?: boolean }) {
+  const sure = r.confirmed ? "confirmed" : "expected";
+  const look = r.confirmed ? "sure" : "sure not";
   return (
     <>
       <time dateTime={r.date!}>
         {full ? day(r.date!) : weekday(r.date!)}
         {r.confirmed && r.time && HOURS[r.time]}
       </time>{" "}
-      <span className={r.confirmed ? "sure" : "sure not"}>{r.confirmed ? "Confirmed" : "Expected"}</span>
+      {DEMO ? (
+        <span className={look}>{sure}</span> // a made-up date has no source
+      ) : (
+        <a
+          className={look}
+          href={`https://finance.yahoo.com/quote/${encodeURIComponent(r.symbol)}/`}
+          target="_blank"
+          rel="noreferrer"
+          title={`${r.symbol} on Yahoo Finance`}
+        >
+          {sure}
+          <span className="hidden">, see {r.symbol} on Yahoo Finance</span>
+        </a>
+      )}
     </>
   );
 }

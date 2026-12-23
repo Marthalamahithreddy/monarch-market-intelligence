@@ -1,5 +1,6 @@
 /** Answers the app's requests from saved files, so the public demo needs no server. */
-import type { Backtest, Changes, Compared, Filters, Financials, Insiders, Market, News, NewsItem, NextResults, Note, Price, Profile, Row, Screen, Upcoming, Watchlist } from "./api";
+import type { Backtest, Changes, Compared, Financials, Insiders, Market, News, NewsItem, NextResults, Note, Price, Profile, Row, Screen, Signs, Upcoming, Watchlist } from "./api";
+import { matching } from "./filters";
 
 type Saved = { profile: Profile; prices: Price[]; financials: Financials };
 
@@ -20,19 +21,6 @@ const company = (symbol: string) =>
   file<Saved>(`company/${symbol}`, `${symbol} is not in this demo. The full app covers every US-listed company.`);
 
 /** The same rules as apply_filters() in the Python backend. */
-function matching(rows: Row[], filters: Filters): string[] {
-  return rows
-    .filter((row) => !filters.sectors.length || filters.sectors.includes(row.sector))
-    .filter((row) =>
-      Object.entries(filters.ranges).every(([field, { min, max }]) => {
-        if (min == null && max == null) return true;
-        const value = row[field as keyof Row] as number | null;
-        return value != null && (min == null || value >= min) && (max == null || value <= max);
-      }),
-    )
-    .map((row) => row.symbol);
-}
-
 const WATCHED = "mmi-demo-watchlist";
 type Watched = { symbols: string[]; threshold: number };
 function watched(): Watched {
@@ -68,6 +56,7 @@ async function watchlist(): Promise<Watchlist> {
         price: profile.price,
         change_pct: profile.change_pct,
         month_pct: (profile.price / prices[last - 21].close - 1) * 100,
+        month: prices.slice(-22).map((p) => p.close),
         market_cap: profile.market_cap,
         day: prices[last].date,
         big: Math.abs(change(last)) >= threshold,
@@ -89,13 +78,17 @@ async function news(): Promise<News> {
     return { id: `${m.symbol} ${m.date} ${up ? "up" : "down"}`, kind: "move", symbol: m.symbol, text, at: m.date, url: null };
   });
   for (const { symbol } of stocks) {
-    const [changes, insiders] = await Promise.all([
+    const [changes, insiders, signs] = await Promise.all([
       file<Changes>(`changes/${symbol}`).catch(() => null),
       file<Insiders>(`insiders/${symbol}`).catch(() => null),
+      file<Signs>(`signs/${symbol}`).catch(() => null),
     ]);
     for (const { now } of changes?.reports ?? []) {
       const text = now.form === "10-K" ? "Published an annual report" : "Published a quarterly report";
       items.push({ id: now.url, kind: "report", symbol, text, at: now.filed, url: now.url });
+    }
+    for (const s of signs?.signs ?? []) {
+      items.push({ id: s.id, kind: "sign", symbol, text: s.title, at: s.filed, url: s.url });
     }
     for (const b of insiders?.buys ?? []) {
       if (b.value < 100_000 || b.planned) continue;
@@ -103,7 +96,7 @@ async function news(): Promise<News> {
       items.push({ id: `insider ${b.id}`, kind: "insider", symbol, text, at: b.filed, url: b.url });
     }
   }
-  const recent = items.filter((i) => i.at >= since).sort((a, b) => b.at.localeCompare(a.at));
+  const recent = items.filter((i) => i.at >= since).sort((a, b) => Number(b.kind === "sign") - Number(a.kind === "sign") || b.at.localeCompare(a.at));
   return { until, items: recent, complete: true };
 }
 
@@ -146,6 +139,7 @@ export async function demoRequest(path: string, options: RequestInit): Promise<u
     if (part === "changes") {
       return file(`changes/${id}`, `The demo has no saved comparison for ${id}. The full app covers US-listed companies.`);
     }
+    if (part === "signs") return file(`signs/${id}`, `The demo has no saved warning signs for ${id}.`);
     if (part === "insiders") return file(`insiders/${id}`, `The demo has no insider filings for ${id}.`);
     const data = await company(id);
     return part === "prices" ? data.prices : part === "financials" ? data.financials : data.profile;
@@ -186,7 +180,6 @@ export async function demoRequest(path: string, options: RequestInit): Promise<u
     }
     return watchlist();
   }
-  if (area === "screen") return { symbols: matching(await rows(), body) };
   if (area === "screens") {
     if (options.method === "DELETE") return store(saved().filter((s) => s.id !== Number(id)));
     if (options.method === "POST") {
@@ -194,7 +187,7 @@ export async function demoRequest(path: string, options: RequestInit): Promise<u
         id: Date.now(),
         name: body.name.trim(),
         filters: body.filters,
-        matches: matching(await rows(), body.filters),
+        matches: matching(await rows(), body.filters).map((r) => r.symbol),
         entered: [],
         departed: [],
         changed_at: null,

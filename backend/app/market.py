@@ -23,7 +23,7 @@ from pandas.tseries.holiday import (
     sunday_to_monday,
 )
 
-from . import feeds
+from . import about, feeds
 from .cache import ttl_cache
 from .config import DATA, setting
 
@@ -288,6 +288,18 @@ def freshest(quote: dict | None, symbol: str) -> dict:
     return {**quote, "old": is_behind(quote["price_time"], closes=2)}
 
 
+# Yahoo's codes. Nasdaq has three tiers, which nobody outside it needs to tell apart.
+EXCHANGES = {
+    "NMS": "Nasdaq",
+    "NGM": "Nasdaq",
+    "NCM": "Nasdaq",
+    "NYQ": "NYSE",
+    "ASE": "NYSE American",
+    "PCX": "NYSE Arca",
+    "BTS": "Cboe",
+}
+
+
 @ttl_cache(10 * 60)
 def profile(symbol: str) -> dict:
     try:
@@ -298,9 +310,14 @@ def profile(symbol: str) -> dict:
         raise
     except Exception:
         log.warning("No profile for %s", symbol, exc_info=True)
-        blank = ("sector", "industry", "summary", "currency", "pe", "high_52w", "low_52w")
+        blank = ("exchange", "sector", "industry", "about", "currency", "pe", "high_52w", "low_52w")
         return {"symbol": symbol, **dict.fromkeys(blank), "news": [], **freshest(None, symbol)}
-    return freshest(saved, symbol)
+    saved = dict(saved)
+    text, place = saved.pop("summary", None), saved.pop("place", None)
+    described = about.sort(text, saved["name"], saved.get("fund", False))
+    if described and not described["base"]:
+        described["base"] = place
+    return freshest({**saved, "about": described}, symbol)
 
 
 def _fetch_profile(symbol: str) -> dict:
@@ -327,9 +344,14 @@ def _fetch_profile(symbol: str) -> dict:
     return {
         "symbol": symbol,
         "name": info.get("longName") or info.get("shortName") or symbol,
+        "exchange": EXCHANGES.get(info.get("exchange"), info.get("fullExchangeName")),
         "sector": info.get("sector"),
         "industry": info.get("industry"),
         "summary": info.get("longBusinessSummary"),
+        "fund": info.get("quoteType") in ("ETF", "MUTUALFUND"),
+        "place": ", ".join(filter(None, (info.get("city"), info.get("state") or info.get("country")))) or None,
+        "employees": info.get("fullTimeEmployees"),
+        "website": site if (site := info.get("website") or "").startswith(("https://", "http://")) else None,
         "currency": info.get("financialCurrency") or info.get("currency"),
         "price": info.get("regularMarketPrice"),
         "price_time": info.get("regularMarketTime"),

@@ -1,5 +1,24 @@
 # Changelog
 
+## v1.4.0
+
+- **Warning signs:** company pages list five serious events from SEC filings, each with its date, the company's own words and a link: past results withdrawn, a late report, a stock exchange problem, an auditor resigning, and an auditor's doubt that the company can stay in business. A late report is marked once it arrives.
+- **Warning alerts** by Telegram or email, and in "Since you last looked", for companies you follow or own.
+- **Better price chart:** adds the last day, 5 days, 1 month and the year so far. The line is blue above the starting price and orange below it, with a dashed line at the start and the latest price on the axis.
+- **Against the S&P 500:** company pages compare the stock's return with the market's over this year, 1, 3 and 5 years.
+- **Profit against forecasts:** the last eight results next to what analysts expected, and the forecast for the next one.
+- **Watchlist charts:** a small chart of the past month beside each stock.
+- **Better filters:** they now sit above the map with the number of matches beside them. Each opens finer steps that show how many companies they leave, and takes your own range. You can choose several sectors. If nothing matches, a message says so and offers the filter to remove. Results are instant.
+- **Less scrolling:** smaller headings and tighter spacing on every page. The market map fits the window, and a company's price chart shows without scrolling, on phones too.
+- **Clearer company descriptions:** one sentence and a few facts, such as the year it was founded, where it is based and how many people work there. The rest is sorted into products, divisions, brands, customers and places, and opens with a click.
+- **Exchange:** company pages say whether a stock is listed on Nasdaq, the NYSE or elsewhere.
+- **Results dates** link straight to the stock's page on Yahoo Finance, where they come from.
+- **Clock:** the time at the top right of every page. In Settings, show up to four places by city, state or country, name them, and choose 12 or 24 hours, seconds and the date, or turn it off. Stock times stay on New York time.
+- **Loading:** the market, company, watchlist and portfolio pages show their shape while prices load, instead of an empty panel.
+- **Simpler market map:** the dark panel behind it is gone, so it lines up with the rest of the page. The text at the bottom of every page is down to one line.
+- **Fixed:** a company that chose to move to another stock exchange, or left one in a merger, is no longer described as having received a delisting notice.
+- **Fixed:** notices that a report will be late were missing from filings and alerts.
+
 ## v1.3.0
 
 - **Insider buying:** company pages show when executives and directors bought shares, with a mark on the price chart and a link to each SEC filing. Awards, gifts and tax sales are filtered out.

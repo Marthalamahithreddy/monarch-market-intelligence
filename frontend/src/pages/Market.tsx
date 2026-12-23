@@ -1,110 +1,13 @@
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { Change, Failed, Loading } from "../components/Bits";
+import { Change, Failed } from "../components/Bits";
+import { FilterBar } from "../components/FilterBar";
 import { MarketMap } from "../components/MarketMap";
+import { NoMatch } from "../components/NoMatch";
+import { Ghost, GhostRows } from "../components/Skeleton";
 import { DEMO, type Filters, type Market as MarketData, request, type Row, type Screen, useApi } from "../lib/api";
+import { active, matching, toFilters, toParams } from "../lib/filters";
 import { compact, day, moment, money, number, percent } from "../lib/format";
-
-type Choice = { value: string; label: string; min?: number; max?: number };
-const CHOICES: { field: keyof Row; label: string; help: string; options: Choice[] }[] = [
-  {
-    field: "market_cap",
-    label: "Company value",
-    help: "Share price times the number of shares",
-    options: [
-      { value: "mega", label: "Over $200B", min: 2e11 },
-      { value: "large", label: "$50B to $200B", min: 5e10, max: 2e11 },
-      { value: "mid", label: "$10B to $50B", min: 1e10, max: 5e10 },
-      { value: "small", label: "Under $10B", max: 1e10 },
-    ],
-  },
-  {
-    field: "pe",
-    label: "Price to earnings",
-    help: "What you pay for $1 of the last year's profit",
-    options: [
-      { value: "low", label: "Under 15", max: 15 },
-      { value: "mid", label: "15 to 30", min: 15, max: 30 },
-      { value: "high", label: "Over 30", min: 30 },
-    ],
-  },
-  {
-    field: "change_pct",
-    label: "Today",
-    help: "Change since the previous close",
-    options: [
-      { value: "up", label: "Up over 2%", min: 2 },
-      { value: "down", label: "Down over 2%", max: -2 },
-    ],
-  },
-  {
-    field: "vs_sma50",
-    label: "50-day average",
-    help: "Price against its average of the last 50 trading days",
-    options: [
-      { value: "above", label: "Above", min: 0 },
-      { value: "below", label: "Below", max: 0 },
-    ],
-  },
-  {
-    field: "vs_sma200",
-    label: "200-day average",
-    help: "Price against its average of the last 200 trading days",
-    options: [
-      { value: "above", label: "Above", min: 0 },
-      { value: "below", label: "Below", max: 0 },
-    ],
-  },
-  {
-    field: "rsi14",
-    label: "Momentum (RSI)",
-    help: "0 to 100. Under 30 means it fell unusually fast, over 70 that it rose unusually fast",
-    options: [
-      { value: "low", label: "Under 30", max: 30 },
-      { value: "high", label: "Over 70", min: 70 },
-    ],
-  },
-  {
-    field: "rel_volume",
-    label: "Trading volume",
-    help: "Today's volume against a usual day",
-    options: [
-      { value: "busy", label: "1.5x usual or more", min: 1.5 },
-      { value: "very", label: "2x usual or more", min: 2 },
-    ],
-  },
-  {
-    field: "from_high",
-    label: "Below 1-year high",
-    help: "How far the price is under its highest point of the last year",
-    options: [
-      { value: "near", label: "Within 5%", min: -5 },
-      { value: "off20", label: "20% or more", max: -20 },
-      { value: "off40", label: "40% or more", max: -40 },
-    ],
-  },
-];
-
-function toFilters(params: URLSearchParams): Filters {
-  const ranges: Filters["ranges"] = {};
-  for (const { field, options } of CHOICES) {
-    const chosen = options.find((o) => o.value === params.get(field));
-    if (chosen) ranges[field] = { min: chosen.min ?? null, max: chosen.max ?? null };
-  }
-  const sector = params.get("sector");
-  return { sectors: sector ? [sector] : [], ranges };
-}
-
-function toParams(filters: Filters): URLSearchParams {
-  const params = new URLSearchParams();
-  if (filters.sectors[0]) params.set("sector", filters.sectors[0]);
-  for (const { field, options } of CHOICES) {
-    const range = filters.ranges[field];
-    const chosen = range && options.find((o) => (o.min ?? null) === range.min && (o.max ?? null) === range.max);
-    if (chosen) params.set(field, chosen.value);
-  }
-  return params;
-}
 
 const COLUMNS: { key: keyof Row; label: string; show: (r: Row) => React.ReactNode }[] = [
   { key: "price", label: "Price", show: (r) => money(r.price) },
@@ -278,112 +181,73 @@ function Day({ data }: { data: MarketData }) {
   );
 }
 
+/** The same heading while prices load. The last line says why it can take a while. */
+function DayWaiting() {
+  return (
+    <header className="page-head day">
+      <div>
+        <h1>
+          {`250 of 500 ${DEMO ? "large US stocks" : "S&P\u00a0500 stocks"} rose`.split(" ").map((word, i) => (
+            <Fragment key={i}>
+              <Ghost>{word}</Ghost>{" "}
+            </Fragment>
+          ))}
+        </h1>
+        <p role="status">
+          {DEMO ? "Loading companies." : "Loading 500 companies. The first load of the day takes about 30 seconds."}
+        </p>
+      </div>
+      <div aria-hidden="true">
+        <div className="breadth">
+          <i className="ghost" style={{ flexGrow: 1 }} />
+        </div>
+        <div className="breadth-key">
+          <Ghost>250 rose, 9 level</Ghost>
+          <Ghost>250 fell</Ghost>
+        </div>
+        <p>
+          <Ghost>Biggest moves: ABCD +10.0%, ABCD +10.0%</Ghost>
+        </p>
+      </div>
+    </header>
+  );
+}
+
 export function Market() {
   const { data, error, reload } = useApi<MarketData>("/market");
   const [params, setParams] = useSearchParams();
-  const [found, setFound] = useState<{ key: string; symbols: Set<string> } | null>(null);
-  const [failed, setFailed] = useState<string | null>(null);
   const key = params.toString();
   const filters = useMemo(() => toFilters(new URLSearchParams(key)), [key]);
-  const filtering = filters.sectors.length > 0 || Object.keys(filters.ranges).length > 0;
+  const filtering = active(filters).length > 0;
+  const rows = useMemo(() => (data ? matching(data.rows, filters) : []), [data, filters]);
+  const matches = useMemo(() => (filtering ? new Set(rows.map((r) => r.symbol)) : null), [filtering, rows]);
+  const change = (next: Filters) => setParams(toParams(next), { replace: true });
 
   useEffect(() => {
     document.title = "Market map and screener | MMI";
   }, []);
 
-  useEffect(() => {
-    setFailed(null);
-    if (!filtering || !data) return;
-    const abort = new AbortController();
-    request<{ symbols: string[] }>("/screen", {
-      method: "POST",
-      body: JSON.stringify(filters),
-      signal: abort.signal,
-    })
-      .then((r) => setFound({ key, symbols: new Set(r.symbols) }))
-      .catch((e: Error) => e.name !== "AbortError" && setFailed(e.message));
-    return () => abort.abort();
-  }, [filters, filtering, key, data]);
-
   if (error) return <Failed message={error} retry={reload} />;
-  if (!data) {
-    return (
-      <div className="wing wait">
-        <Loading>
-          {DEMO ? "Loading companies." : "Loading 500 companies. The first load of the day takes about 30 seconds."}
-        </Loading>
-      </div>
-    );
-  }
-
-  // While a new filter is loading, keep showing the previous matches.
-  const matches = filtering ? (found?.symbols ?? null) : null;
-  const checking = filtering && !failed && found?.key !== key;
-  const rows = matches ? data.rows.filter((r) => matches.has(r.symbol)) : data.rows;
-  const sectors = [...new Set(data.rows.map((r) => r.sector))].sort();
-  const set = (field: string, value: string) => {
-    const next = new URLSearchParams(params);
-    if (value) next.set(field, value);
-    else next.delete(field);
-    setParams(next, { replace: true });
-  };
-
   return (
     <>
-      <Day data={data} />
+      {data ? <Day data={data} /> : <DayWaiting />}
+      <FilterBar rows={data?.rows ?? null} filters={filters} onChange={change} />
       <MarketMap
-        rows={data.rows}
+        rows={data?.rows ?? null}
         matches={matches}
-        sector={sectors.find((s) => s === params.get("sector")) ?? null}
-        onSector={(s) => set("sector", s ?? "")}
+        sector={filters.sectors.length === 1 ? filters.sectors[0] : null}
+        onSector={(s) => change({ ...filters, sectors: s ? [s] : [] })}
       />
-      <form className="chips" aria-label="Filters" onSubmit={(e) => e.preventDefault()}>
-        <label className={params.get("sector") ? "on" : undefined}>
-          <span>Sector</span>
-          <select value={params.get("sector") ?? ""} onChange={(e) => set("sector", e.target.value)}>
-            <option value="">Any</option>
-            {sectors.map((s) => (
-              <option key={s}>{s}</option>
-            ))}
-          </select>
-        </label>
-        {CHOICES.map((c) => (
-          <label key={c.field} title={c.help} className={params.get(c.field) ? "on" : undefined}>
-            <span>{c.label}</span>
-            <select value={params.get(c.field) ?? ""} onChange={(e) => set(c.field, e.target.value)}>
-              <option value="">Any</option>
-              {c.options.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
-          </label>
-        ))}
-      </form>
-      <div className="results">
-        <p role="status">
-          {checking ? (
-            "Checking the filters."
-          ) : (
-            <>
-              <strong>{rows.length}</strong> {rows.length === 1 ? "company" : "companies"}
-              {filtering && (rows.length === 1 ? " matches" : " match")}
-            </>
-          )}
-        </p>
-        {filtering && (
-          <button type="button" className="link" onClick={() => setParams({}, { replace: true })}>
-            Clear filters
-          </button>
-        )}
-      </div>
-      {failed && <Failed message={failed} />}
-      <Screens filters={filters} filtering={filtering} />
-      {rows.length ? (
+      {data && <Screens filters={filters} filtering={filtering} />}
+      {!data ? (
+        <GhostRows count={12} />
+      ) : rows.length ? (
         <Table rows={rows} />
       ) : (
-        <p className="notice">No company passes every filter. Set one of them back to Any.</p>
+        <>
+          <p className="notice">No company matches every filter.</p>
+          <NoMatch rows={data.rows} filters={filters} onChange={change} />
+        </>
       )}
     </>
   );

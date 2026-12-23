@@ -2,16 +2,14 @@ import { type Earnings, type NextResults, useApi } from "../lib/api";
 import { day, moment, percent } from "../lib/format";
 import { Change, Failed, Loading } from "./Bits";
 import { ResultsDate } from "./ComingUp";
+import { Forecasts } from "./Forecasts";
 
 function Next({ of: r }: { of: NextResults }) {
   if (!r.date) return <p className="next-results">No date is known yet for the next results.</p>;
   return (
     <p className="next-results">
       Next results: <ResultsDate of={r} full />
-      <span className="fine">
-        {r.confirmed ? "According to Yahoo Finance." : "An estimate from Yahoo Finance, which can change."}
-        {r.old && ` Last checked ${moment(r.checked)}.`}
-      </span>
+      {r.old && <span className="fine">Last checked {moment(r.checked)}.</span>}
     </p>
   );
 }
@@ -39,6 +37,7 @@ export function AfterEarnings({ symbol }: { symbol: string }) {
             The stock rose the day after {data.rose} of its last {data.reports.length} results.
             {data.typical != null && ` The typical move that day was ${percent(data.typical)}, up or down.`}
           </p>
+          <Forecasts rows={data.forecasts} />
           <div className="scroll" tabIndex={0} role="region" aria-label="Moves after results">
             <table className="ledger narrow">
               <thead>

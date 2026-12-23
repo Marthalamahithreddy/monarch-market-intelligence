@@ -1,7 +1,7 @@
 """Builds the data for the public demo. Run: uv run python make_demo.py
 
-With --changes, only the report comparisons are rebuilt, and with --insiders only the insider purchases.
-Both come from SEC filings and publish no Yahoo prices.
+With --changes, only the report comparisons are rebuilt, with --insiders only the insider purchases, and with
+--signs only the warning signs. All three come from SEC filings and publish no Yahoo prices.
 
 Company financials are real and come from SEC filings, which are public. Prices are SIMULATED, because
 Yahoo's may not be republished. Everything else is the output of the real app code, run on those inputs.
@@ -20,7 +20,7 @@ import numpy as np
 import pandas as pd
 from fastapi.testclient import TestClient
 
-from app import changes, config, financials, insiders, journal, main, market, portfolio, strategy, watchlist
+from app import changes, config, financials, insiders, journal, main, market, portfolio, signs, strategy, watchlist
 
 OUT = config.ROOT / "frontend" / "demo-data" / "demo"
 YEARS = 10
@@ -53,6 +53,9 @@ NOTES = {
     ),
     "KO": ("Steady sales and dividends.", [("revenue", 0), ("debt", 25)]),
 }
+NASDAQ = set(
+    "AAPL MSFT NVDA AVGO AMD CSCO TXN ADBE GOOGL META NFLX AMZN TSLA WMT COST PEP SBUX AMGN HON".split()
+)  # the others are on the NYSE
 TESTS = ["AAPL", "MSFT", "NVDA", "AMZN", "TSLA", "JPM", "JNJ", "KO", "WMT", "XOM", "CAT", "DIS"]
 
 
@@ -133,9 +136,10 @@ def install(companies: pd.DataFrame, bars: dict[str, pd.DataFrame], annual: dict
         return {
             "symbol": symbol,
             "name": names.loc[symbol, "name"],
+            "exchange": "Nasdaq" if symbol in NASDAQ else "NYSE",
             "sector": names.loc[symbol, "sector"],
             "industry": names.loc[symbol, "industry"],
-            "summary": None,
+            "about": None,
             "currency": "USD",
             "price": q["regularMarketPrice"],
             "price_time": q["regularMarketTime"],
@@ -210,6 +214,20 @@ def write_insiders(found: dict[str, dict]) -> None:
     print(f"{sum(len(d['buys']) for d in found.values())} insider purchases at {len(found)} companies")
 
 
+def build_signs() -> None:
+    if not config.sec_identity():
+        sys.exit("Set SEC_IDENTITY in .env first: the warning signs come from the SEC.")
+    symbols = company_list()["symbol"]
+    with ThreadPoolExecutor(2) as pool:
+        found = dict(zip(symbols, pool.map(signs.signs, symbols), strict=True))
+    folder = OUT / "signs"
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+    for symbol, data in found.items():
+        (folder / f"{symbol}.json").write_text(json.dumps(data, separators=(",", ":")))
+    print(f"{sum(len(d['signs']) for d in found.values())} warning signs at {len(found)} companies")
+
+
 def build() -> None:
     if not config.sec_identity():
         sys.exit("Set SEC_IDENTITY in .env first: the demo's financials come from the SEC.")
@@ -277,7 +295,10 @@ def build() -> None:
 if __name__ == "__main__":
     if "--insiders" in sys.argv:
         write_insiders(read_insiders())
+    elif "--signs" in sys.argv:
+        build_signs()
     else:
         if "--changes" not in sys.argv:
             build()
+            build_signs()
         build_changes()

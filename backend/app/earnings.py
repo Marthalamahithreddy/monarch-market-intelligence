@@ -24,13 +24,41 @@ MONTH = 21  # trading days
 SAME = timedelta(days=5)  # a company has four business days to file what it announced
 
 
-def listed(symbol: str) -> list[datetime]:
-    """Yahoo's list of results dates, past and to come, newest first."""
+@ttl_cache(60)
+def _table(symbol: str) -> dict[datetime, tuple[float | None, float | None]]:
+    """Yahoo's results dates, each with the profit per share expected and reported."""
     YfData.cache_get.cache_clear()  # yfinance would repeat its first answer until the app restarts
     found = yf.Ticker(symbol).get_earnings_dates(limit=16)
-    return sorted(
-        {d.to_pydatetime().astimezone(market.NY) for d in found.index} if found is not None else (), reverse=True
-    )
+    if found is None:
+        return {}
+    pairs = zip(found["EPS Estimate"], found["Reported EPS"], strict=True)
+    return {
+        d.to_pydatetime().astimezone(market.NY): (clean(e), clean(r))
+        for d, (e, r) in zip(found.index, pairs, strict=True)
+    }
+
+
+def listed(symbol: str) -> list[datetime]:
+    """Yahoo's list of results dates, past and to come, newest first."""
+    return sorted(_table(symbol), reverse=True)
+
+
+def forecasts(table: dict[datetime, tuple[float | None, float | None]], now: datetime) -> list[dict]:
+    """The last results that had a forecast, oldest first, and then the next forecast if there is one."""
+    past: list[dict] = []
+    coming = None
+    for d in sorted(table, reverse=True):
+        expected, reported = table[d]
+        if expected is None:
+            continue
+        row = {"date": d.date().isoformat(), "expected": expected, "reported": reported}
+        if d > now:
+            coming = row | {"reported": None}  # the nearest one is met last
+        elif reported is not None and (
+            not past or date.fromisoformat(past[-1]["date"]) - d.date() > timedelta(days=20)
+        ):
+            past.append(row)
+    return past[:REPORTS][::-1] + ([coming] if coming and past else [])
 
 
 def _dates(symbol: str) -> list[datetime]:
@@ -132,4 +160,5 @@ def earnings(symbol: str) -> dict:
         "rose": sum(m > 0 for m in moves),
         "typical": median(abs(m) for m in moves) if moves else None,
         "market": portfolio.MARKET[1],
+        "forecasts": forecasts(_table(symbol), datetime.now(market.NY)),
     }

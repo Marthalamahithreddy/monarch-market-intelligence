@@ -12,7 +12,7 @@ from email.message import EmailMessage
 
 import requests
 
-from . import events, feeds, insiders, journal, market, portfolio, upcoming, watchlist
+from . import events, feeds, insiders, journal, market, portfolio, signs, upcoming, watchlist
 from .config import setting
 
 log = logging.getLogger(__name__)
@@ -171,6 +171,26 @@ def _insider_buys(symbols: set[str], since: str) -> list[dict]:
     return out
 
 
+def _signs(symbols: set[str], since: str) -> list[dict]:
+    """Serious events at companies the user follows or owns, in the company's own words."""
+    out = []
+    for symbol in sorted(symbols):
+        try:
+            found = signs.since(symbol, since)
+        except market.DataUnavailable:
+            continue  # already recorded on the data status page
+        for s in found:
+            lines = [f"{symbol}: {s['title']}."]
+            if s["words"]:
+                lines.append(f"In its own words: {s['words']}")
+            if s["settled"]:
+                lines.append(f"{s['settled']['text']} on {s['settled']['date']}.")
+            title = f"{symbol} {'update' if s['good'] else 'warning sign'}"
+            text = "\n".join([*lines, s["url"]])
+            out.append({"id": s["id"], "title": title, "text": text, "filing": s["filing"]})
+    return out
+
+
 def _results() -> list[dict]:
     """Reminders before results. A problem here must not hold back the other alerts."""
     try:
@@ -187,7 +207,10 @@ def pending() -> list[dict]:
     watched = watchlist.view()
     found = events.view(watched)
     since = (datetime.now(market.NY).date() - timedelta(days=RECENT)).isoformat()
-    out, covered = proved_wrong(since), set()
+    everyone = {*watchlist.saved()[0], *portfolio.held()}
+    warnings = _signs(everyone, since)
+    explained = {s["filing"] for s in warnings}
+    out, covered = [*proved_wrong(since), *warnings], set()
     for m in watched["moves"]:
         if m["date"] < since:
             continue
@@ -202,7 +225,8 @@ def pending() -> list[dict]:
             }
         )
     for f in found["filings"]:
-        if f["accepted"][:10] >= since:
+        # The warning sign says more about the same filing.
+        if f["accepted"][:10] >= since and f["id"] not in explained:
             what = "; ".join(f["events"])
             out.append(
                 {
@@ -212,7 +236,7 @@ def pending() -> list[dict]:
                     "covered": f["id"] in covered,
                 }
             )
-    return out + _results() + _insider_buys({*watchlist.saved()[0], *portfolio.held()}, since)
+    return out + _results() + _insider_buys(everyone, since)
 
 
 def run() -> dict[str, str]:

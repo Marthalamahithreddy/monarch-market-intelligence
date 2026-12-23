@@ -1,9 +1,11 @@
 import { useEffect } from "react";
+import { useLocation } from "react-router-dom";
 import { SectionBar } from "../components/SectionBar";
 import { DEMO } from "../lib/api";
 import { resetAll, useTheme } from "../theme/theme";
 import { AccessibilitySettings } from "./AccessibilitySettings";
 import { AppearanceSettings } from "./AppearanceSettings";
+import { ClockSettings } from "./ClockSettings";
 import { PersonalisationSettings } from "./PersonalisationSettings";
 import { ReminderSettings } from "./ReminderSettings";
 import { Setting } from "./Setting";
@@ -13,6 +15,13 @@ export function Settings() {
   useEffect(() => {
     document.title = "Settings | MMI";
   }, []);
+  const { state } = useLocation();
+  useEffect(() => {
+    if (!state?.part) return;
+    // After the app has moved a newly opened page to its top.
+    const frame = requestAnimationFrame(() => document.querySelector(`[data-part="${state.part}"]`)?.scrollIntoView());
+    return () => cancelAnimationFrame(frame);
+  }, [state]);
   return (
     <>
       <header className="page-head">
@@ -26,6 +35,7 @@ export function Settings() {
       <SectionBar />
       <AppearanceSettings />
       <PersonalisationSettings />
+      <ClockSettings />
       <AccessibilitySettings />
       {!DEMO && <ReminderSettings />}
       <section>

@@ -37,7 +37,7 @@ const INK: Record<Mode, { ink: string; muted: string }> = {
   dark: { ink: "#eef3f6", muted: "#a3b0ba" },
 };
 
-/** Falling and rising. The map's cells are the same by day and night, because its veins are always dark. */
+/** Falling and rising. The map's cells are the same by day and night, apart from the grey for little change. */
 export const DATA = {
   classic: {
     name: "Orange and blue",
@@ -168,9 +168,7 @@ export function tokens(look: Look, mode: Mode): Tokens {
     ...page,
     ...rails(look, mode, page, ink),
     vein: light ? VEIN : NIGHT,
-    "vein-soft": light ? "#3a2d27" : "#2b211c",
     "on-vein": "#fbf7f4",
-    "on-vein-muted": "#cfc4bd",
     gold: GOLD,
     "on-gold": VEIN,
     up: data[mode].up,
@@ -185,7 +183,7 @@ export function tokens(look: Look, mode: Mode): Tokens {
     down3,
     down2,
     down1,
-    flat: "#ebe6e2",
+    flat: light ? "#d0cdca" : "#ebe6e2", // on a pale page the cell has to be darker to be seen
     up1,
     up2,
     up3,

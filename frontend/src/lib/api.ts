@@ -33,12 +33,27 @@ export type Screen = {
   departed: string[];
   changed_at: string | null;
 };
+export type About = {
+  lead: string;
+  /** "founded", "incorporated" and so on */
+  began: string | null;
+  year: number | null;
+  base: string | null;
+  former: string | null;
+  renamed: string | null;
+  topics: { label: string | null; items: string[] }[];
+};
 export type Profile = {
   symbol: string;
   name: string;
+  /** Missing from copies saved before v1.4 */
+  exchange?: string | null;
   sector: string | null;
   industry: string | null;
-  summary: string | null;
+  about: About | null;
+  fund?: boolean;
+  employees?: number | null;
+  website?: string | null;
   currency: string | null;
   price: number;
   price_time?: number | null;
@@ -87,10 +102,17 @@ export type Financials = {
   } | null;
   filings: { form: string; filed: string; events: string[]; url: string }[];
 };
+export type Intraday = {
+  /** Seconds since 1970, at the end of each step. */
+  points: { at: number; price: number }[];
+  /** The close before the first day. */
+  start: number | null;
+};
+export type Returns = { market: string; rows: { label: string; stock: number; market: number }[] };
 export type Price = { date: string; close: number; drawdown: number };
 export type NewsItem = {
   id: string;
-  kind: "reason" | "report" | "filing" | "insider" | "move";
+  kind: "reason" | "sign" | "report" | "filing" | "insider" | "move";
   symbol: string;
   text: string;
   /** A day, or an exact time. */
@@ -132,6 +154,26 @@ export type Earnings = {
   rose: number;
   typical: number | null;
   market: string;
+  /** Oldest first. The last one can be the next results, which have no reported figure yet. */
+  forecasts: { date: string; expected: number; reported: number | null }[];
+};
+export type Signs = {
+  /** False for funds and foreign companies, whose filings cannot show these signs. */
+  covered: boolean;
+  /** The day a year ago. Older signs are shown on request. */
+  year: string | null;
+  since: string | null;
+  signs: {
+    id: string;
+    title: string;
+    words: string | null;
+    filed: string;
+    good: boolean;
+    settled: { text: string; date: string; url: string } | null;
+    url: string;
+  }[];
+  /** False when the latest annual report could not be read. */
+  complete: boolean;
 };
 export type Insiders = {
   since: string;
@@ -171,6 +213,8 @@ export type Watchlist = {
     price: number | null;
     change_pct: number | null;
     month_pct: number | null;
+    /** Daily closes over the past month, ending with the latest price. */
+    month: number[];
     market_cap: number | null;
     day: string | null;
     price_time?: number | null;

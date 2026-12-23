@@ -5,8 +5,9 @@ import type { Row } from "../lib/api";
 import { compact, money, percent } from "../lib/format";
 import { Segments } from "./Segments";
 
-type Node = { name: string; row?: Row; children?: Node[] };
+type Node = { name: string; row?: Row; size?: number; children?: Node[] };
 type Cell = { row: Row; x: number; y: number; width: number; height: number; font: number };
+type Box = { x: number; y: number; width: number; height: number };
 type View = "change_pct" | "vs_sma50" | "vs_sma200";
 
 const VIEWS: Record<View, string> = { change_pct: "Today", vs_sma50: "vs 50-day", vs_sma200: "vs 200-day" };
@@ -39,6 +40,24 @@ function corner(width: number, height: number): number {
   return side < 16 ? side / 2 : Math.min(14, 4 + side * 0.07);
 }
 
+/** Drawn while prices load: made-up sectors, so that the real map appears in a familiar shape. */
+const WAITING: Node[] = [34, 13, 11, 10, 9, 8, 5, 3, 3, 2, 2].map((size, i) => ({
+  name: String(i),
+  children: Array.from({ length: 14 }, (_, n) => ({ name: `${i}-${n}`, size: size / (n + 1.5) })),
+}));
+
+function place(groups: Node[], { width, height }: { width: number; height: number }) {
+  const root = hierarchy<Node>({ name: "Market", children: groups })
+    .sum((d) => d.row?.market_cap ?? d.size ?? 0)
+    .sort((a, b) => (b.value ?? 0) - (a.value ?? 0));
+  return treemap<Node>()
+    .size([width, height])
+    .tile(treemapSquarify.ratio(1.3))
+    .paddingTop((n) => (n.depth === 1 ? 22 : 0))
+    .paddingInner((n) => (n.depth === 0 ? 8 : 2))
+    .round(true)(root);
+}
+
 /** Kept apart from the tooltip, so that moving the pointer does not redraw 500 cells. */
 const Cells = memo(function Cells({
   cells,
@@ -62,7 +81,7 @@ const Cells = memo(function Cells({
   ));
 });
 
-let opened = false; // the wing unfolds once per visit, not each time you come back
+let opened = false; // the map unfolds once per visit, not each time you come back
 
 export function MarketMap({
   rows,
@@ -70,7 +89,8 @@ export function MarketMap({
   sector,
   onSector,
 }: {
-  rows: Row[];
+  /** null while prices load */
+  rows: Row[] | null;
   matches: Set<string> | null;
   sector: string | null;
   onSector: (sector: string | null) => void;
@@ -101,7 +121,15 @@ export function MarketMap({
     };
   }, []);
 
-  const { sectors, cells, bySymbol } = useMemo(() => {
+  const { sectors, cells, ghosts, bySymbol } = useMemo(() => {
+    const none = { sectors: [], cells: [] as Cell[], ghosts: [] as Box[], bySymbol: new Map<string, Row>() };
+    if (!size.width) return none;
+    if (!rows) {
+      const ghosts = place(WAITING, size)
+        .leaves()
+        .map((leaf) => ({ x: leaf.x0, y: leaf.y0, width: leaf.x1 - leaf.x0, height: leaf.y1 - leaf.y0 }));
+      return { ...none, ghosts };
+    }
     const groups = new Map<string, Node[]>();
     const bySymbol = new Map<string, Row>();
     for (const row of rows) {
@@ -111,20 +139,13 @@ export function MarketMap({
       list.push({ name: row.symbol, row });
       groups.set(row.sector, list);
     }
-    if (!size.width || !groups.size) return { sectors: [], cells: [], bySymbol };
-    const root = hierarchy<Node>({
-      name: "Market",
-      children: [...groups].map(([name, children]) => ({ name, children })),
-    })
-      .sum((d) => d.row?.market_cap ?? 0)
-      .sort((a, b) => (b.value ?? 0) - (a.value ?? 0));
-    const layout = treemap<Node>()
-      .size([size.width, size.height])
-      .tile(treemapSquarify.ratio(1.3))
-      .paddingTop((n) => (n.depth === 1 ? 22 : 0))
-      .paddingInner((n) => (n.depth === 0 ? 8 : 2))
-      .round(true)(root);
+    if (!groups.size) return none;
+    const layout = place(
+      [...groups].map(([name, children]) => ({ name, children })),
+      size,
+    );
     return {
+      ...none,
       bySymbol,
       sectors: (layout.children ?? []).map((s) => ({ name: s.data.name, x: s.x0, y: s.y0, width: s.x1 - s.x0 })),
       cells: layout.leaves().map((leaf): Cell => {
@@ -153,7 +174,7 @@ export function MarketMap({
 
   const [one, two, three] = STARTS[view];
   return (
-    <figure className={opening ? "wing opening" : "wing"}>
+    <figure className="wing">
       <div className="wing-head">
         {sector ? (
           <span>
@@ -167,10 +188,18 @@ export function MarketMap({
         )}
         <Segments label="Colour the map by" options={VIEWS} value={view} onChange={setView} />
       </div>
-      <div className="map-box" ref={box}>
+      <div className={rows && opening ? "map-box opening" : "map-box"} ref={box}>
+        {ghosts.length > 0 && (
+          <div className="map-ghosts" aria-hidden="true">
+            {ghosts.map((g, i) => (
+              <i key={i} style={{ left: g.x, top: g.y, width: g.width, height: g.height, borderRadius: corner(g.width, g.height) }} />
+            ))}
+          </div>
+        )}
         <div
           className="map-cells"
           role="img"
+          aria-hidden={!rows}
           aria-label={`Map of companies. ${MEANS[view]} The table below has the same data.`}
           onPointerMove={move}
           onPointerLeave={() => setHover(null)}

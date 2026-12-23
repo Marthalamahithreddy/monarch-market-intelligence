@@ -1,4 +1,5 @@
 /** What a person has chosen, kept in this browser. Nothing here touches the page: theme.ts does that. */
+import { cleanClocks, type Clock, LOCAL } from "../lib/clock";
 import { isHex } from "./color";
 import { DEFAULT_LOOK, type Look } from "./engine";
 
@@ -24,17 +25,22 @@ const CHOICES = {
   letters: ["standard", "plain"],
   start: ["/", "/watchlist", "/portfolio"],
   range: ["1 year", "6 months", "5 years"],
+  clock: ["on", "off"],
+  clockHours: ["system", "12-hour", "24-hour"],
+  clockSeconds: ["show", "hide"],
+  clockDate: ["full", "weekday", "none"],
 } as const;
 type Choices = { -readonly [K in keyof typeof CHOICES]: (typeof CHOICES)[K][number] };
 export type Palette = Pick<Look, "accent" | "surface" | "rail">;
 export type SavedTheme = Palette & { name: string };
-export type Preferences = Choices & { accent: string | null; themes: SavedTheme[] };
+export type Preferences = Choices & { accent: string | null; themes: SavedTheme[]; clocks: Clock[] };
 
 const KEYS = Object.keys(CHOICES) as (keyof Choices)[];
 export const DEFAULTS: Preferences = {
   ...(Object.fromEntries(KEYS.map((k) => [k, CHOICES[k][0]])) as Choices),
   accent: DEFAULT_LOOK.accent,
   themes: [],
+  clocks: [LOCAL],
 };
 
 /** Keeps only answers the app knows, so an old or damaged copy can never break a page. */
@@ -50,7 +56,7 @@ export function clean(saved: unknown): Preferences {
     .filter((t) => typeof t?.name === "string" && t.name.trim())
     .slice(0, MOST_THEMES)
     .map((t) => ({ name: t.name.slice(0, 30), accent: accent(t.accent), ...pick(t, ["surface", "rail"]) }) as SavedTheme);
-  return { ...(pick(from, KEYS) as Choices), accent: accent(from.accent), themes };
+  return { ...(pick(from, KEYS) as Choices), accent: accent(from.accent), themes, clocks: cleanClocks(from.clocks) };
 }
 
 export function load(): Preferences {

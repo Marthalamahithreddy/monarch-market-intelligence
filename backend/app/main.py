@@ -28,7 +28,9 @@ from . import (
     portfolio,
     screener,
     screens,
+    signs,
     strategy,
+    trend,
     upcoming,
     watchlist,
 )
@@ -69,13 +71,14 @@ def prepare_reports() -> None:
     """Read the filings of followed companies in advance, because the first time is slow."""
     for symbol in sorted({*watchlist.saved()[0], *portfolio.held()}):
         try:
-            newest = next((f["id"] for f in events.filings(symbol) if f["form"] != "8-K"), None)
+            newest = next((f["id"] for f in events.filings(symbol) if f["form"] in events.REPORTS), None)
             if symbol in _prepared and _prepared[symbol] == newest:
                 continue
             if symbol in _prepared:
                 changes.changes.clear()  # a new report came out
             changes.changes(symbol)
             insiders.insiders(symbol)
+            signs.signs(symbol)
         except market.DataUnavailable:
             pass  # a fund, for example, has no reports
         except Exception:
@@ -337,6 +340,16 @@ def prices(symbol: Ticker):
     ]
 
 
+@app.get("/api/company/{symbol}/intraday")
+def intraday(symbol: Ticker, days: Literal["1", "5"] = "1"):
+    return trend.intraday(symbol.upper(), int(days))
+
+
+@app.get("/api/company/{symbol}/returns")
+def company_returns(symbol: Ticker):
+    return trend.against_market(symbol.upper())
+
+
 @app.get("/api/company/{symbol}/financials")
 def company_financials(symbol: Ticker):
     return financials.financials(symbol.upper())
@@ -350,6 +363,11 @@ def company_changes(symbol: Ticker):
 @app.get("/api/company/{symbol}/insiders")
 def company_insiders(symbol: Ticker):
     return insiders.insiders(symbol.upper())
+
+
+@app.get("/api/company/{symbol}/signs")
+def company_signs(symbol: Ticker):
+    return signs.signs(symbol.upper())
 
 
 @app.get("/api/company/{symbol}/earnings")

@@ -16,23 +16,29 @@ A monarch butterfly is a good picture of how markets work, and of what this app 
 - **The journey is longer than one life.** Monarchs migrate up to 3,000 miles, and it takes several generations to complete the round trip. Investing rewards the same patience, so MMI shows ten years of a company, not only today's price.
 - **Companies change form.** A caterpillar becomes a butterfly out of sight. A company can change just as quietly, in the pages of its reports. The app compares each report with the last one, and checks your own reasons against it.
 
-The market map borrows the monarch's wing: cells of colour held apart by dark veins.
+The market map borrows the monarch's wing: cells of colour that shrink to small spots towards the edge.
 
 ## What it does
 
-**Market map and screener.** All S&P 500 companies on one map and in one table. Orange fell and blue rose. Colour the map by today's change or by distance from the 50-day or 200-day average, choose a sector to see only that one, or filter by size, valuation, trend and momentum. Save a screen, and the app re-runs it every 15 minutes while it is open and shows which companies joined or left.
+**Market map and screener.** All S&P 500 companies on one map and in one table. Orange fell and blue rose. Colour the map by today's change or by distance from the 50-day or 200-day average, choose a sector to see only that one, or filter by size, valuation, trend and momentum with ready-made steps or your own range. If nothing matches, the app names the filter to drop. Save a screen, and the app re-runs it every 15 minutes while it is open and shows which companies joined or left.
 
-**Company pages.** Up to ten years of statements from SEC filings, margins, free cash flow, share count, and how its valuation has changed. Compare up to five companies side by side.
+**Company pages.** A price chart from the last day to five years, coloured by whether the price is above or below where it started. The stock's return next to the S&P 500's. Up to ten years of statements from SEC filings, margins, free cash flow, share count, and how its valuation has changed. A short profile says what the company does, when it was founded, where it is based and how many people work there, with its products, divisions and customers sorted into lists. Compare up to five companies side by side.
+
+![Apple's page, with a year of prices coloured above and below the starting price](docs/mmi-company.png)
 
 **What changed.** Annual reports repeat most of their wording every year. This page compares the latest annual and quarterly reports with the ones before, and highlights only the sentences that are new, gone or reworded. It covers risk factors, legal proceedings and management's discussion, next to how the quarter's and the year's numbers moved. Passages about serious subjects, such as lawsuits and debt, come first.
 
 ![What changed at Meta, with new wording highlighted](docs/mmi-changes.png)
 
+**Warning signs.** Five serious events that US companies must disclose: past results withdrawn, a late report, a stock exchange problem, an auditor resigning, and an auditor's doubt that the company can stay in business. Each shows its date, the company's own words and a link to the filing. There is no score. You can get a message when one appears at a company you follow or own.
+
 **Insider buying.** See when a company's own executives and directors bought its shares, how much they spent, and when, marked on the price chart. Share awards, gifts and tax sales are filtered out, and each purchase links to its SEC filing. You can get a message when someone buys $100,000 or more at a company you follow or own, or when three insiders buy within 30 days.
 
-**After earnings.** The last eight results, how the stock moved the next day and over the following month, and what the S&P 500 did over the same days. It describes the past and predicts nothing. The date of the next results stands above it.
+**After earnings.** The last eight results, how the stock moved the next day and over the following month, and what the S&P 500 did over the same days. A chart sets the profit per share against what analysts expected. It describes the past and predicts nothing. The date of the next results stands above it.
 
-**Watchlist.** Opens with one short list of what is new since you last looked: reports, results, insider purchases, big moves, and any reason of yours that turned out wrong. Follow any US-listed stock and choose what counts as a big move, from 2% to 10%. For each big move, the app shows what else happened that day: SEC filings, headlines, and how the typical stock in the same sector did. Alerts can arrive in the browser, by Telegram or by email.
+![Apple's returns next to the S&P 500's, and its profit next to analysts' forecasts](docs/mmi-against.png)
+
+**Watchlist.** Opens with one short list of what is new since you last looked: reports, results, insider purchases, big moves, and any reason of yours that turned out wrong. Each stock has a small chart of its past month. Follow any US-listed stock and choose what counts as a big move, from 2% to 10%. For each big move, the app shows what else happened that day: SEC filings, headlines, and how the typical stock in the same sector did. Alerts can arrive in the browser, by Telegram or by email.
 
 **Coming up.** Under that list, the results due in the next 30 days from companies you follow or own. Each date is marked Confirmed or Expected, and anything less than certain is Expected. In Settings you can ask for one Telegram or email reminder on the last trading day before a company you own reports. A second switch adds your own reason for owning it. Both are off until you turn them on.
 
@@ -46,13 +52,13 @@ The market map borrows the monarch's wing: cells of colour held apart by dark ve
 
 **Make it your own.** Fold the sidebar down to icons, or move it to the right. In Settings, pick a theme or any colour on the wheel, and set the background, spacing, text size, corners, animation and contrast. MMI works out readable shades for light and dark, whatever colour you choose. Prices keep their own colours, and two of the three pairs suit red-green colour blindness.
 
+A clock at the top right shows your own time. Settings can add up to three more places, or replace it with one: someone in California can keep New York time in view. It never changes the times shown with stocks, which are always New York's.
+
 ![Settings, with a colour wheel and ready-made themes](docs/mmi-settings.png)
 
 Press ⌘K, or Ctrl K, to find any company or page. The app works on phones.
 
 ![Watchlist with today's big moves marked](docs/mmi-watchlist.png)
-
-![Company page](docs/mmi-company.png)
 
 ![Ten years of Nvidia financials, each number linked to its SEC filing](docs/mmi-financials.png)
 
@@ -93,7 +99,7 @@ uv run python check_feeds.py    # calls every data source once
 `frontend/demo-data` holds saved data for a static version that needs no server. Its company financials are real, from SEC filings. **Its prices are simulated**, because Yahoo's may not be republished. The numbers come from this same Python code, run on simulated prices by `backend/make_demo.py`.
 
 ```sh
-cd backend && uv run python make_demo.py     # rebuild the data (needs SEC_IDENTITY). Add --changes or --insiders for one part
+cd backend && uv run python make_demo.py     # rebuild the data (needs SEC_IDENTITY). Add --changes, --insiders or --signs for one part
 cd frontend && bun run build:demo            # writes a static site to dist-demo/
 ```
 
@@ -109,13 +115,15 @@ flowchart LR
   end
   subgraph Backend [FastAPI backend]
     FIN[financials.py]
-    M[market.py]
+    M[market.py + about.py]
     SC[screener.py]
     ST[strategy.py + vectorbt]
     WL[watchlist.py + events.py]
     CH[changes.py]
     IN[insiders.py]
+    SG[signs.py + filed.py]
     EA[earnings.py + upcoming.py]
+    TR[trend.py]
     NW[news.py]
     PF[portfolio.py + journal.py]
     AL[alerts.py]
@@ -124,16 +132,17 @@ flowchart LR
   end
   UI[React app]
   MSG[Telegram or email]
-  SEC --> FIN & CH & WL & IN & EA
+  SEC --> FIN & CH & WL & IN & SG & EA
   Y --> M & FIN & EA
-  WL & PF & IN --> NW
+  WL & PF & IN & SG --> NW
   M & FIN --> PF
+  M --> TR
   W & F --> M
   M --> SC & ST & FIN & WL
   M <--> P
   SC & WL & PF <--> DB
-  FIN & SC & ST & WL & CH & PF & IN & EA & NW --> UI
-  WL & PF & IN & EA --> AL --> MSG
+  FIN & SC & ST & WL & CH & PF & IN & SG & EA & NW & TR --> UI
+  WL & PF & IN & SG & EA --> AL --> MSG
 ```
 
 ### Ten years of financials that line up
@@ -212,6 +221,7 @@ The tests check this. They change future prices and confirm past results stay th
 - Figures are as each company reported them, so they can differ from sites that adjust them. Operating income includes one-off charges, and debt leaves out most leases. Disney reports segment operating income under the usual label, so its figure is higher than elsewhere.
 - New wording is not always new risk, because companies also rewrite for clarity. What comes first is decided by simple word lists, so it can misjudge a passage.
 - Results dates come from Yahoo, not from the companies. Confirmed means that they passed the app's checks, so look at the company's own investor page before you rely on one. Reminders need the app or the background check to be running.
+- Warning signs are found by rules that read the filings' text, so one can be missed or mislabelled. Finding none does not make a stock safe. Funds and foreign companies file other forms and are not covered.
 - Insider purchases are not a signal to buy: shares often fall after them. The list covers 12 months, and leaves out large shareholders who are not executives or directors. Filings can arrive late.
 - The portfolio covers US-listed stocks and funds, in dollars. It leaves out cash, options, short sales, tax, and shares received in a spin-off unless you add them. The CSV reader handles the column names Schwab, Fidelity and Robinhood use, but I have only tested it with samples I made, not real exports.
 - Banks and insurers do not report some lines, such as gross margin. Those stay blank.

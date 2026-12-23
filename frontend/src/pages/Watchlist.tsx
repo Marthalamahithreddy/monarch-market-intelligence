@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Change, Failed, Loading } from "../components/Bits";
+import { Change, Failed } from "../components/Bits";
 import { ComingUp } from "../components/ComingUp";
 import { SinceLastLook } from "../components/SinceLastLook";
 import { Search } from "../components/Search";
+import { Waiting } from "../components/Skeleton";
+import { Spark } from "../components/Spark";
 import { DEMO, type Reason } from "../lib/api";
 import { compact, day, moment, money, percent } from "../lib/format";
 import { useWatchlist } from "../lib/watch";
@@ -52,7 +54,13 @@ export function Watchlist() {
   useEffect(() => {
     document.title = "Watchlist | MMI";
   }, []);
-  if (!data) return error ? <Failed message={error} retry={reload} /> : <Loading>Loading your watchlist.</Loading>;
+  if (!data) {
+    return error ? (
+      <Failed message={error} retry={reload} />
+    ) : (
+      <Waiting heading="Watchlist" note="Loading prices for your stocks." />
+    );
+  }
 
   const { stocks, moves, threshold } = data;
   const big = stocks.filter((s) => s.big);
@@ -141,7 +149,8 @@ export function Watchlist() {
                     <td>
                       <Change value={s.change_pct} />
                     </td>
-                    <td>
+                    <td className="with-spark">
+                      <Spark prices={s.month} />
                       <Change value={s.month_pct} digits={1} />
                     </td>
                     <td>{compact(s.market_cap, "$")}</td>

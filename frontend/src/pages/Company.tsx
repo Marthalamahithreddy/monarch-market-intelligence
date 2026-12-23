@@ -6,16 +6,46 @@ import { SectionBar } from "../components/SectionBar";
 import { Segments } from "../components/Segments";
 import { WatchButton } from "../components/WatchButton";
 import { YearBars } from "../components/YearBars";
+import { AgainstMarket } from "../components/AgainstMarket";
 import { AfterEarnings } from "../components/AfterEarnings";
 import { InsiderBuying } from "../components/InsiderBuying";
+import { WarningSigns } from "../components/WarningSigns";
+import { WhatItDoes } from "../components/WhatItDoes";
 import { Reason } from "../components/Reason";
-import { DEMO, type Financials, type Insiders, type Line, type Price, type Profile, useApi, type Year } from "../lib/api";
+import { Ghost, GhostRows, Waiting } from "../components/Skeleton";
+import { DEMO, type Financials, type Insiders, type Intraday, type Line, type Price, type Profile, useApi, type Year } from "../lib/api";
 import { remember } from "../lib/recent";
 import { useTheme } from "../theme/theme";
 import { compact, day, LINES, lineValue, money, number, percent } from "../lib/format";
 
-const RANGES = { "6 months": 126, "1 year": 252, "5 years": Infinity };
-const RANGE_NAMES = { "6 months": "6 months", "1 year": "1 year", "5 years": "5 years" };
+/** How far each range goes back: trading days for the first two, which come in minutes, then months. */
+const RANGES = { "1 day": 1, "5 days": 5, "1 month": 1, "6 months": 6, "This year": 0, "1 year": 12, "5 years": 60 };
+type RangeName = keyof typeof RANGES;
+const SHORT: Partial<Record<RangeName, string>> = {
+  // The demo's made-up prices have no hours.
+  ...(!DEMO && { "1 day": "1D", "5 days": "5D" }),
+  "1 month": "1M",
+  "6 months": "6M",
+  "This year": "YTD",
+  "1 year": "1Y",
+  "5 years": "5Y",
+};
+const FULL = Object.fromEntries(Object.keys(RANGES).map((k) => [k, k])) as Record<RangeName, string>;
+
+/** The daily prices a range shows. It starts from the close before the first day, as the change does. */
+function daysOf(all: Price[], range: RangeName): Price[] {
+  const last = all.at(-1)?.date;
+  if (!last || range === "5 years") return all;
+  const since = range === "This year" ? `${Number(last.slice(0, 4)) - 1}-12-31` : monthsBefore(last, RANGES[range]);
+  return all.slice(Math.max(0, all.findLastIndex((p) => p.date <= since)));
+}
+
+/** The same day some months earlier, or that month's last day when it is shorter. */
+function monthsBefore(date: string, months: number): string {
+  const [y, m, d] = date.split("-").map(Number);
+  const end = new Date(Date.UTC(y, m - months, 0)).getUTCDate();
+  return new Date(Date.UTC(y, m - 1 - months, Math.min(d, end))).toISOString().slice(0, 10);
+}
 const BARS: Line[] = ["revenue", "free_cash_flow", "gross_margin", "operating_margin", "return_on_equity", "shares"];
 const TABLE: Line[] = [
   "revenue",
@@ -48,36 +78,84 @@ function marks(buys: Insiders["buys"], points: Price[]): Series["markers"] {
   return [...new Set(at)].sort().map((date) => ({ date, side: "insider" }));
 }
 
-function Prices({ symbol, buys }: { symbol: string; buys?: Insiders["buys"] }) {
-  const { data, error, reload } = useApi<Price[]>(`/company/${symbol}/prices`);
-  const [range, setRange] = useState<keyof typeof RANGES>(useTheme().preferences.range);
-  const [price, drawdown, change, since] = useMemo(() => {
-    const points = (data ?? []).slice(-Math.min(RANGES[range], data?.length ?? 0));
-    const [first, last] = [points[0], points.at(-1)];
-    const change = first && last ? (last.close / first.close - 1) * 100 : null;
-    const line = (name: string, color: string, key: "close" | "drawdown"): Series[] => [
-      { name, color, area: true, points: points.map((p) => ({ date: p.date, value: p[key] })) },
-    ];
-    const color = change != null && change < 0 ? "--down" : "--up";
-    const close = line("Close", color, "close");
-    // The demo's prices are simulated, so real purchases do not belong on them.
-    if (buys && !DEMO) close[0].markers = marks(buys, points);
-    return [close, line("Below peak", "--down", "drawdown"), change, first?.date] as const;
-  }, [data, range, buys]);
-  if (error) return <Failed message={error} retry={reload} />;
-  if (!data) return <Loading>Loading prices.</Loading>;
+/** Shorter in a low window, so that the whole chart shows without scrolling. */
+const PRICE_HEIGHT = "clamp(14rem, calc(100dvh - 24.5rem), 20rem)";
+
+/** As tall as the two charts, so nothing below jumps when they arrive. */
+function PricesWaiting() {
   return (
     <section>
       <div className="chart-head">
-        {since && (
-          <p data-part="Price">
-            <Change value={change} digits={1} /> since {day(since)}, without dividends
-          </p>
-        )}
-        <Segments label="Time range" options={RANGE_NAMES} value={range} onChange={setRange} />
+        <p role="status" className="hidden">
+          Loading prices.
+        </p>
+        <p>
+          <Ghost>+10.0% since Jan 1, 2026, without dividends</Ghost>
+        </p>
       </div>
-      <LineChart label={DEMO ? "Simulated share price" : "Share price"} series={price} format={money} height={320} />
-      <LineChart label="Drop from its highest close in 5 years" series={drawdown} format={drop} height={130} />
+      <div className="ghost-chart" aria-hidden="true" />
+    </section>
+  );
+}
+
+function Prices({ symbol, buys }: { symbol: string; buys?: Insiders["buys"] }) {
+  const { data, error, reload } = useApi<Price[]>(`/company/${symbol}/prices`);
+  const [range, setRange] = useState<RangeName>(useTheme().preferences.range);
+  const within = range === "1 day" || range === "5 days";
+  const minutes = useApi<Intraday>(within ? `/company/${symbol}/intraday?days=${RANGES[range]}` : null);
+  const [hours, moved] = useMemo(() => {
+    const points = (minutes.data?.points ?? []).map((p) => ({ date: p.at, value: p.price }));
+    const base = minutes.data?.start ?? points[0]?.value;
+    const moved = points.length ? (points.at(-1)!.value / base - 1) * 100 : null;
+    return [[{ name: "Price", color: moved != null && moved < 0 ? "--down" : "--up", base, points }] as Series[], moved] as const;
+  }, [minutes.data]);
+  const [price, drawdown, change, since] = useMemo(() => {
+    const points = daysOf(data ?? [], range);
+    const [first, last] = [points[0], points.at(-1)];
+    const change = first && last ? (last.close / first.close - 1) * 100 : null;
+    const values = (key: "close" | "drawdown") => points.map((p) => ({ date: p.date, value: p[key] }));
+    const close: Series[] = [
+      { name: "Close", color: change != null && change < 0 ? "--down" : "--up", base: first?.close, points: values("close") },
+    ];
+    // The demo's prices are simulated, so real purchases do not belong on them.
+    if (buys && !DEMO) close[0].markers = marks(buys, points);
+    const below: Series[] = [{ name: "Below peak", color: "--down", area: true, points: values("drawdown") }];
+    return [close, below, change, first?.date] as const;
+  }, [data, range, buys]);
+  if (error) return <Failed message={error} retry={reload} />;
+  if (!data) return <PricesWaiting />;
+  return (
+    <section>
+      <div className="chart-head">
+        <p data-part="Price">
+          {within ? (
+            <>
+              {moved != null && <Change value={moved} />} {range === "1 day" ? "on the last trading day" : "over the last 5 trading days"}
+            </>
+          ) : (
+            since && (
+              <>
+                <Change value={change} digits={1} /> since {day(since)}, without dividends
+              </>
+            )
+          )}
+        </p>
+        <Segments label="Time range" options={SHORT as Record<RangeName, string>} names={FULL} value={range} onChange={setRange} />
+      </div>
+      {within ? (
+        minutes.error ? (
+          <Failed message={minutes.error} retry={minutes.reload} />
+        ) : minutes.data ? (
+          <LineChart label="Share price" series={hours} format={money} height={PRICE_HEIGHT} />
+        ) : (
+          <div className="ghost-chart one" aria-hidden="true" />
+        )
+      ) : (
+        <>
+          <LineChart label={DEMO ? "Simulated share price" : "Share price"} series={price} format={money} height={PRICE_HEIGHT} />
+          <LineChart label="Drop from its highest close in 5 years" series={drawdown} format={drop} height={130} />
+        </>
+      )}
     </section>
   );
 }
@@ -258,15 +336,24 @@ export function Company() {
     if (data) remember({ symbol, name: data.name });
   }, [data, symbol]);
   if (error) return <Failed message={error} retry={reload} />;
-  if (!data) return <Loading>Loading {symbol}.</Loading>;
+  if (!data) {
+    return (
+      <Waiting heading={symbol} note="Loading the company and its price.">
+        <PricesWaiting />
+        <GhostRows count={4} />
+      </Waiting>
+    );
+  }
   return (
     <>
       <header className="page-head company-head">
         <div>
           <h1>{data.name}</h1>
-          <p>
+          <p className="ticker">
             {symbol}
             {data.industry && `, ${data.industry}`}
+            {data.exchange && " "}
+            {data.exchange && <span className="exchange">{data.exchange}</span>}
           </p>
           <p className="price flare">
             {money(data.price)} <Change value={data.change_pct} />
@@ -274,7 +361,7 @@ export function Company() {
           </p>
           {!DEMO && <PriceAge time={data.price_time} source={data.price_source} old={data.old} />}
         </div>
-        <div>
+        <div className="company-facts">
           <YearRange price={data.price} low={data.low_52w} high={data.high_52w} />
           <dl className="facts">
             <div>
@@ -296,6 +383,8 @@ export function Company() {
       </p>
       <SectionBar />
       <Prices symbol={symbol} buys={insiders.data?.buys} />
+      <WarningSigns symbol={symbol} />
+      {!DEMO && <AgainstMarket symbol={symbol} />}
       {/* A made-up price cannot react to a real report. */}
       {!DEMO && <AfterEarnings symbol={symbol} />}
       <InsiderBuying {...insiders} />
@@ -319,12 +408,7 @@ export function Company() {
           </ul>
         </section>
       )}
-      {data.summary && (
-        <section>
-          <h2 data-part="About">What the company does</h2>
-          <p className="prose">{data.summary}</p>
-        </section>
-      )}
+      {data.about && <WhatItDoes about={data.about} profile={data} />}
     </>
   );
 }

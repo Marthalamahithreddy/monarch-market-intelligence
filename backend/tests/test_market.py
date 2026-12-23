@@ -122,3 +122,21 @@ def test_api_rejects_bad_input():
     assert client.get("/api/company/bad$ticker").status_code == 422
     assert client.post("/api/backtest", json={"symbol": "SPY", "strategy": "magic"}).status_code == 422
     assert client.post("/api/backtest", json={"symbol": "SPY", "strategy": "trend", "fee_pct": -1}).status_code == 422
+
+
+@pytest.mark.parametrize(
+    ("code", "full", "shown"),
+    [
+        ("NMS", "NasdaqGS", "Nasdaq"),
+        ("NYQ", "NYSE", "NYSE"),
+        ("OQX", "OTC Markets OTCQX", "OTC Markets OTCQX"),
+        (None, None, None),
+    ],
+)
+def test_profile_names_the_exchange(monkeypatch, code, full, shown):
+    class Ticker:
+        news = []
+        info = {"regularMarketPrice": 10.0, "exchange": code, "fullExchangeName": full}
+
+    monkeypatch.setattr(market.yf, "Ticker", lambda symbol: Ticker)
+    assert market._fetch_profile("AAA")["exchange"] == shown

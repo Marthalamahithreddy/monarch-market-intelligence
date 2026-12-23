@@ -14,14 +14,14 @@ import pandas as pd
 from . import feeds, market, watchlist
 from .cache import ttl_cache
 from .config import DATA, sec_identity
-from .financials import ITEMS_8K, filing_url
+from .filed import FORMS, events_of, filing_url, harmless, items_of
 from .screener import clean
 
 log = logging.getLogger(__name__)
 DB = DATA / "filings.db"
 LOOK_BACK = 50  # calendar days, enough for 30 trading days
 NEW = 14  # calendar days a filing counts as recent
-REPORTS = {"10-Q": "Published a quarterly report", "10-K": "Published an annual report"}
+REPORTS = {"10-Q", "10-K"}
 # 8-K sections worth an alert by themselves. Routine ones, such as vote results, are left out.
 IMPORTANT = {"1.02", "1.03", "1.05", "2.01", "2.02", "2.04", "2.05", "2.06", "3.01", "4.01", "4.02", "5.01", "5.02"}
 
@@ -52,20 +52,18 @@ def filings(symbol: str) -> list[dict]:
     except edgar.CompanyNotFoundError:  # funds such as SPY do not file as companies
         return []
     since = date.today() - timedelta(days=LOOK_BACK)
-    recent = company.get_filings(form=["8-K", "10-Q", "10-K"], amendments=False, trigger_full_load=False)
+    recent = company.get_filings(form=["8-K", *FORMS], amendments=False, trigger_full_load=False)
     out = []
     for f in recent.head(40) if recent else []:
         if date.fromisoformat(str(f.filing_date)) < since:
             break
-        codes = {c.strip() for c in (getattr(f, "items", "") or "").split(",")}
-        named = [ITEMS_8K[c] for c in sorted(codes) if c in ITEMS_8K]
         out.append(
             {
                 "id": f.accession_no,
                 "symbol": symbol,
                 "form": f.form,
-                "events": [REPORTS[f.form]] if f.form in REPORTS else named or ["Reported an event"],
-                "important": f.form in REPORTS or bool(codes & IMPORTANT),
+                "events": events_of(f),
+                "important": f.form in FORMS or bool((items_of(f) & IMPORTANT) - harmless(f)),
                 "accepted": _accepted(f),
                 "url": filing_url(company.cik, f.accession_no),
             }

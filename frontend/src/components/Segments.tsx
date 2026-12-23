@@ -6,11 +6,14 @@ export function Segments<T extends string>({
   options,
   value,
   onChange,
+  names,
 }: {
   label: string;
   options: Record<T, string>;
   value: T;
   onChange: (value: T) => void;
+  /** In full, for labels that are shortened. */
+  names?: Record<T, string>;
 }) {
   const keys = Object.keys(options) as T[];
   return (
@@ -21,7 +24,7 @@ export function Segments<T extends string>({
       style={{ "--n": keys.length, "--i": keys.indexOf(value) } as CSSProperties}
     >
       {keys.map((key) => (
-        <button key={key} type="button" aria-pressed={key === value} onClick={() => onChange(key)}>
+        <button key={key} type="button" aria-label={names?.[key]} title={names?.[key]} aria-pressed={key === value} onClick={() => onChange(key)}>
           {options[key]}
         </button>
       ))}
