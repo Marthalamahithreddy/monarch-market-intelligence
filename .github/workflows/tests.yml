@@ -50,10 +50,13 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: download
-      - run: unzip -q MMI.zip
-        shell: bash
+      - if: runner.os == 'macOS'
+        run: unzip -q MMI.zip
       - if: runner.os == 'macOS'
         run: '"./Monarch Market Intelligence/Start MMI.command" --check < /dev/null'
+      - if: runner.os == 'Windows'
+        run: Expand-Archive MMI.zip -DestinationPath .
+        shell: powershell
       - if: runner.os == 'Windows'
         run: call "Monarch Market Intelligence\Start MMI.cmd" --check
         shell: cmd
