@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { calm, useTheme } from "../theme/theme";
 
 type Part = { label: string; top: boolean; heading: HTMLElement };
 const LINE = 150; // a heading counts as reached once it is this close to the top
@@ -9,6 +10,7 @@ const same = (a: Part[], b: Part[]) => a.length === b.length && a.every((p, i) =
 export function SectionBar() {
   const [parts, setParts] = useState<Part[]>([]);
   const [active, setActive] = useState(0);
+  const { version } = useTheme(); // the text size can change under the marker
   const bar = useRef<HTMLDivElement>(null);
   const marker = useRef<HTMLSpanElement>(null);
   const picked = useRef(false); // stops the scroll that follows a press from moving the marker
@@ -60,8 +62,8 @@ export function SectionBar() {
     marker.current.style.transform = `translateX(${button.offsetLeft}px) scaleX(${button.offsetWidth})`;
     const { scrollLeft, clientWidth } = bar.current;
     const hidden = button.offsetLeft < scrollLeft || button.offsetLeft + button.offsetWidth > scrollLeft + clientWidth;
-    if (hidden) bar.current.scrollTo({ left: button.offsetLeft - 24, behavior: "smooth" });
-  }, [active, parts]);
+    if (hidden) bar.current.scrollTo({ left: button.offsetLeft - 24, behavior: calm() ? "auto" : "smooth" });
+  }, [active, parts, version]);
 
   if (parts.length < 3) return null;
   return (
@@ -75,8 +77,7 @@ export function SectionBar() {
           onClick={() => {
             picked.current = true;
             setActive(i);
-            const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
-            p.heading.scrollIntoView({ behavior: calm ? "auto" : "smooth", block: "start" });
+            p.heading.scrollIntoView({ behavior: calm() ? "auto" : "smooth", block: "start" });
           }}
         >
           {p.label}

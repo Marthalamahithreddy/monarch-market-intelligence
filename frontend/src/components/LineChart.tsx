@@ -11,7 +11,7 @@ import {
 } from "lightweight-charts";
 import { useEffect, useRef, useState } from "react";
 import { day } from "../lib/format";
-import { useTheme } from "../lib/theme";
+import { useTheme } from "../theme/theme";
 
 export type Series = {
   name: string;
@@ -44,7 +44,7 @@ export function LineChart({
 }) {
   const box = useRef<HTMLDivElement>(null);
   const [at, setAt] = useState<{ date: string; values: (number | null)[] } | null>(null);
-  const theme = useTheme();
+  const { version } = useTheme();
 
   useEffect(() => {
     const css = getComputedStyle(document.documentElement);
@@ -54,13 +54,13 @@ export function LineChart({
       layout: {
         background: { type: ColorType.Solid, color: "transparent" },
         textColor: color("--muted"),
-        fontFamily: "Figures, Commissioner Variable, sans-serif",
-        fontSize: 12,
+        fontFamily: color("--font"),
+        fontSize: (12 * parseFloat(css.fontSize)) / 16,
         attributionLogo: false, // credited in the footer instead
       },
       grid: { vertLines: { visible: false }, horzLines: { color: color("--rule") } },
       // A fixed width lines up charts that share the same dates.
-      rightPriceScale: { borderVisible: false, minimumWidth: 72, entireTextOnly: true },
+      rightPriceScale: { borderVisible: false, minimumWidth: (72 * parseFloat(css.fontSize)) / 16, entireTextOnly: true },
       timeScale: { borderVisible: false, fixLeftEdge: true, fixRightEdge: true, tickMarkFormatter: tick },
       crosshair: { horzLine: { visible: false, labelVisible: false } },
       localization: { priceFormatter: format },
@@ -106,7 +106,7 @@ export function LineChart({
       });
     });
     return () => chart.remove();
-  }, [series, format, theme]);
+  }, [series, format, version]);
 
   const last = series.map((s) => s.points.findLast((p) => p.value != null)?.value ?? null);
   const date = at?.date ?? series[0]?.points.at(-1)?.date;

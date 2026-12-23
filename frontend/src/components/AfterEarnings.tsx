@@ -1,0 +1,65 @@
+import { type Earnings, useApi } from "../lib/api";
+import { day, percent } from "../lib/format";
+import { Change, Failed, Loading } from "./Bits";
+
+/** What the price did after past results. The wording must not suggest that it will happen again. */
+export function AfterEarnings({ symbol }: { symbol: string }) {
+  const { data, error, reload } = useApi<Earnings>(`/company/${symbol}/earnings`);
+  if (data && !data.reports.length) return null; // a fund has no results
+  return (
+    <section>
+      <h2 data-part="After earnings">After earnings</h2>
+      {error ? (
+        <Failed message={error} retry={reload} />
+      ) : !data ? (
+        <Loading>Matching past results with prices.</Loading>
+      ) : (
+        <>
+          <p className="prose">
+            The stock rose the day after {data.rose} of its last {data.reports.length} results.
+            {data.typical != null && ` The typical move that day was ${percent(data.typical)}, up or down.`}
+          </p>
+          <div className="scroll" tabIndex={0} role="region" aria-label="Moves after results">
+            <table className="ledger narrow">
+              <thead>
+                <tr>
+                  <th scope="col">Results on</th>
+                  <th scope="col">Next day</th>
+                  <th scope="col">S&amp;P 500</th>
+                  <th scope="col">Month after</th>
+                  <th scope="col">S&amp;P 500</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.reports.map((r) => (
+                  <tr key={r.at}>
+                    <th scope="row">
+                      {r.url ? (
+                        <a href={r.url} target="_blank" rel="noreferrer">
+                          {day(r.at)}
+                        </a>
+                      ) : (
+                        day(r.at)
+                      )}
+                    </th>
+                    <td>
+                      <Change value={r.day} digits={1} />
+                    </td>
+                    <td>{percent(r.market_day, 1, true)}</td>
+                    <td>{r.month == null ? "Not over yet" : <Change value={r.month} digits={1} />}</td>
+                    <td>{percent(r.market_month, 1, true)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="fine">
+            Next day is from the last close before the results to the first close after them. Month after runs 21 trading days
+            from the same start. The S&amp;P 500 is measured by {data.market}, over the same days. Dividends are not included.
+            Past moves do not predict the next one.
+          </p>
+        </>
+      )}
+    </section>
+  );
+}

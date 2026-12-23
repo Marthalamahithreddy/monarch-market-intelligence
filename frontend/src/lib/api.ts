@@ -88,6 +88,30 @@ export type Financials = {
   filings: { form: string; filed: string; events: string[]; url: string }[];
 };
 export type Price = { date: string; close: number; drawdown: number };
+export type NewsItem = {
+  id: string;
+  kind: "reason" | "report" | "filing" | "insider" | "move";
+  symbol: string;
+  text: string;
+  /** A day, or an exact time. */
+  at: string;
+  url: string | null;
+};
+export type News = { until: string; items: NewsItem[]; complete: boolean };
+export type Earnings = {
+  reports: {
+    at: string;
+    url: string | null;
+    day: number | null;
+    market_day: number | null;
+    /** null while the 21 trading days are not over. */
+    month: number | null;
+    market_month: number | null;
+  }[];
+  rose: number;
+  typical: number | null;
+  market: string;
+};
 export type Insiders = {
   since: string;
   buys: {
@@ -98,6 +122,7 @@ export type Insiders = {
     shares: number;
     price: number;
     value: number;
+    filed: string;
     planned: boolean;
     url: string;
   }[];

@@ -30,7 +30,9 @@ The market map borrows the monarch's wing: cells of colour held apart by dark ve
 
 **Insider buying.** See when a company's own executives and directors bought its shares, how much they spent, and when, marked on the price chart. Share awards, gifts and tax sales are filtered out, and each purchase links to its SEC filing. You can get a message when someone buys $100,000 or more at a company you follow or own, or when three insiders buy within 30 days.
 
-**Watchlist.** Follow any US-listed stock and choose what counts as a big move, from 2% to 10%. For each big move, the app shows what else happened that day: SEC filings, headlines, and how the typical stock in the same sector did. Alerts can arrive in the browser, by Telegram or by email.
+**After earnings.** The last eight results, how the stock moved the next day and over the following month, and what the S&P 500 did over the same days. It describes the past and predicts nothing.
+
+**Watchlist.** Opens with one short list of what is new since you last looked: reports, results, insider purchases, big moves, and any reason of yours that turned out wrong. Follow any US-listed stock and choose what counts as a big move, from 2% to 10%. For each big move, the app shows what else happened that day: SEC filings, headlines, and how the typical stock in the same sector did. Alerts can arrive in the browser, by Telegram or by email.
 
 **Portfolio.** Import your trades from a CSV file or type them in. See your true yearly return with dividends and fees, what the same money would be worth in an S&P 500 fund, and how much depends on one stock. Your trades stay in a file on your computer.
 
@@ -40,7 +42,11 @@ The market map borrows the monarch's wing: cells of colour held apart by dark ve
 
 **Strategy tester.** Three trading rules, each tested against buying and holding the stock after fees.
 
-Press ⌘K, or Ctrl K, to find any company or page. The app works on phones and has a light and a dark mode.
+**Make it your own.** Fold the sidebar down to icons, or move it to the right. In Settings, pick a theme or any colour on the wheel, and set the background, spacing, text size, corners, animation and contrast. MMI works out readable shades for light and dark, whatever colour you choose. Prices keep their own colours, and two of the three pairs suit red-green colour blindness.
+
+![Settings, with a colour wheel and ready-made themes](docs/mmi-settings.png)
+
+Press ⌘K, or Ctrl K, to find any company or page. The app works on phones.
 
 ![Watchlist with today's big moves marked](docs/mmi-watchlist.png)
 
@@ -107,6 +113,8 @@ flowchart LR
     WL[watchlist.py + events.py]
     CH[changes.py]
     IN[insiders.py]
+    EA[earnings.py]
+    NW[news.py]
     PF[portfolio.py + journal.py]
     AL[alerts.py]
     DB[(SQLite: screens, watchlist, trades, notes)]
@@ -114,14 +122,15 @@ flowchart LR
   end
   UI[React app]
   MSG[Telegram or email]
-  SEC --> FIN & CH & WL & IN
-  Y --> M & FIN
+  SEC --> FIN & CH & WL & IN & EA
+  Y --> M & FIN & EA
+  WL & PF & IN --> NW
   M & FIN --> PF
   W & F --> M
   M --> SC & ST & FIN & WL
   M <--> P
   SC & WL & PF <--> DB
-  FIN & SC & ST & WL & CH & PF & IN --> UI
+  FIN & SC & ST & WL & CH & PF & IN & EA & NW --> UI
   WL & PF & IN --> AL --> MSG
 ```
 
@@ -164,6 +173,14 @@ Most insider filings are share awards, tax withholding or gifts. `insiders.py` l
 - A correction replaces the trade it corrects, so one purchase is never counted twice. The same goes for a trade that a director and their fund both report.
 - Each price is checked against the market's that day. Purchases with a missing or impossible price are left out, and the page says how many.
 - Sales are one line, not a list, because people sell for many ordinary reasons.
+
+### When results really came out
+
+Companies also use the SEC's "results" filing for other figures: Tesla files its deliveries that way, weeks before its earnings. `earnings.py` keeps only filings beside a known earnings date and takes the exact time from the filing. News after 4 PM counts towards the next day's close.
+
+### One place for every colour
+
+`theme/engine.ts` turns a person's choices into CSS variables, and nothing else in the app sets a colour. It moves a colour lighter or darker until it reaches a contrast of 4.5 for text and 3 for buttons, the usual accessibility limits. I checked this with 300 random accents, plus black, white and pure colours, in every combination of background, sidebar, contrast and mode.
 
 ### What else happened that day
 

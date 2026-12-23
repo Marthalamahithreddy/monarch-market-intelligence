@@ -4,6 +4,10 @@
 
 - **Insider buying:** company pages show when executives and directors bought shares, with a mark on the price chart and a link to each SEC filing. Awards, gifts and tax sales are filtered out.
 - **Insider alerts** by Telegram or email, for companies you follow or own: one purchase of $100,000 or more, or three insiders buying within 30 days.
+- **Since you last looked:** the watchlist opens with one list of everything new since your last visit.
+- **After earnings:** how a stock moved the day after its last eight results and over the month that followed, next to the S&P 500.
+- **Settings:** a colour wheel, ready-made themes and your own, backgrounds, spacing, text size, corners, animation, contrast and colours for falls and rises. Every accent is adjusted to stay readable in light and dark.
+- **A sidebar that folds** down to icons, with search and names still at hand. It can sit on the right.
 - **Why Monarch:** a short page on where the name comes from, linked at the bottom of every page.
 
 ## v1.2.0

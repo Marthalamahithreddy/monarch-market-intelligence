@@ -85,12 +85,20 @@ export function MarketMap({
 
   useEffect(() => {
     opened = true;
+    let timer = 0;
+    let first = true;
+    // The sidebar changes the width a little at a time. The cells are placed again once it has settled.
     const observer = new ResizeObserver(([entry]) => {
       const { width, height } = entry.contentRect;
-      setSize({ width, height });
+      clearTimeout(timer);
+      timer = window.setTimeout(() => setSize({ width, height }), first ? 0 : 90);
+      first = false;
     });
     if (box.current) observer.observe(box.current);
-    return () => observer.disconnect();
+    return () => {
+      clearTimeout(timer);
+      observer.disconnect();
+    };
   }, []);
 
   const { sectors, cells, bySymbol } = useMemo(() => {

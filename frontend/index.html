@@ -5,14 +5,17 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light dark" />
     <script>
-      // Before the first paint, so that the page never flashes in the wrong theme.
+      // Before the first paint, so that the page never flashes in the wrong look. theme.ts saves "mmi-boot".
       (() => {
-        let theme = null;
+        const root = document.documentElement;
+        let boot = {};
         try {
-          theme = localStorage.getItem("mmi-theme");
+          boot = JSON.parse(localStorage.getItem("mmi-boot")) ?? { mode: localStorage.getItem("mmi-theme") };
+          if (boot.css) document.getElementById("look").textContent = boot.css;
+          Object.assign(root.dataset, boot.attributes);
         } catch {}
-        if (theme !== "light" && theme !== "dark") theme = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-        document.documentElement.dataset.theme = theme;
+        const dark = matchMedia("(prefers-color-scheme: dark)").matches;
+        root.dataset.theme = boot.mode === "light" || boot.mode === "dark" ? boot.mode : dark ? "dark" : "light";
       })();
     </script>
     <meta name="description" content="Screen US stocks, see what changed in their SEC reports, compare your portfolio with an S&amp;P 500 fund and test trading rules on data they have not seen." />

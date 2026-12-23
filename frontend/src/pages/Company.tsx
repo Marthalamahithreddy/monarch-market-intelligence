@@ -6,10 +6,12 @@ import { SectionBar } from "../components/SectionBar";
 import { Segments } from "../components/Segments";
 import { WatchButton } from "../components/WatchButton";
 import { YearBars } from "../components/YearBars";
+import { AfterEarnings } from "../components/AfterEarnings";
 import { InsiderBuying } from "../components/InsiderBuying";
 import { Reason } from "../components/Reason";
 import { DEMO, type Financials, type Insiders, type Line, type Price, type Profile, useApi, type Year } from "../lib/api";
 import { remember } from "../lib/recent";
+import { useTheme } from "../theme/theme";
 import { compact, day, LINES, lineValue, money, number, percent } from "../lib/format";
 
 const RANGES = { "6 months": 126, "1 year": 252, "5 years": Infinity };
@@ -48,7 +50,7 @@ function marks(buys: Insiders["buys"], points: Price[]): Series["markers"] {
 
 function Prices({ symbol, buys }: { symbol: string; buys?: Insiders["buys"] }) {
   const { data, error, reload } = useApi<Price[]>(`/company/${symbol}/prices`);
-  const [range, setRange] = useState<keyof typeof RANGES>("1 year");
+  const [range, setRange] = useState<keyof typeof RANGES>(useTheme().preferences.range);
   const [price, drawdown, change, since] = useMemo(() => {
     const points = (data ?? []).slice(-Math.min(RANGES[range], data?.length ?? 0));
     const [first, last] = [points[0], points.at(-1)];
@@ -294,6 +296,8 @@ export function Company() {
       </p>
       <SectionBar />
       <Prices symbol={symbol} buys={insiders.data?.buys} />
+      {/* A made-up price cannot react to a real report. */}
+      {!DEMO && <AfterEarnings symbol={symbol} />}
       <InsiderBuying {...insiders} />
       <Numbers symbol={symbol} currency={data.currency} />
       <Reason symbol={symbol} heading={<h2 data-part="Your reason">Your reason to own it</h2>} />

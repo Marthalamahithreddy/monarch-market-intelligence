@@ -17,12 +17,14 @@ from . import (
     alerts,
     changes,
     config,
+    earnings,
     events,
     feeds,
     financials,
     insiders,
     journal,
     market,
+    news,
     portfolio,
     screener,
     screens,
@@ -216,6 +218,11 @@ def get_watchlist_events():
     return events.view()
 
 
+@app.get("/api/watchlist/news")
+def get_watchlist_news():
+    return news.view()
+
+
 @app.put("/api/watchlist", status_code=204)
 def set_watchlist_threshold(body: Threshold):
     watchlist.set_threshold(body.threshold)
@@ -318,6 +325,11 @@ def company_changes(symbol: Ticker):
 @app.get("/api/company/{symbol}/insiders")
 def company_insiders(symbol: Ticker):
     return insiders.insiders(symbol.upper())
+
+
+@app.get("/api/company/{symbol}/earnings")
+def company_earnings(symbol: Ticker):
+    return earnings.earnings(symbol.upper())
 
 
 @app.get("/api/status")

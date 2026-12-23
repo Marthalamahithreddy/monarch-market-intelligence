@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Change, Failed, Loading } from "../components/Bits";
+import { SinceLastLook } from "../components/SinceLastLook";
 import { Search } from "../components/Search";
 import { DEMO, type Reason } from "../lib/api";
 import { compact, day, moment, money, percent } from "../lib/format";
@@ -71,6 +72,7 @@ export function Watchlist() {
               : `Nothing moved ${threshold}% or more that day.`)}
         </p>
       </header>
+      <SinceLastLook checked={data} />
       <div className="picker">
         <Search
           label="Add a stock to the watchlist"

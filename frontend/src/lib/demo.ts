@@ -1,5 +1,5 @@
 /** Answers the app's requests from saved files, so the public demo needs no server. */
-import type { Backtest, Compared, Filters, Financials, Market, Note, Price, Profile, Row, Screen, Watchlist } from "./api";
+import type { Backtest, Changes, Compared, Filters, Financials, Insiders, Market, News, NewsItem, Note, Price, Profile, Row, Screen, Watchlist } from "./api";
 
 type Saved = { profile: Profile; prices: Price[]; financials: Financials };
 
@@ -78,6 +78,35 @@ async function watchlist(): Promise<Watchlist> {
   return { threshold, stocks, moves };
 }
 
+/** The same list as news.py makes, up to the day the demo's data was saved. */
+async function news(): Promise<News> {
+  const { stocks, moves } = await watchlist();
+  const until = stocks.reduce((a, s) => (s.day && s.day > a ? s.day : a), "");
+  const since = new Date(Date.parse(until || "2026-01-01") - 14 * 864e5).toISOString().slice(0, 10);
+  const items: NewsItem[] = moves.map((m) => {
+    const up = m.change_pct > 0;
+    const text = `${up ? "Rose" : "Fell"} ${Math.abs(m.change_pct).toFixed(1)}% to $${m.close.toFixed(2)}`;
+    return { id: `${m.symbol} ${m.date} ${up ? "up" : "down"}`, kind: "move", symbol: m.symbol, text, at: m.date, url: null };
+  });
+  for (const { symbol } of stocks) {
+    const [changes, insiders] = await Promise.all([
+      file<Changes>(`changes/${symbol}`).catch(() => null),
+      file<Insiders>(`insiders/${symbol}`).catch(() => null),
+    ]);
+    for (const { now } of changes?.reports ?? []) {
+      const text = now.form === "10-K" ? "Published an annual report" : "Published a quarterly report";
+      items.push({ id: now.url, kind: "report", symbol, text, at: now.filed, url: now.url });
+    }
+    for (const b of insiders?.buys ?? []) {
+      if (b.value < 100_000 || b.planned) continue;
+      const text = `${b.name} (${b.role}) bought $${(b.value / 1e6).toFixed(1)} million of its shares`;
+      items.push({ id: `insider ${b.id}`, kind: "insider", symbol, text, at: b.filed, url: b.url });
+    }
+  }
+  const recent = items.filter((i) => i.at >= since).sort((a, b) => b.at.localeCompare(a.at));
+  return { until, items: recent, complete: true };
+}
+
 const KEY = "mmi-demo-screens";
 function saved(): Screen[] {
   try {
@@ -133,6 +162,7 @@ export async function demoRequest(path: string, options: RequestInit): Promise<u
     return file<Backtest>(`backtest/${symbol}-${strategy}`, `The demo has no saved test for ${symbol}.`);
   }
   if (area === "watchlist") {
+    if (id === "news") return news();
     const now = watched();
     if (options.method === "DELETE") return watch({ ...now, symbols: now.symbols.filter((s) => s !== id) });
     if (options.method === "PUT" && !id) return watch({ ...now, threshold: body.threshold });

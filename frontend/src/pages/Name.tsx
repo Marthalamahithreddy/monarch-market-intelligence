@@ -39,8 +39,8 @@ export function Name() {
       <section>
         <h2>The wing</h2>
         <p className="prose">
-          The market map borrows the monarch's wing: cells of colour held apart by dark veins. Orange fell and blue rose.{" "}
-          <Link to="/">Open the market map</Link>
+          The market map borrows the monarch's wing: cells of colour held apart by dark veins. You can choose its colours.{" "}
+          <Link to="/settings">Make MMI your own</Link>
         </p>
       </section>
     </>

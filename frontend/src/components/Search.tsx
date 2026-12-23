@@ -1,12 +1,13 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { request } from "../lib/api";
+import { Icon } from "./Icons";
 import { type Company, forget, recent } from "../lib/recent";
 
 type Page = { to: string; full: string };
 type Item = { key: string; company?: Company; page?: Page };
 const find = (text: string, signal?: AbortSignal) =>
   request<Company[]>(`/search?q=${encodeURIComponent(text)}`, { signal });
-const MAC = /Mac|iPhone|iPad/.test(navigator.platform);
+const SHORTCUT = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl K";
 
 export function Search({
   label,
@@ -100,6 +101,7 @@ export function Search({
     <form
       className="search"
       role="search"
+      data-tip={main ? `${label} (${SHORTCUT})` : undefined}
       onSubmit={(e) => {
         e.preventDefault();
         submit();
@@ -138,7 +140,8 @@ export function Search({
           }
         }}
       />
-      {main && !text && <kbd aria-hidden="true">{MAC ? "⌘K" : "Ctrl K"}</kbd>}
+      {main && !text && <kbd aria-hidden="true">{SHORTCUT}</kbd>}
+      {main && <Icon name="search" />}
       {showing && (
         <div className="hits" onMouseDown={(e) => e.preventDefault()}>
           {!typed && (

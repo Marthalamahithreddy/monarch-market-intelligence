@@ -112,7 +112,7 @@ def _move_text(move: dict, why: dict | None) -> str:
     return "\n".join(lines)
 
 
-def _proved_wrong(since: str) -> list[dict]:
+def proved_wrong(since: str) -> list[dict]:
     """Conditions from the journal that became true. The user's own words and holdings are not sent."""
     try:
         notes = journal.view()
@@ -127,6 +127,9 @@ def _proved_wrong(since: str) -> list[dict]:
             period = f", in the report to {c['period_end']}" if c["period_end"] else ""
             out.append(
                 {
+                    "symbol": note["symbol"],
+                    "at": c["met_since"],
+                    "words": c["text"],
                     "id": f"journal {note['symbol']} {c['kind']} {c['value']:g} {c['met_since'][:10]}",
                     "title": f"{note['symbol']}: check your reason",
                     "text": f"{note['symbol']}: a condition you set is now true{period}. {c['text']}.",
@@ -135,7 +138,7 @@ def _proved_wrong(since: str) -> list[dict]:
     return out
 
 
-def _dollars(value: float) -> str:
+def dollars(value: float) -> str:
     return f"${value / 1e6:,.1f} million" if value >= 999_500 else f"${value:,.0f}"
 
 
@@ -143,7 +146,7 @@ def _insider_text(symbol: str, buy: dict) -> str:
     first, last = (date.fromisoformat(buy["days"][i]) for i in (0, -1))
     when = f"on {last:%b} {last.day}" if first == last else f"from {first:%b} {first.day} to {last:%b} {last.day}"
     lines = [
-        f"{symbol}: {buy['name']} ({buy['role']}) bought {_dollars(buy['value'])} of its shares {when}, "
+        f"{symbol}: {buy['name']} ({buy['role']}) bought {dollars(buy['value'])} of its shares {when}, "
         f"at about ${buy['price']:,.2f} each."
     ]
     if buy["together"] >= insiders.SEVERAL:
@@ -171,7 +174,7 @@ def pending() -> list[dict]:
     watched = watchlist.view()
     found = events.view(watched)
     since = (datetime.now(market.NY).date() - timedelta(days=RECENT)).isoformat()
-    out, covered = _proved_wrong(since), set()
+    out, covered = proved_wrong(since), set()
     for m in watched["moves"]:
         if m["date"] < since:
             continue
