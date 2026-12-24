@@ -13,13 +13,14 @@
 - **SEC contact in Settings:** add your name and email in the app, not in a file.
 - **Portfolio in five parts:** overview, risk, dividends, selling and trades, so that each fits on a screen.
 - **Clear marks:** estimates and pretend money are marked everywhere they appear.
-- **A new website** in place of the demo. A map of 48 large US companies, sized by sales and coloured by how sales or profit changed, and a page for each with real SEC data. It has no share prices, and loads nothing from other services. The simulated prices are gone.
+- **A new website:** a map of 48 large US companies, sized by sales and coloured by how sales or profit changed, and a page for each with real SEC data. It has no share prices, and loads nothing from other services.
 - **Practice portfolio:** trade US stocks and funds with pretend money at real prices. Market orders get the next real price, orders with your own limit wait for it, and orders placed while the market is closed get the next opening price. It counts dividends, splits and cash, and compares you with the same money in an S&P 500 fund. Nothing reaches a broker.
 - **Is that normal?** Company pages put the headline numbers in proportion: whether the price to earnings is high or low next to the company's own past five years and similar companies, how far the price usually moves in a day, and its place by value in the S&P 500.
 - **Dividends:** what $1,000 of shares pays in a year, ten years of payments, how long the company has raised them, every cut, and whether it can afford them.
 - **What you really own:** the portfolio opens up your funds and adds the companies inside them to the shares you own directly.
 - **Save a copy** of your trades as a CSV file, which the app can read back.
 - **Funds in the search:** find about 5,800 exchange-traded funds by name or ticker.
+- **Fund pages** leave out what only companies have, such as accounts and insider buying, instead of showing an error.
 - **Fixed:** AT&T's dividends from before its 2022 spin-off were counted about a third too high in portfolios.
 - **Fixed:** share counts and earnings per share from before a spin-off were scaled as if it were a stock split, at companies such as AT&T, GE, Pfizer, Merck, IBM and 3M.
 - **Fixed:** shares bought today no longer count the day's whole price move as your gain, only the part after you bought.
@@ -89,4 +90,4 @@ The first release.
 - **Compare** up to five companies side by side.
 - **Watchlist** that flags big price moves, with browser notifications while the app is open.
 - **Strategy tester** that chooses settings on past years, then tests them on later ones, after fees.
-- **Live demo** with real SEC financials and simulated prices.
+- **Website** with real SEC financials.

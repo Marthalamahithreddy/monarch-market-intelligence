@@ -514,7 +514,7 @@ export function Practice() {
                 </details>
               </section>
               <details>
-                <summary>How this is simulated</summary>
+                <summary>How practice trades work</summary>
                 <Rules />
               </details>
             </>

@@ -164,7 +164,7 @@ export function Company() {
   const symbol = (useParams().symbol ?? "").toUpperCase();
   const { data, error, reload } = useApi<Profile>(`/company/${encodeURIComponent(symbol)}`);
   const { data: normal } = useApi<Normal>(data ? `/company/${symbol}/normal` : null);
-  const insiders = useApi<Insiders>(data ? `/company/${symbol}/insiders` : null);
+  const insiders = useApi<Insiders>(data && !data.fund ? `/company/${symbol}/insiders` : null);
   useEffect(() => {
     document.title = `${data?.name ?? symbol} | MMI`;
     if (data) remember({ symbol, name: data.name });
@@ -217,21 +217,22 @@ export function Company() {
       </header>
       <p className="actions">
         <WatchButton symbol={symbol} />
-        <Link to={`/changes/${symbol}`}>See what changed in its reports</Link>
-        <Link to={`/compare?tickers=${symbol}`}>Compare with others</Link>
+        {!data.fund && <Link to={`/changes/${symbol}`}>See what changed in its reports</Link>}
+        {!data.fund && <Link to={`/compare?tickers=${symbol}`}>Compare with others</Link>}
         <Link to={`/test?symbol=${symbol}`}>Test a strategy on it</Link>
         {data.currency === "USD" && <Link to={`/portfolio/practice?symbol=${symbol}`}>Practice buying it</Link>}
       </p>
       <SectionBar />
       <Prices symbol={symbol} buys={insiders.data?.buys} normal={normal} />
-      <WarningSigns symbol={symbol} />
+      {/* A fund files no accounts, and has no insiders who buy its shares. */}
+      {!data.fund && <WarningSigns symbol={symbol} />}
       <Outlook key={symbol} symbol={symbol} />
       <AgainstMarket symbol={symbol} />
       <Drivers symbol={symbol} />
       <AfterEarnings symbol={symbol} />
       <Dividends symbol={symbol} profile={data} />
-      <InsiderBuying {...insiders} />
-      <Numbers symbol={symbol} currency={data.currency} />
+      {!data.fund && <InsiderBuying {...insiders} />}
+      {!data.fund && <Numbers symbol={symbol} currency={data.currency} />}
       <Reason symbol={symbol} heading={<h2 data-part="Your reason">Your reason to own it <Help id="your-reason" /></h2>} />
       {data.news.length > 0 && (
         <section>

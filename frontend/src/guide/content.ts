@@ -558,7 +558,7 @@ export const CHAPTERS: Chapter[] = [
           "Doing well with pretend money is easier, because it does not hurt to lose it.",
         ],
         kind: "practice",
-        words: ["paper trading", "simulated", "pretend money", "demo account"],
+        words: ["paper trading", "pretend money", "practice"],
         covers: ["Practice"],
         open: { to: "/portfolio/practice", label: "Start practising" },
       },

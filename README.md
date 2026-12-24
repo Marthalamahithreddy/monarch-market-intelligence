@@ -80,7 +80,7 @@ The market map borrows the monarch's wing: cells of colour that shrink to small 
 
 **What if it falls?** Takes the shares you own today through 2008, 2020 and 2022, and shows what you would have lost and how long it took to recover.
 
-![A made-up portfolio in the 2020 crash](docs/mmi-falls.png)
+![An example portfolio in the 2020 crash](docs/mmi-falls.png)
 
 **Dividend calendar.** What your shares should pay you over the next year, month by month, with announced payments told apart from expected ones.
 
@@ -88,9 +88,9 @@ The market map borrows the monarch's wing: cells of colour that shrink to small 
 
 If you own funds, **What you really own** opens them up. Owning Apple and an S&P 500 fund means owning Apple twice, so it shows how much of your money is in each company, directly and through funds.
 
-![A made-up portfolio with its two funds opened up](docs/mmi-inside.png)
+![An example portfolio with its two funds opened up](docs/mmi-inside.png)
 
-![A made-up portfolio compared with the same money in an S&P 500 fund](docs/mmi-portfolio.png)
+![An example portfolio compared with the same money in an S&P 500 fund](docs/mmi-portfolio.png)
 
 **Practice portfolio.** Start with pretend money and trade US stocks and funds at real prices. Choose dollars or shares, the market price or your own limit. Orders placed at night get the next opening price, and you see what the same money would be worth in an S&P 500 fund. Nothing reaches a broker.
 
