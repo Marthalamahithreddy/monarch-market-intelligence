@@ -1,9 +1,8 @@
-import { useMemo } from "react";
+import { lazy, Suspense } from "react";
 import { type Financials, type Line, useApi, type Year } from "../lib/api";
-import { day, LINES, lineValue, number } from "../lib/format";
+import { day, LINES, lineValue } from "../lib/format";
 import { Change, Failed, Loading } from "./Bits";
 import { Help } from "./Help";
-import { LineChart, type Series } from "./LineChart";
 import { YearBars } from "./YearBars";
 
 const BARS: Line[] = ["revenue", "free_cash_flow", "gross_margin", "operating_margin", "return_on_equity", "shares"];
@@ -29,7 +28,9 @@ const TABLE: Line[] = [
   "debt",
   "shares",
 ];
-const times = (v: number) => `${number(v, 1)}x`;
+/** The website holds no prices, so it has no valuation, and is built without this and its chart code. */
+const Valuation =
+  import.meta.env.MODE === "site" ? () => null : lazy(() => import("./Valuation").then((m) => ({ default: m.Valuation })));
 
 function YearTable({ years, linked, currency }: { years: Year[]; linked: boolean; currency: string | null }) {
   return (
@@ -83,15 +84,8 @@ function YearTable({ years, linked, currency }: { years: Year[]; linked: boolean
 /** What the company reported: ten years, the latest quarter and recent filings. */
 export function Numbers({ symbol, currency }: { symbol: string; currency: string | null }) {
   const { data, error, reload } = useApi<Financials>(`/company/${symbol}/financials`);
-  const [pe, sales] = useMemo(() => {
-    const line = (name: string, key: "pe" | "ev_sales"): Series[] => [
-      { name, color: "--main-line", points: (data?.valuation ?? []).map((v) => ({ date: v.date, value: v[key] })) },
-    ];
-    return [line("P/E", "pe"), line("EV/sales", "ev_sales")];
-  }, [data]);
   if (error) return <Failed message={error} retry={reload} />;
   if (!data) return <Loading>Reading annual reports.</Loading>;
-  const has = (s: Series[]) => s[0].points.some((p) => p.value != null);
   return (
     <>
       <section>
@@ -104,18 +98,10 @@ export function Numbers({ symbol, currency }: { symbol: string; currency: string
         </div>
         <YearTable years={data.annual} linked={data.source === "sec"} currency={currency} />
       </section>
-      {(has(pe) || has(sales)) && (
-        <section>
-          <h2 data-part="Valuation">What investors paid for it <Help id="valuation" /></h2>
-          <div className="pair">
-            {has(pe) && <LineChart label="Price to earnings" series={pe} format={times} height={200} />}
-            {has(sales) && <LineChart label="Company value to sales" series={sales} format={times} height={200} />}
-          </div>
-          <p className="fine">
-            Each point uses only reports already published on that date: the last four quarters for price to earnings, and the last full
-            year for sales. Company value here means shares plus debt minus cash.
-          </p>
-        </section>
+      {data.valuation.length > 0 && (
+        <Suspense fallback={null}>
+          <Valuation points={data.valuation} />
+        </Suspense>
       )}
       {data.quarter && (
         <section>

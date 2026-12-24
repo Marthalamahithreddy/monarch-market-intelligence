@@ -16,18 +16,17 @@ There is no account to create and no key to buy. Your trades and notes stay on y
 
 **If your computer blocks it:** MMI is not signed with a paid Apple or Microsoft certificate. On a Mac, open System Settings, then Privacy & Security, scroll down and choose Open Anyway. On Windows, choose More info, then Run anyway.
 
-**Just looking?** The [website](https://marthalamahithreddy.github.io/monarch-market-intelligence/) needs no download. It shows the S&P 500 at its last close and a delayed price chart of any US stock, both by TradingView, and what 48 large companies told the SEC: their accounts, warning signs, insider buying and [what changed in their reports](https://marthalamahithreddy.github.io/monarch-market-intelligence/#/changes/META). Everything else on this page needs the app.
+**Just looking?** The [website](https://marthalamahithreddy.github.io/monarch-market-intelligence/) needs no download. It covers what 48 large US companies told the SEC: how their sales and profit changed, ten years of accounts, warning signs, dividends, insider buying and [what changed in their reports](https://marthalamahithreddy.github.io/monarch-market-intelligence/#/changes/META). It shows no share prices. Those, and everything else on this page, are in the app.
 
-[![The website, with the S&P 500 in TradingView's map](docs/mmi-website.png)](https://marthalamahithreddy.github.io/monarch-market-intelligence/)
+[![The website: a map of 48 companies, sized by sales and coloured by how sales changed](docs/mmi-website.png)](https://marthalamahithreddy.github.io/monarch-market-intelligence/)
 
 ### What is real
 
 | | Where | How it is marked |
 |---|---|---|
-| **Real** | The app's prices, company accounts, filings and your own trades | No mark. Accounts link to their filing |
+| **Real** | Prices, company accounts, filings and your own trades | No mark. Accounts link to their filing |
 | **Estimate** | Outlook, What if it falls, What you really own, coming dividends and dates | A dashed mark: estimate or expected |
 | **Pretend money** | The practice portfolio only, at real prices | "Pretend money" beside its title |
-| **Delayed** | TradingView's charts, on the website only. Its map shows the last full trading day | "Delayed" or "end of day" under each |
 
 ![Market map filtered to large companies above their 200-day average](docs/mmi-market.png)
 
@@ -150,7 +149,7 @@ uv run python check_feeds.py    # calls every data source once
 
 ### The website
 
-The app's own prices come from Yahoo, which may not be republished, so the website has none. Its map and charts are [TradingView's free widgets](https://www.tradingview.com/widget/), which load from their servers. Everything else is saved data from SEC filings in `frontend/site-data`, made by the same Python code as the app's.
+The app's prices come from Yahoo, which may not be republished, so the website shows none. Its map, charts and tables are drawn from SEC filings saved in `frontend/site-data`, made by the same Python code as the app's. Nothing on it loads from another service.
 
 ```sh
 cd backend && uv run python make_site.py     # rebuild the data. Add --companies, --changes, --insiders or --signs for one part
@@ -306,7 +305,7 @@ The tests check this. They change future prices and confirm past results stay th
 
 ## Limits
 
-- Prices can be delayed or wrong, and Yahoo's data is for personal use. That is why the app runs on your computer, and the website shows TradingView's charts, which are delayed.
+- Prices can be delayed or wrong, and Yahoo's data is for personal use. That is why the app runs on your computer, and the website shows no prices.
 - The outlook is an estimate from a few numbers. It knows nothing about a new product, a lawsuit or a war.
 - What if it falls uses past falls. The next one will be different. A share that was not listed yet is assumed to follow the S&P 500.
 - Sell check uses general US tax rules. It is not tax advice.
@@ -326,4 +325,4 @@ The tests check this. They change future prices and confirm past results stay th
 
 ## Built with
 
-[edgartools](https://github.com/dgunning/edgartools), [yfinance](https://github.com/ranaroussi/yfinance), [FinanceDatabase](https://github.com/JerBouma/FinanceDatabase), [vectorbt](https://github.com/polakowo/vectorbt) (free to use, but its licence does not allow selling it), [Lightweight Charts](https://github.com/tradingview/lightweight-charts) and the website's widgets by TradingView, D3, FastAPI and React.
+[edgartools](https://github.com/dgunning/edgartools), [yfinance](https://github.com/ranaroussi/yfinance), [FinanceDatabase](https://github.com/JerBouma/FinanceDatabase), [vectorbt](https://github.com/polakowo/vectorbt) (free to use, but its licence does not allow selling it), [Lightweight Charts](https://github.com/tradingview/lightweight-charts) by TradingView, D3, FastAPI and React.

@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { Link } from "react-router-dom";
+import { SITE } from "../lib/api";
 
 /** Where the name comes from. Each part links to the feature it explains. */
 export function Name() {
@@ -42,9 +43,11 @@ export function Name() {
           The market map borrows the monarch's wing: cells of colour that shrink to small spots towards the edge. You can choose its colours.{" "}
           <Link to="/settings">Make MMI your own</Link>
         </p>
-        <p className="fine">
-          Charts: TradingView Lightweight Charts™, Copyright (c) 2025 <a href="https://www.tradingview.com/">TradingView, Inc.</a>
-        </p>
+        {!SITE && (
+          <p className="fine">
+            Charts: TradingView Lightweight Charts™, Copyright (c) 2025 <a href="https://www.tradingview.com/">TradingView, Inc.</a>
+          </p>
+        )}
       </section>
     </>
   );

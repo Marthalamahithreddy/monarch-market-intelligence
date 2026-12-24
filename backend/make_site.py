@@ -3,7 +3,7 @@
 With --changes, --insiders or --signs, only that part is rebuilt, and with --companies only the accounts.
 
 Everything here comes from SEC filings, which are public. It holds no prices: Yahoo's may not be republished, so
-the website shows TradingView's own charts for those.
+the website draws its map and charts from company accounts.
 """
 
 import json
@@ -127,6 +127,19 @@ def accounts(symbol: str) -> dict:
     return data | {"valuation": []}
 
 
+def latest(annual: list[dict]) -> dict:
+    """What the website's map and table show. Growth from a loss is left out, because the percentage means nothing."""
+    before, now = annual[-2:]
+    profit, last = now["net_income"], before["net_income"]
+    return {
+        "year": now["period_end"],
+        "sales": now["revenue"],
+        "sales_growth": now["revenue_growth"],
+        "profit": profit,
+        "profit_growth": 100 * (profit / last - 1) if last and last > 0 and profit is not None else None,
+    }
+
+
 def build_companies() -> None:
     companies = company_list()
     with ThreadPoolExecutor(3) as pool:
@@ -141,8 +154,8 @@ def build_companies() -> None:
             "exchange": "Nasdaq" if c.symbol in NASDAQ else "NYSE",
             "sector": c.sector,
         }
-        everyone.append(profile)
         data = found[c.symbol]
+        everyone.append(profile | latest(data["annual"]))
         parts = {"financials": data, "dividends": dividend_part(paid[c.symbol], data["annual"], c.sector)}
         write(f"company/{c.symbol}", {"profile": profile, **parts})
     write("companies", everyone)

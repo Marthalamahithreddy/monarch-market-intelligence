@@ -341,7 +341,7 @@ export const CHAPTERS: Chapter[] = [
         ],
         kind: "real",
         words: ["revenue", "sales", "profit", "margin", "free cash flow", "debt", "shares", "income statement", "balance sheet"],
-        covers: ["Financials", "Latest quarter"],
+        covers: ["Financials", "Latest quarter", "Sales and profit"],
       },
       {
         id: "valuation",
@@ -687,9 +687,9 @@ export const CHAPTERS: Chapter[] = [
           "Real: prices, company accounts, filings and your own trades, as their source gives them. Real can still be delayed or wrong.",
           "Estimate: a figure that MMI works out about the future, or about what might have been. It carries a dashed mark that says estimate or expected.",
           "Practice: real prices, but pretend money. It appears only on the Practice page, under a mark that says pretend money.",
-          "The public website has no prices of its own. Its charts are TradingView's: real prices, but delayed, and a map of the last full trading day.",
+          "The public website shows no share prices. Its map and charts use what companies told the SEC.",
         ],
-        words: ["accuracy", "estimate", "expected", "pretend", "trust", "TradingView"],
+        words: ["accuracy", "estimate", "expected", "pretend", "trust"],
       },
       {
         id: "starting",

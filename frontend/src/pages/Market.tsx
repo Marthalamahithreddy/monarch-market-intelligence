@@ -2,13 +2,51 @@ import { Fragment, useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Change, Failed } from "../components/Bits";
 import { FilterBar } from "../components/FilterBar";
-import { MarketMap } from "../components/MarketMap";
+import { MarketMap, type Plan } from "../components/MarketMap";
 import { NoMatch } from "../components/NoMatch";
 import { Ghost, GhostRows } from "../components/Skeleton";
 import { type Filters, type Market as MarketData, request, type Row, type Screen, useApi } from "../lib/api";
 import { active, matching, toFilters, toParams } from "../lib/filters";
 import { compact, moment, money, number, percent } from "../lib/format";
 import { Help } from "../components/Help";
+
+/** The app's map. A price sits further from its average than it moves in a day, so those colours start later. */
+const PRICES: Plan<Row> = {
+  bigger: "Bigger cells are bigger companies.",
+  size: (r) => (r.on_map ? r.market_cap : null),
+  views: {
+    change_pct: {
+      label: "Today",
+      means: "Colour is the change since the previous close.",
+      starts: [1, 2, 3],
+      middle: "Little change",
+      value: (r) => r.change_pct,
+    },
+    vs_sma50: {
+      label: "vs 50-day",
+      means: "Colour is the price against its average of the last 50 trading days.",
+      starts: [3, 6, 12],
+      middle: "Close to it",
+      value: (r) => r.vs_sma50,
+    },
+    vs_sma200: {
+      label: "vs 200-day",
+      means: "Colour is the price against its average of the last 200 trading days.",
+      starts: [5, 10, 20],
+      middle: "Close to it",
+      value: (r) => r.vs_sma200,
+    },
+  },
+  tip: (r) => (
+    <>
+      <span>{r.industry}</span>
+      <b>
+        {money(r.price)} {percent(r.change_pct, 2, true)}
+      </b>
+      <span>Worth {compact(r.market_cap, "$")}</span>
+    </>
+  ),
+};
 
 const COLUMNS: { key: keyof Row; label: string; show: (r: Row) => React.ReactNode }[] = [
   { key: "price", label: "Price", show: (r) => money(r.price) },
@@ -232,6 +270,7 @@ export function Market() {
       {data ? <Day data={data} /> : <DayWaiting />}
       <FilterBar rows={data?.rows ?? null} filters={filters} onChange={change} />
       <MarketMap
+        plan={PRICES}
         rows={data?.rows ?? null}
         matches={matches}
         sector={filters.sectors.length === 1 ? filters.sectors[0] : null}

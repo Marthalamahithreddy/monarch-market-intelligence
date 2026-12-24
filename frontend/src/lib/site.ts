@@ -1,8 +1,16 @@
 /** Answers the app's requests from saved SEC data, so the public website needs no server. */
 import type { Compared, Dividends, Financials } from "./api";
 
-export type Listed = { symbol: string; name: string; exchange: "Nasdaq" | "NYSE"; sector: string };
-type Saved = { profile: Listed; financials: Financials; dividends: Dividends };
+type Profile = { symbol: string; name: string; exchange: "Nasdaq" | "NYSE"; sector: string };
+/** A company, with the figures of its latest annual report. Growth is null when the year before was a loss. */
+export type Listed = Profile & {
+  year: string;
+  sales: number;
+  sales_growth: number | null;
+  profit: number;
+  profit_growth: number | null;
+};
+type Saved = { profile: Profile; financials: Financials; dividends: Dividends };
 
 const files = new Map<string, Promise<unknown>>();
 function file<T>(name: string, missing = "This part did not load. Reload the page."): Promise<T> {
@@ -19,12 +27,6 @@ function file<T>(name: string, missing = "This part did not load. Reload the pag
 }
 const missing = (symbol: string) => `${symbol} is not among this website's companies. The live app covers every US-listed company.`;
 const company = (symbol: string) => file<Saved>(`company/${symbol}`, missing(symbol));
-
-/** An address may come from TradingView's map, such as NYSE:BRK.B, or from the app, such as BRK-B. */
-export function readSymbol(address: string): { symbol: string; chart: string } {
-  const asked = address.toUpperCase();
-  return { symbol: asked.replace(/^.*:/, "").replace(".", "-"), chart: asked.replace("-", ".") };
-}
 
 export async function siteRequest(path: string): Promise<unknown> {
   const url = new URL(path, "http://site");

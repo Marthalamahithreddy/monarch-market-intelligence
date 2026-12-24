@@ -7,7 +7,7 @@ import { calm } from "../theme/theme";
 const KINDS: Record<Kind, string> = { real: "Real data", estimate: "Estimate", practice: "Practice money" };
 
 /** What the public website leaves out, because it needs prices of its own or a place to keep yours. */
-const LIVE_ONLY = new Set(["screener", "valuation", "your-reason", "watchlist", "since-last-look", "overview", "really-own", "spread", "tester", "outlook", "against-market", "drivers", "after-earnings", "alerts", "add-trades", "falls", "income", "sell-check", "practice", "orders", "starting"]);
+const LIVE_ONLY = new Set(["market-map", "price-chart", "screener", "valuation", "your-reason", "watchlist", "since-last-look", "overview", "really-own", "spread", "tester", "outlook", "against-market", "drivers", "after-earnings", "alerts", "add-trades", "falls", "income", "sell-check", "practice", "orders", "starting"]);
 
 /** Marks the words that were searched for. */
 function Marked({ children, words }: { children: string; words: string[] }): ReactNode {

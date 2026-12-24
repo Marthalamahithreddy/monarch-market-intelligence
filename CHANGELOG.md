@@ -13,7 +13,7 @@
 - **SEC contact in Settings:** add your name and email in the app, not in a file.
 - **Portfolio in five parts:** overview, risk, dividends, selling and trades, so that each fits on a screen.
 - **Clear marks:** estimates and pretend money are marked everywhere they appear.
-- **A new website** in place of the demo. It shows the S&P 500 at its last close and a delayed price chart of any US stock, both by TradingView, next to real SEC data for 48 companies. The simulated prices are gone.
+- **A new website** in place of the demo. A map of 48 large US companies, sized by sales and coloured by how sales or profit changed, and a page for each with real SEC data. It has no share prices, and loads nothing from other services. The simulated prices are gone.
 - **Practice portfolio:** trade US stocks and funds with pretend money at real prices. Market orders get the next real price, orders with your own limit wait for it, and orders placed while the market is closed get the next opening price. It counts dividends, splits and cash, and compares you with the same money in an S&P 500 fund. Nothing reaches a broker.
 - **Is that normal?** Company pages put the headline numbers in proportion: whether the price to earnings is high or low next to the company's own past five years and similar companies, how far the price usually moves in a day, and its place by value in the S&P 500.
 - **Dividends:** what $1,000 of shares pays in a year, ten years of payments, how long the company has raised them, every cut, and whether it can afford them.

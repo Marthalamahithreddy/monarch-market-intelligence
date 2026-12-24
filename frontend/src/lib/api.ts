@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-/** True on the public website, which has no server: saved SEC data, and TradingView's own price charts. */
+/** True on the public website, which has no server: saved SEC data, and no prices. */
 export const SITE = import.meta.env.MODE === "site";
 
 export type Row = {
