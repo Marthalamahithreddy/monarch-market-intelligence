@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v1.5.0
 
 - **Start with a double-click:** download MMI.zip from the release, unzip it and open Start MMI, on a Mac or Windows. There is nothing else to install and no command to type. Trades and notes are kept outside the folder, so they survive an update.
 - **Outlook:** bullish, about average or bearish over five years, as an estimate you can change. It shows its range, how sure it is, what speaks for and against it, and what could go wrong.

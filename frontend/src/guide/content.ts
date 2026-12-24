@@ -4,7 +4,7 @@
  * Whoever adds or changes a feature changes its entry here. backend/tests/test_guide.py fails if a page or section of
  * the app is missing from `covers`, or if the version below is not the app's.
  */
-export const GUIDE_VERSION = "1.4.0";
+export const GUIDE_VERSION = "1.5.0";
 
 /** Where the figures of a feature come from. The page Real, estimated and pretend explains each. */
 export type Kind = "real" | "estimate" | "practice";

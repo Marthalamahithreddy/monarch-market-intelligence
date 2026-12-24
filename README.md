@@ -8,7 +8,7 @@ See what moves a stock, what it could return and why that may be wrong, what a c
 
 ## Get the live app
 
-1. Download **MMI.zip** for Mac or Windows from the [releases page](https://github.com/Marthalamahithreddy/monarch-market-intelligence/releases), and unzip it. It comes with the next release. Until then, [run it from the code](#run-it-from-the-code).
+1. Download [**MMI.zip**](https://github.com/Marthalamahithreddy/monarch-market-intelligence/releases/latest/download/MMI.zip) for Mac or Windows, and unzip it.
 2. Double-click **Start MMI**. The first time, it downloads about 300 MB and takes a few minutes. Then it opens in your browser.
 3. Add your name and email when the app asks. The SEC wants a contact from every program that reads its filings, and it is the only one to receive them.
 
