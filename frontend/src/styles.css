@@ -687,8 +687,42 @@ main {
 .topline {
   display: flex;
   justify-content: flex-end;
+  align-items: center;
+  gap: 0.75rem;
   max-width: calc(82rem + 2 * var(--pad));
   padding: 0.5rem var(--pad) 0;
+}
+.bell {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  margin-block: -0.4rem;
+  border-radius: calc(10px * var(--round));
+  color: var(--muted);
+}
+.bell:hover {
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+.bell svg {
+  width: 1.3rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.bell .count {
+  position: absolute;
+  top: 0;
+  left: 1.15rem;
+  min-width: 1.125rem;
+  padding-inline: 0.25rem;
+  font-size: 0.6875rem;
+  line-height: 1.125rem;
 }
 .topline + main {
   padding-top: calc(0.375rem * var(--space));
@@ -1310,6 +1344,30 @@ h1 .ghost {
   gap: 0.3rem;
   font-size: 0.9375rem;
   font-weight: 550;
+}
+.pick {
+  display: grid;
+  gap: 0.3rem;
+}
+.pick .hits {
+  top: 100%;
+}
+.pick .hits ul {
+  max-height: 21rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.filters + .fine + .orders {
+  margin-top: 1rem;
+}
+.actions + .notices {
+  margin-top: 1.25rem;
+}
+.notices .tag {
+  margin-inline: 0.25rem;
+}
+.notices li {
+  overflow-wrap: anywhere;
 }
 .filters :is(select, input) {
   width: 100%;
@@ -2245,7 +2303,7 @@ button.help:is(:hover, [aria-expanded="true"]) {
     animation: none !important;
   }
   .rail,
-  .clocks,
+  .topline,
   .guide-tools,
   .guide-open,
   .site-note,
@@ -2561,6 +2619,24 @@ button.help:is(:hover, [aria-expanded="true"]) {
   height: 0.55rem;
   border-radius: 50%;
   background: var(--ink);
+}
+.onward {
+  margin: 0.75rem 0 1.5rem;
+}
+.says .actions {
+  margin-top: 0.75rem;
+}
+.practised :is(.facts, .says + *) {
+  margin-top: 1.25rem;
+}
+.practised .facts + p {
+  margin-top: 0.875rem;
+}
+.against + .chart {
+  margin-top: 1rem;
+}
+.more h3 {
+  margin-top: 1.5rem;
 }
 /* Try it: three graphs to play with */
 .try-head {

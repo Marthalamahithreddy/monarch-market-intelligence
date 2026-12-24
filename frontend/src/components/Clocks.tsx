@@ -1,18 +1,20 @@
 import { Link } from "react-router-dom";
+import { useUnseen } from "../lib/alerts";
+import { SITE } from "../lib/api";
 import { dateIn, type Face, timeIn } from "../lib/clock";
 import { useNow } from "../lib/now";
 import type { Preferences } from "../theme/preferences";
 import { useTheme } from "../theme/theme";
+import { Icon } from "./Icons";
 
 export const faceOf = (p: Preferences): Face => ({ hours: p.clockHours, seconds: p.clockSeconds === "show", date: p.clockDate });
 
-/** The time at the top right of every page. Pressing it opens its settings. */
+/** The time. Pressing it opens its settings. */
 function Row() {
   const { preferences } = useTheme();
   const face = faceOf(preferences);
   const now = useNow(face.seconds ? 1000 : 60000);
   return (
-    <div className="topline">
       <Link to="/settings" state={{ part: "Clock" }} className="clocks" title="Change the clock">
         {preferences.clocks.map(({ zone, name }, i) => {
           const date = dateIn(zone, now, face);
@@ -25,10 +27,27 @@ function Row() {
           );
         })}
       </Link>
-    </div>
   );
 }
 
-export function Clocks() {
-  return useTheme().preferences.clock === "on" ? <Row /> : null;
+function Bell() {
+  const count = useUnseen();
+  return (
+    <Link to="/alerts" className="bell" title="Alerts" aria-label={count ? `Alerts, ${count} new` : "Alerts"}>
+      <Icon name="bell" />
+      {count > 0 && <span className="count">{count > 99 ? "99+" : count}</span>}
+    </Link>
+  );
+}
+
+/** The top right of every page: the clock, if it is on, and the notifications. The website has none. */
+export function TopLine() {
+  const clock = useTheme().preferences.clock === "on";
+  if (SITE && !clock) return null;
+  return (
+    <div className="topline">
+      {clock && <Row />}
+      {!SITE && <Bell />}
+    </div>
+  );
 }

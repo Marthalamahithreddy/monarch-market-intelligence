@@ -1,6 +1,7 @@
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import { ENTRIES } from "../guide/content";
 import { SITE } from "../lib/api";
+import { useRulesWaiting } from "../lib/rules";
 import { useWatchlist } from "../lib/watch";
 import { switchMode, update, useTheme } from "../theme/theme";
 import { Icon, Mark } from "./Icons";
@@ -10,18 +11,21 @@ const APP_PAGES = [
   { to: "/", icon: "market", full: "Market", short: "Market" },
   { to: "/watchlist", icon: "watchlist", full: "Watchlist", short: "Watch" },
   { to: "/portfolio", icon: "portfolio", full: "Portfolio", short: "Portfolio" },
-  { to: "/changes", icon: "changes", full: "What changed", short: "Changes" },
   { to: "/compare", icon: "compare", full: "Compare", short: "Compare" },
-  { to: "/test", icon: "test", full: "Strategy tester", short: "Test" },
+  { to: "/practice", icon: "test", full: "Practice", short: "Practice" },
 ] as const;
+/** In the app, Watchlist, Portfolio and each company lead to it. The website has no lists to lead from. */
+const CHANGES = { to: "/changes", icon: "changes", full: "What changed", short: "Changes" } as const;
 const SITE_PAGES = [
-  ...APP_PAGES.filter((p) => ["/", "/changes", "/compare"].includes(p.to)),
+  APP_PAGES[0],
+  CHANGES,
+  ...APP_PAGES.filter((p) => p.to === "/compare"),
   { to: "/get", icon: "get", full: "Get the live app", short: "Get app" },
 ] as const;
 const PAGES = SITE ? SITE_PAGES : APP_PAGES;
 const FINDABLE = [
   ...PAGES,
-  ...(SITE ? [] : [{ to: "/portfolio/practice", full: "Practice portfolio" }]),
+  ...(SITE ? [] : [{ to: "/practice/test", full: "Test an idea" }, { to: "/practice/rules", full: "Your rules" }, { to: "/alerts", full: "Alerts" }, CHANGES]),
   { to: "/settings", full: "Settings" },
   { to: "/guide", full: "Guide" },
   { to: "/name", full: "Why Monarch" },
@@ -33,6 +37,7 @@ export function Sidebar() {
   const navigate = useNavigate();
   const { mode, preferences } = useTheme();
   const moving = useWatchlist().data?.stocks.filter((s) => s.big).length ?? 0;
+  const asking = useRulesWaiting();
   const folded = preferences.sidebar === "icons";
   const other = mode === "dark" ? "Light mode" : "Dark mode";
   const fold = folded ? "Expand sidebar" : "Collapse sidebar";
@@ -60,6 +65,12 @@ export function Sidebar() {
               <span className="count">
                 {moving}
                 <span className="hidden"> with a big move</span>
+              </span>
+            )}
+            {to === "/practice" && asking > 0 && (
+              <span className="count">
+                {asking}
+                <span className="hidden"> {asking === 1 ? "rule wants" : "rules want"} an answer</span>
               </span>
             )}
           </NavLink>

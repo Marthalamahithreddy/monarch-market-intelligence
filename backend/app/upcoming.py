@@ -223,6 +223,7 @@ def messages(sent: list[str], now: datetime | None = None) -> list[dict]:
             out.append(
                 {
                     "id": f"results {symbol} {day}",
+                    "symbol": symbol,
                     "title": f"{symbol} results {'on' if r['confirmed'] else 'expected'} {day:%b} {day.day}",
                     "text": _message(r, moved, chosen["reason"]),
                 }
@@ -231,6 +232,7 @@ def messages(sent: list[str], now: datetime | None = None) -> list[dict]:
             out.append(
                 {
                     "id": f"moved {symbol} {moved}",
+                    "symbol": symbol,
                     "title": f"{symbol} results date changed",
                     "text": _message(r, moved, False),
                 }

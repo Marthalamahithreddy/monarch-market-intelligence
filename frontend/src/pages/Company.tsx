@@ -218,10 +218,11 @@ export function Company() {
       </header>
       <p className="actions">
         <WatchButton symbol={symbol} />
+        {data.currency === "USD" && <Link to={`/alerts?symbol=${symbol}`}>Set a price alert</Link>}
         {!data.fund && <Link to={`/changes/${symbol}`}>See what changed in its reports</Link>}
         {!data.fund && <Link to={`/compare?tickers=${symbol}`}>Compare with others</Link>}
-        <Link to={`/test?symbol=${symbol}`}>Test a strategy on it</Link>
-        {data.currency === "USD" && <Link to={`/portfolio/practice?symbol=${symbol}`}>Practice buying it</Link>}
+        <Link to={`/practice/test?symbol=${symbol}`}>Test a strategy on it</Link>
+        {data.currency === "USD" && <Link to={`/practice?symbol=${symbol}`}>Practice buying it</Link>}
       </p>
       <SectionBar />
       <Prices symbol={symbol} buys={insiders.data?.buys} normal={normal} />

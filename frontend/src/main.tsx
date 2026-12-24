@@ -2,9 +2,9 @@ import "@fontsource-variable/commissioner/full.css";
 import "./styles.css";
 import { lazy, StrictMode, Suspense, useEffect } from "react";
 import { createRoot } from "react-dom/client";
-import { BrowserRouter, HashRouter, Link, Route, Routes, useLocation, useNavigate } from "react-router-dom";
+import { BrowserRouter, HashRouter, Link, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { Loading } from "./components/Bits";
-import { Clocks } from "./components/Clocks";
+import { TopLine } from "./components/Clocks";
 import { SetupNote } from "./components/SetupNote";
 import { Sidebar } from "./components/Sidebar";
 import { WatchProvider } from "./lib/watch";
@@ -27,8 +27,10 @@ const Guide = lazy(() => import("./pages/Guide").then((m) => ({ default: m.Guide
 const Name = lazy(() => import("./pages/Name").then((m) => ({ default: m.Name })));
 const Settings = lazy(() => import("./settings/Settings").then((m) => ({ default: m.Settings })));
 // On the website, these addresses lead to how to get the app.
+const Alerts = site ? GetApp : lazy(() => import("./pages/Alerts").then((m) => ({ default: m.Alerts })));
 const Portfolio = site ? GetApp : lazy(() => import("./pages/Portfolio").then((m) => ({ default: m.Portfolio })));
 const Practice = site ? GetApp : lazy(() => import("./pages/Practice").then((m) => ({ default: m.Practice })));
+const Rules = site ? GetApp : lazy(() => import("./pages/Rules").then((m) => ({ default: m.Rules })));
 const Status = site ? GetApp : lazy(() => import("./pages/Status").then((m) => ({ default: m.Status })));
 const Tester = site ? GetApp : lazy(() => import("./pages/Tester").then((m) => ({ default: m.Tester })));
 const Watchlist = site ? GetApp : lazy(() => import("./pages/Watchlist").then((m) => ({ default: m.Watchlist })));
@@ -45,6 +47,11 @@ function firstOpen(): boolean {
   } catch {
     return false;
   }
+}
+
+/** An old address, with the stock or the test it asked for. */
+function Moved({ to }: { to: string }) {
+  return <Navigate to={to + useLocation().search} replace />;
 }
 
 function App() {
@@ -81,15 +88,20 @@ function App() {
           ) : (
             <SetupNote />
           )}
-          <Clocks />
+          <TopLine />
           <main id="main" tabIndex={-1}>
             <Suspense fallback={<Loading>Loading.</Loading>}>
               <Routes>
                 <Route path="/" element={site ? <SiteMarket /> : <Market />} />
                 <Route path="/company/:symbol" element={<Company />} />
                 <Route path="/watchlist" element={<Watchlist />} />
+                <Route path="/alerts" element={<Alerts />} />
                 <Route path="/portfolio" element={<Portfolio />} />
-                <Route path="/portfolio/practice" element={<Practice />} />
+                <Route path="/practice" element={<Practice />} />
+                <Route path="/practice/rules" element={<Rules />} />
+                <Route path="/practice/test" element={<Tester />} />
+                {/* Their addresses until v1.6, for bookmarks. */}
+                <Route path="/portfolio/practice" element={<Moved to="/practice" />} />
                 <Route path="/changes" element={<Changes />} />
                 <Route path="/changes/:symbol" element={<Changes />} />
                 <Route path="/status" element={<Status />} />
@@ -99,7 +111,7 @@ function App() {
                 <Route path="/guide/:id" element={<Guide />} />
                 <Route path="/name" element={<Name />} />
                 <Route path="/compare" element={<Compare />} />
-                <Route path="/test" element={<Tester />} />
+                <Route path="/test" element={<Moved to="/practice/test" />} />
                 <Route
                   path="*"
                   element={

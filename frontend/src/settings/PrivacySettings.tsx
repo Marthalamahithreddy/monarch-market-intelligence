@@ -1,9 +1,9 @@
 const SENT: [string, string][] = [
   ["Yahoo Finance", "Tickers you look at, follow or own, to get prices. Never how much you have."],
   ["The SEC", "Which companies' filings to read, and the name and email you gave under SEC filings."],
-  ["Wikipedia and GitHub", "Requests for the lists of US companies and funds. Nothing about you."],
+  ["Wikipedia, GitHub and Nasdaq", "Requests for the lists of US companies and funds. Nothing about you."],
   ["Alpha Vantage", "Only if you added its key: the key, and a ticker when Yahoo's price is late."],
-  ["Telegram or your email provider", "Only if you set up alerts: the messages. They name companies you follow or own, and conditions you set."],
+  ["Telegram or your email provider", "Only if you set up alerts: the messages. They name companies you follow or own, conditions and prices you set, and what your practice rules say."],
 ];
 
 /** Whoever adds a source of data adds it here. */

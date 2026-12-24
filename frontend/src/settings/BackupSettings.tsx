@@ -3,7 +3,7 @@ import { Failed } from "../components/Bits";
 import { request, useApi } from "../lib/api";
 import { Setting } from "./Setting";
 
-type Counts = { trades: number; notes: number; orders: number; stocks: number; screens: number; own: number };
+type Counts = { trades: number; notes: number; orders: number; stocks: number; screens: number; own: number; rules?: number; price_alerts?: number };
 type Copy = { name: string; made: string; why: string; counts: Counts };
 
 const NAMES: Record<keyof Counts, [string, string]> = {
@@ -11,6 +11,8 @@ const NAMES: Record<keyof Counts, [string, string]> = {
   own: ["other thing you own", "other things you own"],
   notes: ["note", "notes"],
   orders: ["practice order", "practice orders"],
+  rules: ["rule you practise", "rules you practise"],
+  price_alerts: ["price alert", "price alerts"],
   stocks: ["followed stock", "followed stocks"],
   screens: ["saved screen", "saved screens"],
 };

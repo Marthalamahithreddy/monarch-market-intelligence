@@ -16,7 +16,7 @@ from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path
 
-from . import alerts, journal, portfolio, practice, screens, upcoming, watchlist
+from . import alerts, journal, notices, portfolio, practice, pricealerts, screens, upcoming, watchlist
 from .cache import clear_all
 from .config import DATA, ROOT
 
@@ -27,12 +27,13 @@ BIGGEST = 50_000_000  # bytes, for one file inside a copy
 NAME = re.compile(r"mmi-backup-\d{4}-\d\d-\d\d-\d{9}-(daily|change|manual)\.zip")
 TABLES = {
     "portfolio.db": {"trades", "notes", "conditions", "accounts", "moves", "own"},
-    "practice.db": {"account", "orders"},
-    "watchlist.db": {"stocks", "settings", "sent", "coming", "reminders"},
+    "practice.db": {"account", "orders", "rules", "rule_orders"},
+    "watchlist.db": {"stocks", "settings", "sent", "coming", "reminders", "price_alerts", "notices"},
     "screens.db": {"screens"},
 }
 COUNTS = {"trades": "portfolio.db", "notes": "portfolio.db", "orders": "practice.db", "stocks": "watchlist.db"}
-COUNTS |= {"screens": "screens.db", "own": "portfolio.db"}
+COUNTS |= {"screens": "screens.db", "own": "portfolio.db", "rules": "practice.db"}
+COUNTS |= {"price_alerts": "watchlist.db"}
 NEWER = {("trades", "account")}  # columns that copies from before v1.6 lack. The app adds them
 _lock = threading.RLock()
 
@@ -234,11 +235,17 @@ CREATE TABLE notes (symbol, text, written);
 CREATE TABLE conditions (id, symbol, kind, value, met_since, known);
 CREATE TABLE account (id, cash, started, fund_price);
 CREATE TABLE orders (id, symbol, side, shares, dollars, limit_price, placed, status, at, price, filled, reason);
+CREATE TABLE rules (id, symbol, strategy, amount, monthly, fall, setting, stop, target, started, fund_price,
+    skipped);
+CREATE TABLE rule_orders (id, rule, symbol, side, shares, dollars, limit_price, placed, status, at, price, filled,
+    reason);
 CREATE TABLE stocks (symbol);
 CREATE TABLE settings (id, threshold);
 CREATE TABLE sent (channel, id, at);
 CREATE TABLE coming (symbol, name, fund, date, confirmed, time, checked, tried);
 CREATE TABLE reminders (id, remind, reason);
+CREATE TABLE price_alerts (id, symbol, price, rises, made, checked, hit_at, hit_price);
+CREATE TABLE notices (id, at, kind, symbol, title, text, seen);
 CREATE TABLE screens (id, name, filters, matches, entered, departed, changed_at);
 """
 
@@ -272,8 +279,9 @@ def restore(data: bytes) -> dict:
             # An alert that already went out must not go out again.
             with closing(alerts._connect()) as con, con:
                 con.executemany("INSERT OR IGNORE INTO sent VALUES (?, ?, ?)", sent)
-            for part in (portfolio.connect, journal._connect, practice._connect, upcoming._connect, screens._connect):
-                part().close()
+            parts = (portfolio, journal, practice, upcoming, screens, pricealerts, notices)
+            for part in parts:
+                (portfolio.connect if part is portfolio else part._connect)().close()
         except (OSError, sqlite3.Error) as exc:
             log.warning("The backup could not be put back", exc_info=True)
             _write(now)

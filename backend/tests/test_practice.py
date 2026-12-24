@@ -22,6 +22,7 @@ class World:
         self.price = {"AAA": lambda t: 100.0, "SPY": lambda t: 500.0}
         self.events: dict[str, dict] = {}  # splits and dividends
         self.lag = timedelta(seconds=5)
+        self.back = 200  # days of history
         self.kind, self.currency = "EQUITY", "USD"
 
     def _split(self, symbol: str, day: date) -> float:
@@ -78,7 +79,7 @@ class World:
         if symbol not in self.price:
             raise market.DataUnavailable("No history.")
         rows = {}
-        for day in pd.bdate_range(self.now.date() - timedelta(days=200), self.now.date()):
+        for day in pd.bdate_range(self.now.date() - timedelta(days=self.back), self.now.date()):
             hours = market.session(day.date())
             if not hours or hours[0] > self.now:
                 continue

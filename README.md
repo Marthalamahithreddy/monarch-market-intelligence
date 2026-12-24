@@ -23,7 +23,7 @@ There is no account to create and no key to buy. Your trades and notes stay on y
 | **Real** | Prices, company accounts, filings and your own trades | No mark. Accounts link to their filing |
 | **Your own figure** | Cash, bonds, a home and other things you type in | Its date, and "old" after three months |
 | **Estimate** | Outlook, What if it falls, What you really own, coming dividends and dates | A dashed mark: estimate or expected |
-| **Pretend money** | The practice portfolio only, at real prices | "Pretend money" beside its title |
+| **Pretend money** | The Practice page only, at real prices | "Pretend money" beside its title |
 
 ![Market map of the largest US-listed companies, coloured by today's change](docs/mmi-market.png)
 
@@ -63,7 +63,7 @@ The market map borrows the monarch's wing: cells of colour that shrink to small 
 
 ![Coca-Cola's dividends over ten years](docs/mmi-dividends.png)
 
-**What changed.** Annual reports repeat most of their wording every year. This page compares the latest annual and quarterly reports with the ones before, and highlights only the sentences that are new, gone or reworded. It covers risk factors, legal proceedings and management's discussion, next to how the quarter's and the year's numbers moved. Passages about serious subjects, such as lawsuits and debt, come first.
+**What changed.** Annual reports repeat most of their wording every year. Open it from your watchlist, your portfolio or a company's page. It compares the latest annual and quarterly reports with the ones before, and highlights only the sentences that are new, gone or reworded. It covers risk factors, legal proceedings and management's discussion, next to how the quarter's and the year's numbers moved. Passages about serious subjects, such as lawsuits and debt, come first.
 
 ![What changed at Meta, with new wording highlighted](docs/mmi-changes.png)
 
@@ -78,6 +78,10 @@ The market map borrows the monarch's wing: cells of colour that shrink to small 
 **Watchlist.** Opens with one short list of what is new since you last looked: reports, results, insider purchases, big moves, and any reason of yours that turned out wrong. Each stock has a small chart of its past month. Follow any US-listed stock and choose what counts as a big move, from 2% to 10%. For each big move, the app shows what else happened that day: SEC filings, headlines, and how the typical stock in the same sector did. Alerts can arrive in the browser, by Telegram or by email.
 
 **Coming up.** Under that list, the results due in the next 30 days from companies you follow or own. Each date is marked Confirmed or Expected, and anything less than certain is Expected. In Settings you can ask for one Telegram or email reminder on the last trading day before a company you own reports. A second switch adds your own reason for owning it. Both are off until you turn them on.
+
+**Price alerts and notifications.** Pick a stock and a price, and MMI tells you once when it gets there. It checks every minute of trading, so a price touched while your computer was off is noticed when you start it again. The bell at the top right keeps one list of everything MMI told you, including what your practice rules want.
+
+![Price alerts, and the list of notifications](docs/mmi-alerts.png)
 
 **Portfolio.** See your true yearly return with dividends and fees, and what the same money would be worth in a fund that follows the S&P 500, the NASDAQ or the Dow. Keep each broker, retirement account or family member apart, or look at everything together.
 
@@ -105,13 +109,17 @@ If you own funds, **What you really own** opens them up. Owning Apple and an S&P
 
 ![An example portfolio with its funds opened up](docs/mmi-inside.png)
 
-**Practice portfolio.** Start with pretend money and trade US stocks and funds at real prices. Choose dollars or shares, the market price or your own limit. Orders placed at night get the next opening price, and you see what the same money would be worth in an S&P 500 fund. Nothing reaches a broker.
+**Practice.** Start with pretend money and trade US stocks and funds at real prices. Choose dollars or shares, the market price or your own limit. Orders placed at night get the next opening price, and you see what the same money would be worth in an S&P 500 fund. Nothing reaches a broker.
 
 ![A practice account next to the same money in an S&P 500 fund, with an order ready to place](docs/mmi-practice.png)
 
-**Your reasons.** Write down why you own a stock and what would prove you wrong, such as "debt grows more than 50% in a year". The app checks that against every new report, and can message you when it becomes true.
+**Test an idea.** On the same page, see how a simple rule would have done over the past years: buying for the same amount every month, or waiting for a fall of a size you choose. Three rules that trade in and out are tested against holding the stock, after fees. The answer comes first, as one sentence, and the tables are under Details.
 
-**Strategy tester.** Three trading rules, each tested against buying and holding the stock after fees.
+**Practise a rule.** Follow up to three rules from today, each with pretend money of its own. A rule says when to buy or sell and why, and nothing is ordered until you agree. One chart shows your own trades, the rule and an S&P 500 fund, as what each $100 became. After three months it also tells you whether the rule goes as its past test would suggest.
+
+![Your own practice trades, a rule and an S&P 500 fund on one chart](docs/mmi-rules.png)
+
+**Your reasons.** Write down why you own a stock and what would prove you wrong, such as "debt grows more than 50% in a year". The app checks that against every new report, and can message you when it becomes true.
 
 **Guide.** What every part of the app does, why it matters and how to read it, starting with what a share is. It has contents, a search and an index, prints as a PDF, and is one click away from every **?**. A test fails if a feature is missing from it.
 
@@ -141,7 +149,7 @@ Add your SEC contact in Settings, or copy `.env.example` to `.env` and put it th
 
 ### Alerts when the browser is closed
 
-Copy `.env.example` to `.env`, in the app's folder or in the folder with your trades, and add the Telegram or email settings. While the app is running, it checks every 15 minutes. To get alerts when it is not:
+Copy `.env.example` to `.env`, in the app's folder or in the folder with your trades, and add the Telegram or email settings. While the app is running, it checks prices you set every 3 minutes and everything else every 15. To get alerts when it is not:
 
 ```sh
 cd backend
@@ -177,7 +185,7 @@ flowchart LR
     SEC[SEC EDGAR]
     Y[Yahoo Finance]
     W[Wikipedia: index members]
-    F[FinanceDatabase: company and fund names]
+    F[FinanceDatabase and Nasdaq: company and fund names]
   end
   subgraph Backend [FastAPI backend]
     FIN[financials.py]
@@ -197,7 +205,7 @@ flowchart LR
     NO[normal.py + dividends.py]
     OU[outlook.py + drivers.py]
     PL[falls.py + income.py + selling.py]
-    AL[alerts.py]
+    AL[alerts.py + pricealerts.py + notices.py]
     DB[(SQLite: screens, watchlist, trades, practice, notes)]
     P[(Parquet: price history)]
   end
@@ -217,7 +225,8 @@ flowchart LR
   M <--> P
   SC & WL & PF & PR <--> DB
   FIN & SC & ST & WL & CH & PF & IN & SG & EA & NW & TR & PR & FU & NO & OU & PL --> UI
-  WL & PF & IN & SG & EA --> AL --> MSG
+  WL & PF & IN & SG & EA & M & PR --> AL --> MSG
+  AL --> UI
 ```
 
 ### Ten years of financials that line up
@@ -308,11 +317,13 @@ A filing or headline is matched to a move by the exact time it was published. Ne
 
 ### A strategy test that is hard to fool
 
-![Strategy tester](docs/mmi-tester.png)
+![Testing a rule on the past](docs/mmi-tester.png)
 
 - Signals use prices up to a day's close, and are filled at the next day's open.
 - Settings are chosen on three past years, then traded for the next six months. Only those unseen months count.
 - Every buy and sell pays a fee, and so does buy and hold.
+
+That is for the rules that trade in and out. The two that save every month have no settings to choose: both get the same money on the same days, a fall is measured to the day before, and what the other sizes of fall would have done is marked as hindsight.
 
 The tests check this. They change future prices and confirm past results stay the same, they compare vectorbt with a separate simulator across every combination of settings, and they confirm that no strategy finds an edge in random prices.
 
@@ -321,6 +332,7 @@ The tests check this. They change future prices and confirm past results stay th
 - Prices can be delayed or wrong, and Yahoo's data is for personal use. That is why the app runs on your computer, and the website shows no prices.
 - The outlook is an estimate from a few numbers. It knows nothing about a new product, a lawsuit or a war.
 - What if it falls uses past falls. The next one will be different. A share that was not listed yet is assumed to follow the S&P 500.
+- Price alerts need MMI or its background check to be running. A price reached while both are off is reported at the next start.
 - Sell check uses general US tax rules. It is not tax advice.
 - The screener covers companies listed in the US and worth over $50 million, without funds and preferred shares. About 70 newer ones have no sector yet and are under Other. The strategy tester runs on one stock at a time, so choosing a stock you already know did well flatters the result.
 - A stop loss or target is checked from the day after a trade opens, because daily prices do not show what happened first within a day.

@@ -43,22 +43,27 @@ function write(key: string, value: string) {
   }
 }
 
+/** Shows a message on the screen, once. */
+export function tell(id: string, title: string, body: string) {
+  const told: string[] = JSON.parse(read(TOLD) ?? "[]");
+  if (told.includes(id)) return;
+  new Notification(title, { body, tag: id });
+  write(TOLD, JSON.stringify([...told, id].slice(-200)));
+}
+
 /** One notification per stock, per day, per direction. */
 function announce({ stocks }: Watchlist, events?: Events) {
-  const told: string[] = JSON.parse(read(TOLD) ?? "[]");
   for (const s of stocks) {
     if (!s.big || s.change_pct == null) continue;
     const up = s.change_pct > 0;
     const id = `${s.symbol} ${s.day} ${up ? "up" : "down"}`;
-    if (told.includes(id)) continue;
     const filed = events?.reasons[`${s.symbol} ${s.day}`]?.filings?.flatMap((f) => f.events) ?? [];
-    new Notification(`${s.symbol} is ${up ? "up" : "down"} ${percent(Math.abs(s.change_pct))}`, {
-      body: `${s.name}, now ${money(s.price)}${filed.length ? `. SEC filing: ${filed.join("; ")}` : ""}`,
-      tag: id,
-    });
-    told.push(id);
+    tell(
+      id,
+      `${s.symbol} is ${up ? "up" : "down"} ${percent(Math.abs(s.change_pct))}`,
+      `${s.name}, now ${money(s.price)}${filed.length ? `. SEC filing: ${filed.join("; ")}` : ""}`,
+    );
   }
-  write(TOLD, JSON.stringify(told.slice(-200)));
 }
 
 export function WatchProvider({ children }: { children: ReactNode }) {

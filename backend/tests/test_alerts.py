@@ -3,7 +3,7 @@ from datetime import date, datetime, timedelta
 import pandas as pd
 import pytest
 
-from app import alerts, events, feeds, market, watchlist
+from app import alerts, events, feeds, market, notices, watchlist
 
 FRI, MON, TUE = date(2026, 6, 12), date(2026, 6, 15), date(2026, 6, 16)
 DAYS = [FRI, MON, TUE]
@@ -105,10 +105,12 @@ def test_a_failed_channel_is_tried_again_without_repeating_the_others(inbox):
     assert len(inbox["good"]) == 1 and len(inbox["bad"]) == 1
 
 
-def test_nothing_is_checked_when_no_channel_is_set_up(monkeypatch):
+def test_without_a_channel_the_app_still_lists_what_it_found(inbox, monkeypatch):
     monkeypatch.setattr(alerts, "channels", dict)
-    monkeypatch.setattr(alerts, "pending", lambda: pytest.fail("should not be called"))
     assert alerts.run() == {}
+    listed = notices.view()["items"]
+    assert {n["title"] for n in listed} == {"UPP down 6.0%", "UPP filing"}
+    assert all(n["symbol"] == "UPP" and "http" not in n["text"] for n in listed)
 
 
 def test_email_goes_to_the_chosen_address_over_a_secure_connection(monkeypatch):

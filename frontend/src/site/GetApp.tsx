@@ -22,8 +22,9 @@ const PARTS = [
 const ASKED: Record<string, string> = {
   "/watchlist": "The watchlist",
   "/portfolio": "The portfolio",
-  "/portfolio/practice": "The practice portfolio",
-  "/test": "The strategy tester",
+  "/practice": "The practice portfolio",
+  "/practice/rules": "Practising a rule",
+  "/practice/test": "Testing an idea",
   "/status": "Data status",
 };
 

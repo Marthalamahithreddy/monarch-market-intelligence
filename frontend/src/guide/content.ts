@@ -4,7 +4,7 @@
  * Whoever adds or changes a feature changes its entry here. backend/tests/test_guide.py fails if a page or section of
  * the app is missing from `covers`, or if the version below is not the app's.
  */
-export const GUIDE_VERSION = "1.6.0";
+export const GUIDE_VERSION = "1.7.0";
 
 /** Where the figures of a feature come from. The page Real, estimated and pretend explains each. */
 export type Kind = "real" | "estimate" | "practice";
@@ -143,7 +143,7 @@ export const CHAPTERS: Chapter[] = [
           "Try an idea in the practice portfolio first. It costs nothing.",
         ],
         words: ["mistakes", "timing", "emotions"],
-        open: { to: "/portfolio/practice", label: "Practise first" },
+        open: { to: "/practice", label: "Practise first" },
       },
       {
         id: "costs-tax",
@@ -448,9 +448,30 @@ export const CHAPTERS: Chapter[] = [
         open: { to: "/watchlist", label: "See what is new" },
       },
       {
+        id: "price-alerts",
+        title: "Price alerts and notifications",
+        short: "Pick a stock and a price, and MMI tells you once when it gets there. One list keeps everything MMI told you.",
+        how: [
+          "Press the bell at the top right, or Set a price alert on a company's page.",
+          "Choose the stock, type a price and press Set alert. Whether it must rise or fall follows from the price now.",
+          "Press Turn on notifications to see your alerts on the screen while MMI is open in your browser.",
+        ],
+        read: [
+          "The number on the bell counts what is new. Opening the list marks it as read.",
+          "The list also holds big moves, filings, warning signs and insider purchases at companies you follow or own, and practice rules that want an answer.",
+          "MMI looks every 3 minutes while it runs. It also notices a price that was touched while your computer was off, once you start it again.",
+          "An alert says once that the price was reached, and is then gone from the waiting ones. It never buys or sells.",
+          "You can have 50 alerts waiting at once. The list keeps 90 days.",
+        ],
+        kind: "real",
+        words: ["bell", "notify", "target price", "notification", "reaches", "falls to", "rises to"],
+        covers: ["Alerts", "Notifications"],
+        open: { to: "/alerts", label: "Set a price alert" },
+      },
+      {
         id: "alerts",
         title: "Alerts by Telegram or email",
-        short: "Messages about big moves, warning signs and insider purchases, sent even when no page is open.",
+        short: "The same messages as in your list of notifications, sent even when no page is open.",
         how: [
           "Set up Telegram or email as the README describes. This is done once, on the computer that runs MMI.",
           "In Settings, under Reminders, choose whether to be told on the last trading day before a company you own reports.",
@@ -629,8 +650,8 @@ export const CHAPTERS: Chapter[] = [
   },
   {
     id: "practice",
-    title: "Practice portfolio",
-    about: "Pretend money at real prices, kept apart from the shares you really own.",
+    title: "Practice",
+    about: "Test an idea on the past, or trade with pretend money from today. Both are kept apart from the shares you really own.",
     entries: [
       {
         id: "practice",
@@ -638,7 +659,7 @@ export const CHAPTERS: Chapter[] = [
         short: "Buy and sell US stocks and funds with money that does not exist, at the prices that do. Nothing reaches a broker.",
         why: "It is the cheapest way to learn how orders work and how a fall feels.",
         how: [
-          "Open Portfolio, then Practice, and choose how much to start with.",
+          "Open Practice, and choose how much to start with.",
           "Find a stock, choose dollars or shares, and place the order.",
           "Leave it alone for some months, then compare yourself with the S&P 500 fund on the same page.",
         ],
@@ -649,7 +670,7 @@ export const CHAPTERS: Chapter[] = [
         kind: "practice",
         words: ["paper trading", "pretend money", "practice"],
         covers: ["Practice"],
-        open: { to: "/portfolio/practice", label: "Start practising" },
+        open: { to: "/practice", label: "Start practising" },
       },
       {
         id: "orders",
@@ -663,19 +684,74 @@ export const CHAPTERS: Chapter[] = [
         kind: "practice",
         words: ["market order", "limit order", "spread", "opening price"],
       },
+      {
+        id: "tester",
+        title: "Testing an idea",
+        short: "Shows how a simple rule would have done over the past years: saving every month, waiting for a fall, or trading in and out.",
+        why: "Almost any rule looks good on the past it was made from. Few survive years that they were not made for.",
+        how: [
+          "Open Practice, then Test an idea.",
+          "Press the Ticker box to look through every US stock and fund, or type a name. Then choose a rule and press Run test.",
+          "Buy every month spends the same amount each month. Buy after a fall saves that amount until the price is as far below its highest of the past year as you choose.",
+        ],
+        read: [
+          "The first sentence is the result. Compare it with the other line on the chart. Most rules that trade in and out lose to holding.",
+          "Details has the tables. Those that show every size or setting use hindsight, so do not pick a rule because it won there.",
+        ],
+        kind: "real",
+        words: ["strategy tester", "backtest", "every month", "dollar-cost averaging", "wait for a dip", "breakout", "trend following", "trading rule", "buy and hold"],
+        covers: ["Test an idea"],
+        open: { to: "/practice/test", label: "Test a rule" },
+      },
+      {
+        id: "rules",
+        title: "Practising a rule",
+        short: "Follow up to three rules from today with pretend money. Each says when to buy or sell, and you decide.",
+        why: "A rule is easy to like on a chart of the past. Following it for months shows whether you would really stick to it.",
+        how: [
+          "Test an idea, then press Practise this rule under the result.",
+          "When a rule wants something, a number appears next to Practice in the menu, and it is in your notifications.",
+          "Press Buy or Sell to agree, or Not this time to pass. Nothing is ordered until you agree.",
+        ],
+        read: [
+          "Each rule has its own pretend account, apart from your practice account and your real shares.",
+          "Rules look at closing prices, so they can only change their mind once a day, after the market closes.",
+          "Breakout, trend and dip rules keep the settings that were best over the three years before you started. The test picks new ones every six months, so the two can differ.",
+        ],
+        kind: "practice",
+        words: ["signal", "follow a rule", "strategy", "three rules"],
+        covers: ["Your rules"],
+        open: { to: "/practice/rules", label: "See your rules" },
+      },
+      {
+        id: "side-by-side",
+        title: "You, a rule and the S&P 500",
+        short: "One chart with your own practice trades, a rule and an S&P 500 fund, as what each $100 became.",
+        why: "If neither you nor the rule beats a simple fund after a year or more, the fund is the easier choice.",
+        read: [
+          "It counts per $100, because each account holds a different amount.",
+          "In the first three months MMI does not judge a rule. A few weeks are mostly luck.",
+          "After that, it says how the rule does next to its past test. 8 in 10 stretches as long as yours ended inside the range shown.",
+          "Even a good result over some months proves little. A year says more.",
+        ],
+        kind: "practice",
+        words: ["compare", "too early", "luck", "benchmark"],
+        covers: ["Side by side"],
+        open: { to: "/practice/rules", label: "Compare yourself" },
+      },
     ],
   },
   {
     id: "research",
     title: "Digging deeper",
-    about: "Three tools for when a company page is not enough.",
+    about: "Two tools for when a company page is not enough.",
     entries: [
       {
         id: "changes",
         title: "What changed",
         short: "Compares a company's newest report with the one before, and highlights only the sentences that are new, gone or reworded.",
         why: "Reports are over 100 pages and mostly repeat last year's words. The new sentences are where the news is.",
-        how: ["Choose a company.", "Start with the passages at the top. Lawsuits, debt and similar subjects come first."],
+        how: ["Pick a company under What changed in their reports, in your Watchlist or Portfolio, or open it from a company's page.", "Start with the passages at the top. Lawsuits, debt and similar subjects come first."],
         read: ["New wording is not always a new risk. Companies also rewrite for clarity."],
         kind: "real",
         words: ["annual report", "quarterly report", "risk factors", "10-K", "10-Q"],
@@ -691,21 +767,6 @@ export const CHAPTERS: Chapter[] = [
         words: ["side by side", "peers", "competitors"],
         covers: ["Compare"],
         open: { to: "/compare", label: "Compare companies" },
-      },
-      {
-        id: "tester",
-        title: "Strategy tester",
-        short: "Checks whether a trading rule would have beaten simply holding the stock, on years that it had not seen.",
-        why: "Almost any rule looks good on the past it was made from. Few survive years that they were not made for.",
-        how: ["Choose a stock, a rule and a fee, and press Run test."],
-        read: [
-          "Look at the result next to buy and hold. Most rules lose.",
-          "The last table shows every setting with hindsight. It is there to show how easy it is to fool yourself.",
-        ],
-        kind: "real",
-        words: ["backtest", "breakout", "trend following", "trading rule", "buy and hold"],
-        covers: ["Strategy tester"],
-        open: { to: "/test", label: "Test a rule" },
       },
     ],
   },
@@ -775,7 +836,7 @@ export const CHAPTERS: Chapter[] = [
         read: [
           "Real: prices, company accounts, filings and your own trades, as their source gives them. Real can still be delayed or wrong.",
           "Estimate: a figure that MMI works out about the future, or about what might have been. It carries a dashed mark that says estimate or expected.",
-          "Practice: real prices, but pretend money. It appears only on the Practice page, under a mark that says pretend money.",
+          "Practice: real prices, but pretend money. It stays on the Practice page, under a mark that says pretend money. Messages about it say so too.",
           "The public website shows no share prices. Its map and charts use what companies told the SEC.",
         ],
         words: ["accuracy", "estimate", "expected", "pretend", "trust"],
@@ -803,6 +864,7 @@ export const CHAPTERS: Chapter[] = [
         read: [
           "Each price shows when it is from. An old one is marked as out of date.",
           "Accounts link to the filing they come from, so you can check any of them.",
+          "The list of companies and funds you can search comes from public lists. Newly listed ones are added every day.",
           "Your trades and notes stay on the computer that runs MMI. Your privacy, in this chapter, says what is sent out.",
         ],
         words: ["Yahoo Finance", "SEC", "delayed", "data status"],
@@ -811,7 +873,7 @@ export const CHAPTERS: Chapter[] = [
       {
         id: "backups",
         title: "Backups",
-        short: "MMI copies your trades, cash and other things, notes, practice portfolio, watchlist and saved screens by itself, so that a mistake can be undone.",
+        short: "MMI copies your trades, cash and other things, notes, practice accounts, alerts, watchlist and saved screens by itself, so that a mistake can be undone.",
         why: "Years of trades are slow to type in again.",
         how: [
           "Open Settings, then Backups. Restore puts one back. What you had is backed up first, so you can go back.",

@@ -27,6 +27,7 @@ FEEDS = {
     "Statements (Yahoo)": lambda: f"{len(financials.annual_from_yahoo('AAPL'))} years",
     "News (Yahoo)": lambda: f"{len(market.profile('AAPL')['news'])} headlines",
     "Company search (FinanceDatabase)": lambda: f"{len(market.directory())} companies",
+    "Newly listed companies (Nasdaq)": lambda: f"{len(market._fetch_listed())} stocks and funds",
     "Filings (SEC EDGAR)": sec,
 }
 

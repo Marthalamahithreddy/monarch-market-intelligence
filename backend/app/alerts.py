@@ -1,4 +1,4 @@
-"""Sends watchlist alerts by Telegram or email, so they arrive when the browser is closed.
+"""Finds what the user should hear about, for the list in the app and for Telegram or email.
 
 Each alert is sent once per channel. It is only counted as sent after the channel accepts it.
 """
@@ -12,7 +12,20 @@ from email.message import EmailMessage
 
 import requests
 
-from . import events, feeds, insiders, journal, market, portfolio, signs, upcoming, watchlist
+from . import (
+    events,
+    feeds,
+    insiders,
+    journal,
+    market,
+    notices,
+    portfolio,
+    pricealerts,
+    rules,
+    signs,
+    upcoming,
+    watchlist,
+)
 from .config import setting
 
 log = logging.getLogger(__name__)
@@ -165,7 +178,12 @@ def _insider_buys(symbols: set[str], since: str) -> list[dict]:
         except market.DataUnavailable:
             continue  # already recorded on the data status page
         out += [
-            {"id": f"insider {b['id']}", "title": f"{symbol} insider bought", "text": _insider_text(symbol, b)}
+            {
+                "id": f"insider {b['id']}",
+                "symbol": symbol,
+                "title": f"{symbol} insider bought",
+                "text": _insider_text(symbol, b),
+            }
             for b in found
         ]
     return out
@@ -187,7 +205,7 @@ def _signs(symbols: set[str], since: str) -> list[dict]:
                 lines.append(f"{s['settled']['text']} on {s['settled']['date']}.")
             title = f"{symbol} {'update' if s['good'] else 'warning sign'}"
             text = "\n".join([*lines, s["url"]])
-            out.append({"id": s["id"], "title": title, "text": text, "filing": s["filing"]})
+            out.append({"id": s["id"], "symbol": symbol, "title": title, "text": text, "filing": s["filing"]})
     return out
 
 
@@ -202,11 +220,34 @@ def _results() -> list[dict]:
         return []
 
 
+def _since() -> str:
+    return (datetime.now(market.NY).date() - timedelta(days=RECENT)).isoformat()
+
+
+def _prices() -> list[dict]:
+    """Price alerts that came true. A problem here must not hold back the other alerts."""
+    try:
+        pricealerts.check()
+        return pricealerts.reached(_since())
+    except Exception:
+        log.warning("Price alerts could not be checked", exc_info=True)
+        return []
+
+
+def _rules() -> list[dict]:
+    """Rules the user practises that want an answer."""
+    try:
+        return rules.messages()
+    except Exception:
+        log.warning("The practised rules could not be checked", exc_info=True)
+        return []
+
+
 def pending() -> list[dict]:
     """Every alert from the last few days, sent or not: {id, title, text}."""
     watched = watchlist.view()
     found = events.view(watched)
-    since = (datetime.now(market.NY).date() - timedelta(days=RECENT)).isoformat()
+    since = _since()
     everyone = {*watchlist.saved()[0], *portfolio.held()}
     warnings = _signs(everyone, since)
     explained = {s["filing"] for s in warnings}
@@ -220,6 +261,7 @@ def pending() -> list[dict]:
         out.append(
             {
                 "id": f"{m['symbol']} {m['date']} {way}",
+                "symbol": m["symbol"],
                 "title": f"{m['symbol']} {way} {abs(m['change_pct']):.1f}%",
                 "text": _move_text(m, why),
             }
@@ -231,21 +273,33 @@ def pending() -> list[dict]:
             out.append(
                 {
                     "id": f["id"],
+                    "symbol": f["symbol"],
                     "title": f"{f['symbol']} filing",
                     "text": f"{f['symbol']}: {what}\n{f['url']}",
                     "covered": f["id"] in covered,
                 }
             )
-    return out + _results() + _insider_buys(everyone, since)
+    return out + _results() + _insider_buys(everyone, since) + _prices() + _rules()
 
 
 def run() -> dict[str, str]:
-    """Send what is new. Returns what happened on each channel."""
-    ready = channels()
-    if not ready:
-        return {}
+    """Find what is new, list it in the app and send it. Returns what happened on each channel."""
     waiting = pending()
-    results = {}
+    notices.keep(waiting)
+    return _send(waiting)
+
+
+def run_prices() -> dict[str, str]:
+    """Only the price alerts, which are looked at more often than the rest."""
+    waiting = _prices()
+    if not waiting:
+        return {}
+    notices.keep(waiting, whole=False)
+    return _send(waiting)
+
+
+def _send(waiting: list[dict]) -> dict[str, str]:
+    ready, results = channels(), {}
     for name, send in ready.items():
         mine = _claim(name, [a["id"] for a in waiting])
         # A filing already described under a move is not repeated.

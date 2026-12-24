@@ -327,6 +327,7 @@ export type Watchlist = {
     price_source?: string | null;
     old?: boolean;
     big: boolean;
+    fund?: boolean;
   }[];
   moves: { symbol: string; name: string; date: string; change_pct: number; close: number }[];
 };
@@ -402,6 +403,7 @@ export type Holding = {
   gain_pct: number;
   weight?: number | null;
   sector?: string;
+  group?: Group;
   kind: AssetKind;
 };
 export type AssetKind = "share" | "crypto" | "gold";
@@ -530,6 +532,39 @@ export type Order = {
   filled: number | null;
   reason: string | null;
 };
+export type PractisedRule = {
+  id: number;
+  symbol: string;
+  strategy: string;
+  label: string;
+  /** Every month if `monthly`, and otherwise once */
+  amount: number;
+  monthly: boolean;
+  fall: number | null;
+  started: string;
+  /** What to do now. `id` names it, so that an answer cannot be taken for another. */
+  says: { id: string; side: Trade["side"]; dollars: number | null; shares: number | null; why: string } | null;
+  note: string | null;
+  error: string | null;
+  account: Practice;
+};
+export type Progress = {
+  id: number;
+  /** Trading days practised so far */
+  days: number;
+  /** Too soon to say anything about the rule */
+  early: boolean;
+  judge_from: string;
+  /** Percent gained since the start, whatever money arrived */
+  now: number | null;
+  /** How stretches of the same length ended in the test, in percent */
+  past: { low: number; usual: number; high: number; place: "worse" | "alike" | "better" } | null;
+  own: boolean;
+  since: string | null;
+  /** What each $100 became */
+  curve: { date: string; rule: number; fund: number; own?: number }[];
+};
+export type Rules = { most: number; rules: PractisedRule[] };
 export type Hours = { open: boolean; opens: string };
 export type Practice =
   | { started: null }
@@ -603,7 +638,21 @@ export type Status = {
   /** Where the SEC contact is kept. */
   contact: "env" | "app" | null;
 };
-export type Strategy = { label: string; rule: string; settings: number[]; setting_label: string };
+/** `saves` marks the rules that put money in every month. The others have settings that the test picks. */
+export type Strategy = { label: string; rule: string; saves?: boolean; settings?: number[]; setting_label?: string };
+type Saved = { value: number; gain: number; lowest: number; buys: number; waiting: number };
+export type SavingTest = {
+  strategy: "monthly" | "fall";
+  fee_pct: number;
+  amount: number;
+  fall: number | null;
+  paid: number;
+  result: Saved;
+  against: Saved;
+  curve: { date: string; mine: number; other: number; paid: number; price: number }[];
+  buys: { date: string; spent: number; price: number }[];
+  sizes: { fall: number; value: number; buys: number; waiting: number }[];
+};
 export type Stats = {
   total_return: number;
   annual_return: number;

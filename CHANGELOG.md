@@ -1,5 +1,17 @@
 # Changelog
 
+## v1.7.0
+
+- **One Practice page:** the strategy tester and the practice portfolio are together in the sidebar, apart from your real portfolio. Test an idea on the past, then practise it with pretend money. Old bookmarks still work.
+- **Two rules for beginners:** test buying for the same amount every month, or waiting for a fall of a size you choose.
+- **Practise a rule:** follow up to three rules from today, each with its own pretend money. A rule tells you when to buy or sell, and nothing is ordered until you agree. Your practice account stays as it is.
+- **You, the rule and the S&P 500 on one chart:** what each $100 became. After three months it also says whether a rule goes as its past test would suggest. Before that, it says it is too early to judge.
+- **Price alerts:** pick a stock and a price, and MMI tells you once when it gets there, even if the price was only touched for a minute or while your computer was off.
+- **One list of notifications:** the bell at the top right holds your price alerts, your practice rules' signals, and news about companies you follow or own. Price alerts and rules also go to Telegram or email, if you set those up.
+- **Search every ticker:** the tester's ticker box lists every US stock and fund, and finds them by name. Newly listed companies are now added every day.
+- **A simpler tester:** the answer comes first, as one plain sentence and a chart. The tables are under Details.
+- **What changed is where your companies are:** open it from your watchlist, your portfolio or a company's page. It no longer has its own place in the sidebar.
+
 ## v1.6.0
 
 - **About 4,000 companies instead of 500:** the market map, filters and saved screens now cover every company listed in the US worth over $50 million. The S&P 500 is one press away, and screens you saved before stay about it.

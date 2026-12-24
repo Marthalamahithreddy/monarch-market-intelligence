@@ -1,6 +1,6 @@
-import { type CSSProperties, useMemo } from "react";
-import { Link, NavLink, useLocation } from "react-router-dom";
-import { type Account, type Holding, type Portfolio as Data, type Trade } from "../lib/api";
+import { useMemo } from "react";
+import { Link } from "react-router-dom";
+import { type Account, type Holding, type Order, type Portfolio as Data, type Trade } from "../lib/api";
 import { called, isShare } from "../lib/assets";
 import { day, moment, money, number, percent } from "../lib/format";
 import { Change } from "./Bits";
@@ -18,28 +18,32 @@ const signedDollars = (value: number) => `${value > 0 ? "+" : value < 0 ? "\u221
 export const count = (value: number) =>
   value.toLocaleString("en-US", { maximumFractionDigits: Math.abs(value) < 1 ? 8 : 4 });
 
+/** "Buy 3 AAPL at $300.00 or less" */
+export function orderWords(o: Order): string {
+  const size = o.dollars ? `${dollars(o.dollars)} of` : count(o.shares!);
+  const limit = o.limit_price ? ` at ${money(o.limit_price)} or ${o.side === "buy" ? "less" : "more"}` : "";
+  return `${o.side === "buy" ? "Buy" : "Sell"} ${size} ${o.symbol}${limit}`;
+}
+
 export function Gain({ value }: { value: number }) {
   const side = Math.abs(value) < 0.005 ? "flat" : value > 0 ? "up" : "down";
   return <span className={`change ${side}`}>{side === "flat" ? "$0" : signedDollars(value)}</span>;
 }
 
-/** Switches between the real trades and the practice ones. */
-export function Kinds() {
-  const practice = useLocation().pathname.endsWith("/practice");
-  return (
-    <nav className="segments" aria-label="Portfolios" style={{ "--n": 2, "--i": practice ? 1 : 0 } as CSSProperties}>
-      <NavLink to="/portfolio" end>
-        Your trades
-      </NavLink>
-      <NavLink to="/portfolio/practice">Practice</NavLink>
-    </nav>
-  );
-}
-
-export function Curve({ curve, name, note }: { curve: Data["curve"]; name?: string; note?: string }) {
+export function Curve({
+  curve,
+  name,
+  note,
+  mine: label = "Your portfolio",
+}: {
+  curve: Data["curve"];
+  name?: string;
+  note?: string;
+  mine?: string;
+}) {
   const series = useMemo<Series[]>(() => {
     const mine: Series = {
-      name: "Your portfolio",
+      name: label,
       color: "--main-line",
       points: curve.map((p) => ({ date: p.date, value: p.value })),
     };
@@ -49,7 +53,7 @@ export function Curve({ curve, name, note }: { curve: Data["curve"]; name?: stri
       points: curve.map((p) => ({ date: p.date, value: p.market })),
     };
     return curve.some((p) => p.market != null) ? [fund, mine] : [mine];
-  }, [curve, name]);
+  }, [curve, name, label]);
   if (curve.length < 2) return null;
   return (
     <section>

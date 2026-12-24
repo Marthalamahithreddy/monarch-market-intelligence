@@ -1,7 +1,8 @@
 import { type FormEvent, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Change, Failed, Loading } from "../components/Bits";
-import { count, Curve, dollars, Gain, Holdings, Kinds, Spread, Trades } from "../components/Owned";
+import { count, Curve, dollars, Gain, Holdings, orderWords, Spread, Trades } from "../components/Owned";
+import { PracticeHead } from "../components/PracticeHead";
 import { ReallyOwned } from "../components/ReallyOwned";
 import { Search } from "../components/Search";
 import { Segments } from "../components/Segments";
@@ -9,7 +10,6 @@ import { GhostRows } from "../components/Skeleton";
 import { type Order, type Practice as Data, request, type Ticket, useApi } from "../lib/api";
 import { day, hour, moment, money, percent } from "../lib/format";
 import { useWhileOpen } from "../lib/open";
-import { Help } from "../components/Help";
 
 type Account = Extract<Data, { started: string }>;
 type Side = Order["side"];
@@ -146,22 +146,15 @@ function Standing({ data }: { data: Account }) {
   );
 }
 
-/** "Buy 3 AAPL at $300.00 or less" */
-function words(o: Order): string {
-  const size = o.dollars ? `${dollars(o.dollars)} of` : count(o.shares!);
-  const limit = o.limit_price ? ` at ${money(o.limit_price)} or ${o.side === "buy" ? "less" : "more"}` : "";
-  return `${o.side === "buy" ? "Buy" : "Sell"} ${size} ${o.symbol}${limit}`;
-}
-
 function outcome(o: Order, hours: Ticket): { text: string; good: boolean } {
   if (o.status === "filled") {
     const done = o.side === "buy" ? "Bought" : "Sold";
     return { text: `${done} ${count(o.filled!)} ${o.symbol} at ${money(o.price)} a share.`, good: true };
   }
   if (o.status !== "waiting") return { text: `Not done. ${o.reason ?? ""}`, good: false };
-  if (o.limit_price) return { text: `Order placed: ${words(o)}. It waits up to 90 days.`, good: true };
+  if (o.limit_price) return { text: `Order placed: ${orderWords(o)}. It waits up to 90 days.`, good: true };
   const when = hours.open ? "at the next price" : `at the opening price, ${moment(hours.opens)}`;
-  return { text: `Order placed: ${words(o)}. It trades ${when}.`, good: true };
+  return { text: `Order placed: ${orderWords(o)}. It trades ${when}.`, good: true };
 }
 
 function OrderTicket({
@@ -389,7 +382,7 @@ function Orders({ data, cancel }: { data: Account; cancel: (o: Order) => void })
       <ul className="plain orders">
         {data.waiting.map((o) => (
           <li key={o.id}>
-            <strong>{words(o)}</strong>
+            <strong>{orderWords(o)}</strong>
             <span className="fine">
               {o.limit_price
                 ? `Waits until ${day(new Date(Date.parse(o.placed) + 90 * 864e5).toISOString())}`
@@ -397,14 +390,14 @@ function Orders({ data, cancel }: { data: Account; cancel: (o: Order) => void })
                   ? "Waits for the next price"
                   : "Waits for the opening price"}
             </span>
-            <button type="button" className="link" aria-label={`Cancel: ${words(o)}`} onClick={() => cancel(o)}>
+            <button type="button" className="link" aria-label={`Cancel: ${orderWords(o)}`} onClick={() => cancel(o)}>
               Cancel
             </button>
           </li>
         ))}
         {failed.map((o) => (
           <li key={o.id}>
-            <strong>{words(o)}</strong>
+            <strong>{orderWords(o)}</strong>
             <span className="fine">
               <strong className="error">Not done.</strong> {o.reason}
             </span>
@@ -428,7 +421,7 @@ export function Practice() {
     if (fresh) setData(fresh);
   }, [fresh]);
   useEffect(() => {
-    document.title = "Practice portfolio | MMI";
+    document.title = "Practice | MMI";
   }, []);
   const account = data?.started ? data : undefined;
   useWhileOpen(account, 60_000, reload);
@@ -454,16 +447,10 @@ export function Practice() {
 
   return (
     <>
-      <header className="page-head">
-        <div className="chart-head">
-          <h1>Practice portfolio <span className="sure not">pretend money</span> <Help id="practice" /></h1>
-          <Kinds />
-        </div>
-        <p>
-          Pretend money, real prices. Nothing here reaches a broker.
-          {account && (account.open ? " The market is open." : ` The market is closed until ${moment(account.opens)}.`)}
-        </p>
-      </header>
+      <PracticeHead part="account">
+        Pretend money, real prices. Nothing here reaches a broker.
+        {account && (account.open ? " The market is open." : ` The market is closed until ${moment(account.opens)}.`)}
+      </PracticeHead>
       {error && <Failed message={error} retry={reload} />}
       {!data && !error && <GhostRows />}
       {data && !account && <Start done={reload} />}

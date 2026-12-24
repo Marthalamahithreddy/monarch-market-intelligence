@@ -15,7 +15,7 @@ def listed(monkeypatch):
         ("VOO", "Vanguard S&P 500 ETF", True),
         ("VAW", "Vanguard Materials Index Fund", True),
     ]
-    monkeypatch.setattr(market, "directory", lambda: pd.DataFrame(rows, columns=["symbol", "name", "fund"]))
+    monkeypatch.setattr(market, "tickers", lambda: pd.DataFrame(rows, columns=["symbol", "name", "fund"]))
     monkeypatch.setattr(market, "quotes", lambda: {"AAPL": {"marketCap": 4e12}})
 
 

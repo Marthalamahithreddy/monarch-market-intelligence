@@ -92,6 +92,7 @@ def big_moves(close: pd.Series, day: pd.Timestamp, price: float, change: float |
 def _stock(symbol: str, threshold: float) -> tuple[dict, list[dict]]:
     empty = {"symbol": symbol, "name": symbol, "price": None, "change_pct": None, "month_pct": None, "month": []}
     empty |= {"market_cap": None, "day": None, "big": False, "price_time": None, "price_source": None, "old": False}
+    empty["fund"] = False
     try:
         q = latest_quote(symbol)
         day = pd.Timestamp(datetime.fromtimestamp(q["price_time"], market.NY).date())
@@ -105,6 +106,7 @@ def _stock(symbol: str, threshold: float) -> tuple[dict, list[dict]]:
             "price_time": q["price_time"],
             "price_source": q["price_source"],
             "old": q["old"],
+            "fund": bool(q.get("fund")),
             "big": change is not None and abs(change) >= threshold,
         }
     except Exception:

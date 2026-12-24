@@ -33,7 +33,7 @@ STRATEGIES = {
         "setting_label": "N days",
     },
     "dip": {
-        "label": "Buy the dip",
+        "label": "Dip in an uptrend",
         "rule": "In an uptrend (price above its 200-day average), buy when the 14-day RSI drops below N. "
         "Sell when it recovers above 55.",
         "settings": [30, 35, 40, 45],
@@ -145,20 +145,24 @@ def trades_of(pf: vbt.Portfolio) -> list[dict]:
     ]
 
 
+def best(prep: dict, start: int, stop: int, fee: float) -> tuple:
+    """The settings with the best return for the risk over bars [start, stop)."""
+    train = simulate(prep, start, stop, prep["combos"], fee)
+    return prep["combos"][int(np.argmax(sharpe(train.returns()).to_numpy()))]
+
+
 def walk_forward(prep: dict, fee: float) -> tuple[pd.Series, list[dict], list[dict]]:
     """Unseen results joined together: returns, trades, and the settings used in each window."""
-    df, combos = prep["df"], prep["combos"]
+    df = prep["df"]
     returns, trades, windows = [], [], []
     start = WARMUP + TRAIN_DAYS
     while start + 20 <= len(df):
         stop = min(start + TEST_DAYS, len(df))
-        train = simulate(prep, start - TRAIN_DAYS, start, combos, fee)
-        best = int(np.argmax(sharpe(train.returns()).to_numpy()))
-        test = simulate(prep, start, stop, [combos[best]], fee)
+        n, s, t = combo = best(prep, start - TRAIN_DAYS, start, fee)
+        test = simulate(prep, start, stop, [combo], fee)
         r = test.returns().iloc[:, 0]
         returns.append(r)
         trades += trades_of(test)
-        n, s, t = combos[best]
         windows.append(
             {
                 "start": df.index[start].date().isoformat(),

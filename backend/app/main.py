@@ -33,10 +33,15 @@ from . import (
     market,
     news,
     normal,
+    notices,
     outlook,
     own,
     portfolio,
     practice,
+    pricealerts,
+    progress,
+    rules,
+    saving,
     screener,
     screens,
     selling,
@@ -77,6 +82,16 @@ async def every_15_minutes():
         except Exception:
             log.warning("Coming results could not be checked; trying again in 15 minutes", exc_info=True)
         await asyncio.sleep(15 * 60)
+
+
+async def watch_prices():
+    """Price alerts cannot wait for the 15 minutes the rest takes."""
+    while True:
+        await asyncio.sleep(3 * 60)
+        try:
+            await asyncio.to_thread(alerts.run_prices)
+        except Exception:
+            log.warning("Price alerts could not be checked; trying again in 3 minutes", exc_info=True)
 
 
 _prepared: dict[str, str | None] = {}
@@ -132,7 +147,7 @@ def protect() -> None:
 @contextlib.asynccontextmanager
 async def lifespan(_: FastAPI):
     await asyncio.to_thread(protect)
-    tasks = [asyncio.create_task(job()) for job in (every_15_minutes, keep_reports_ready, back_up_daily)]
+    tasks = [asyncio.create_task(job()) for job in (every_15_minutes, watch_prices, keep_reports_ready, back_up_daily)]
     yield
     for task in tasks:
         task.cancel()
@@ -200,13 +215,29 @@ class Backtest(BaseModel):
     symbol: str = Field(pattern=TICKER)
     strategy: str
     fee_pct: float = Field(0.05, ge=0, le=1)
+    amount: float = Field(100, ge=1, le=1_000_000)
+    fall: float = Field(10, ge=1, le=90)
 
     @field_validator("strategy")
     @classmethod
     def known_strategy(cls, value):
-        if value not in strategy.STRATEGIES:
+        if value not in saving.RULES and value not in strategy.STRATEGIES:
             raise ValueError("unknown strategy")
         return value
+
+
+class Answer(BaseModel):
+    said: str = Field(max_length=40)
+    agree: bool
+
+
+class PriceAlert(BaseModel):
+    symbol: str = Field(pattern=TICKER)
+    price: float = Field(gt=0, le=10_000_000, allow_inf_nan=False)
+
+
+class Shown(BaseModel):
+    last: int = Field(ge=0)
 
 
 class Reminders(BaseModel):
@@ -339,6 +370,32 @@ def get_watchlist_news():
 @app.get("/api/watchlist/upcoming")
 def get_upcoming():
     return upcoming.view()
+
+
+@app.get("/api/alerts")
+def get_alerts():
+    return {"prices": pricealerts.view(), **notices.view(), "channels": list(alerts.channels())}
+
+
+@app.get("/api/alerts/unseen")
+def get_unseen():
+    return notices.unseen()
+
+
+@app.put("/api/alerts/seen", status_code=204)
+def set_seen(shown: Shown):
+    notices.seen(shown.last)
+
+
+@app.post("/api/alerts/prices", status_code=204)
+def add_price_alert(alert: PriceAlert):
+    pricealerts.add(alert.symbol.upper().replace(".", "-"), alert.price)
+
+
+@app.delete("/api/alerts/prices/{alert_id}", status_code=204)
+def remove_price_alert(alert_id: int):
+    if not pricealerts.remove(alert_id):
+        raise HTTPException(404, "That alert is no longer waiting.")
 
 
 @app.get("/api/reminders")
@@ -533,6 +590,45 @@ def cancel_order(order_id: int):
         raise HTTPException(409, "That order is no longer waiting.")
 
 
+@app.get("/api/practice/rules")
+def get_rules():
+    return rules.view()
+
+
+@app.get("/api/practice/rules/progress")
+def rules_progress():
+    return progress.view()
+
+
+@app.get("/api/practice/rules/waiting")
+def rules_waiting():
+    return {"count": rules.waiting()}
+
+
+@app.post("/api/practice/rules", status_code=201)
+def start_rule(req: Backtest):
+    symbol = req.symbol.upper().replace(".", "-")
+    return {"id": rules.start(symbol, req.strategy, req.amount, req.fall, req.fee_pct / 100)}
+
+
+@app.post("/api/practice/rules/{rule_id}/answer")
+def answer_rule(rule_id: int, answer: Answer):
+    return {"order": rules.answer(rule_id, answer.said, answer.agree)}
+
+
+@app.delete("/api/practice/rules/{rule_id}", status_code=204)
+def stop_rule(rule_id: int):
+    backup.before("stopping a rule you practise")
+    if not rules.stop(rule_id):
+        raise HTTPException(404, "You no longer practise that rule.")
+
+
+@app.delete("/api/practice/rules/{rule_id}/orders/{order_id}", status_code=204)
+def cancel_rule_order(rule_id: int, order_id: int):
+    if not practice.cancel(order_id, rule_id):
+        raise HTTPException(409, "That order is no longer waiting.")
+
+
 @app.get("/api/journal")
 def get_journal():
     return journal.view()
@@ -558,6 +654,12 @@ def delete_note(symbol: Ticker):
 @app.get("/api/search")
 def search(q: Annotated[str, Query(max_length=60)] = ""):
     return market.search(q)
+
+
+@app.get("/api/tickers")
+def tickers(q: Annotated[str, Query(max_length=60)] = "", limit: Annotated[int, Query(ge=1, le=20_000)] = 50):
+    """Every stock and fund listed in the US, to choose one from."""
+    return market.browse(q, limit)
 
 
 @app.get("/api/company/{symbol}")
@@ -737,7 +839,7 @@ def compare(tickers: Annotated[list[Annotated[str, Query(pattern=TICKER)]], Quer
 
 @app.get("/api/strategies")
 def list_strategies():
-    return strategy.STRATEGIES
+    return saving.RULES | strategy.STRATEGIES
 
 
 @ttl_cache(3600)
@@ -745,9 +847,17 @@ def _backtest(symbol: str, name: str, fee_pct: float) -> dict:
     return strategy.run(market.daily(symbol, 10, True), name, fee_pct / 100)
 
 
+@ttl_cache(3600)
+def _saving(symbol: str, name: str, fee_pct: float, amount: float, fall: float) -> dict:
+    adjusted, plain = (market.daily(symbol, 10, a) for a in (True, False))
+    return saving.run(adjusted, plain, name, fee_pct / 100, amount, fall)
+
+
 @app.post("/api/backtest")
 def backtest(req: Backtest):
     try:
+        if req.strategy in saving.RULES:
+            return _saving(req.symbol.upper(), req.strategy, req.fee_pct, req.amount, req.fall)
         return _backtest(req.symbol.upper(), req.strategy, req.fee_pct)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc

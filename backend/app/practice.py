@@ -5,6 +5,9 @@ Nothing here can reach a broker. An order gets the first real price after it was
   - while it is closed, the opening price of the next trading day, whatever the user saw the evening before;
   - with a limit, the first time the price goes past the limit.
 Orders are filled whenever the account is opened, from the prices of the time, so the app need not be running.
+
+Each rule being practised (see rules.py) has an account of its own, which works the same way. `rule` says which one is
+meant, and None is the user's own practice account. The two are kept in separate tables.
 """
 
 import logging
@@ -56,28 +59,64 @@ def _connect() -> sqlite3.Connection:
            shares REAL, dollars REAL, limit_price REAL, placed TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'waiting',
            at TEXT, price REAL, filled REAL, reason TEXT)"""
     )
+    # `amount` arrives every month if `monthly`, and otherwise once. `skipped` is the last advice turned down.
+    con.execute(
+        """CREATE TABLE IF NOT EXISTS rules (id INTEGER PRIMARY KEY, symbol TEXT NOT NULL, strategy TEXT NOT NULL,
+           amount REAL NOT NULL, monthly INTEGER NOT NULL, fall REAL, setting REAL, stop REAL, target REAL,
+           started TEXT NOT NULL, fund_price REAL NOT NULL, skipped TEXT)"""
+    )
+    con.execute(
+        """CREATE TABLE IF NOT EXISTS rule_orders (id INTEGER PRIMARY KEY, rule INTEGER NOT NULL, symbol TEXT NOT NULL,
+           side TEXT NOT NULL, shares REAL, dollars REAL, limit_price REAL, placed TEXT NOT NULL,
+           status TEXT NOT NULL DEFAULT 'waiting', at TEXT, price REAL, filled REAL, reason TEXT)"""
+    )
     return con
 
 
-def account() -> dict | None:
-    with closing(_connect()) as con:
-        row = con.execute("SELECT cash, started, fund_price FROM account").fetchone()
-    return row and {"cash": row[0], "started": datetime.fromisoformat(row[1]), "fund_price": row[2]}
+def _table(rule: int | None) -> str:
+    return "orders" if rule is None else "rule_orders"
 
 
-def orders(status: str | None = None) -> list[dict]:
+def paydays(started: datetime, now: datetime) -> list[datetime]:
+    """When monthly money arrives: at the start, and then as trading opens for the first time in each month."""
+    out = [started]
+    month = started.astimezone(market.NY).date().replace(day=1)
+    while True:
+        month = (month + timedelta(days=32)).replace(day=1)
+        opens = market.next_open(datetime(month.year, month.month, 1, tzinfo=market.NY))
+        if opens > now:
+            return out
+        out.append(opens)
+
+
+def account(rule: int | None = None) -> dict | None:
+    """`paid` is each payment into the account, and `cash` their sum."""
     with closing(_connect()) as con:
-        rows = con.execute(f"SELECT {', '.join(FIELDS)} FROM orders ORDER BY id").fetchall()
+        if rule is None:
+            row = con.execute("SELECT cash, started, fund_price, 0 FROM account").fetchone()
+        else:
+            row = con.execute("SELECT amount, started, fund_price, monthly FROM rules WHERE id=?", (rule,)).fetchone()
+    if row is None:
+        return None
+    started = datetime.fromisoformat(row[1])
+    paid = [(at, row[0]) for at in (paydays(started, _now()) if row[3] else [started])]
+    return {"cash": sum(a for _, a in paid), "started": started, "fund_price": row[2], "paid": paid}
+
+
+def orders(status: str | None = None, rule: int | None = None) -> list[dict]:
+    mine, which = ("", ()) if rule is None else ("WHERE rule=?", (rule,))
+    with closing(_connect()) as con:
+        rows = con.execute(f"SELECT {', '.join(FIELDS)} FROM {_table(rule)} {mine} ORDER BY id", which).fetchall()
     found = [dict(zip(FIELDS, r, strict=True)) for r in rows]
     return [o for o in found if status in (None, o["status"])]
 
 
-def trades() -> list[dict]:
+def trades(rule: int | None = None) -> list[dict]:
     """The filled orders, in the form the portfolio works with."""
     return [
         {"id": o["id"], "symbol": o["symbol"], "day": o["at"][:10], "at": f"{o['at']} {o['id']:09}", "side": o["side"]}
         | {"shares": o["filled"], "price": o["price"], "fee": 0.0}
-        for o in orders("filled")
+        for o in orders("filled", rule)
     ]
 
 
@@ -191,11 +230,11 @@ def _try(order: dict, now: datetime) -> dict | None:
     return None
 
 
-def settle(now: datetime | None = None) -> None:
+def settle(now: datetime | None = None, rule: int | None = None) -> None:
     """Fill every waiting order that would have traded by now, in the order it would have happened."""
     now = now or _now()
     with LOCK:
-        waiting = orders("waiting")
+        waiting = orders("waiting", rule)
         if not waiting:
             return
 
@@ -209,18 +248,18 @@ def settle(now: datetime | None = None) -> None:
         with ThreadPoolExecutor(4) as pool:
             results = [(r, o) for o, r in zip(waiting, pool.map(one, waiting), strict=True) if r]
         for result, order in sorted(results, key=lambda x: (x[0]["at"], x[1]["id"])):
-            _finish(order, result)
+            _finish(order, result, rule)
 
 
-def _finish(order: dict, result: dict) -> None:
+def _finish(order: dict, result: dict, rule: int | None) -> None:
     """Record what became of an order. A purchase the money no longer covers is refused, as a broker would."""
     at = result["at"].astimezone(market.NY).isoformat(timespec="seconds")
     if result["status"] == "filled":
         price = result["price"]
         shares = order["shares"] * result["ratio"] if order["shares"] else order["dollars"] / price
-        found = portfolio.work_out(trades(), _quote, True)
+        found = portfolio.work_out(trades(rule), _quote, True)
         if order["side"] == "buy":
-            cash = money_left(found)
+            cash = money_left(found, rule)
             if shares * price > cash + CENT:
                 reason = f"It came to ${shares * price:,.2f}, and you had ${cash:,.2f}."
                 result = {"status": "refused", "reason": reason}
@@ -231,9 +270,9 @@ def _finish(order: dict, result: dict) -> None:
             shares = min(shares, owned) if owned - shares < portfolio.DUST else shares
     values = (result["status"], at, result.get("price"), result.get("reason"), order["id"])
     with closing(_connect()) as con, con:
-        con.execute("UPDATE orders SET status=?, at=?, price=?, reason=? WHERE id=?", values)
+        con.execute(f"UPDATE {_table(rule)} SET status=?, at=?, price=?, reason=? WHERE id=?", values)
         if result["status"] == "filled":
-            con.execute("UPDATE orders SET filled=? WHERE id=?", (shares, order["id"]))
+            con.execute(f"UPDATE {_table(rule)} SET filled=? WHERE id=?", (shares, order["id"]))
 
 
 # --- Money ----------------------------------------------------------------------------------------
@@ -252,19 +291,19 @@ def _quote(symbol: str) -> dict:
     return {**quote, "price": now["price"], "price_time": now["price_time"], "change_pct": clean(change), "old": False}
 
 
-def _flows(found: dict[str, dict | None]) -> list[tuple[date, float]]:
+def _flows(found: dict[str, dict | None], rule: int | None = None) -> list[tuple[date, float]]:
     """Money in and out of stocks. For a stock without a price, the trades alone: its dividends are not known."""
     known = [x for f in found.values() if f for x in f["flows"]]
     lost = {s for s, f in found.items() if f is None}
     return known + [
         (date.fromisoformat(t["day"]), t["shares"] * t["price"] * (-1 if t["side"] == "buy" else 1))
-        for t in trades()
+        for t in trades(rule)
         if t["symbol"] in lost
     ]
 
 
-def money_left(found: dict[str, dict | None]) -> float:
-    return account()["cash"] + sum(a for _, a in _flows(found))
+def money_left(found: dict[str, dict | None], rule: int | None = None) -> float:
+    return account(rule)["cash"] + sum(a for _, a in _flows(found, rule))
 
 
 def _owned(found: dict[str, dict | None], symbol: str) -> float:
@@ -283,16 +322,22 @@ def _held_back(waiting: list[dict]) -> float:
 # --- Placing an order -----------------------------------------------------------------------------
 
 
-def ticket(symbol: str) -> dict:
-    """Everything needed to decide on an order: the price to buy and sell at now, and what is owned and left."""
+def tradable(symbol: str) -> dict:
+    """The live price of a stock or fund that can be traded here. Anything else is refused."""
     quote = market.live(symbol)
     if quote["kind"] not in ("EQUITY", "ETF") or quote["currency"] != "USD" or quote["place"] != str(market.NY):
         raise BadTrade(f"{symbol} is not a US-listed stock or fund, so it cannot be traded here.")
+    return quote
+
+
+def ticket(symbol: str, rule: int | None = None) -> dict:
+    """Everything needed to decide on an order: the price to buy and sell at now, and what is owned and left."""
+    quote = tradable(symbol)
     now = _now()
     gap = _gap_of(symbol)
-    settle(now)
-    found = portfolio.work_out(trades(), _quote, True)
-    waiting = orders("waiting")
+    settle(now, rule)
+    found = portfolio.work_out(trades(rule), _quote, True)
+    waiting = orders("waiting", rule)
     selling = sum(o["shares"] for o in waiting if o["side"] == "sell" and o["symbol"] == symbol)
     return {
         "symbol": symbol,
@@ -303,15 +348,22 @@ def ticket(symbol: str) -> dict:
         "buy": deal(quote["price"], "buy", gap),
         "sell": deal(quote["price"], "sell", gap),
         "owned": max(0.0, _owned(found, symbol) - selling),
-        "free": max(0.0, money_left(found) - _held_back(waiting)),
+        "free": max(0.0, money_left(found, rule) - _held_back(waiting)),
         "open": market.is_open(now),
         "opens": market.next_open(now).isoformat(),
     }
 
 
-def place(symbol: str, side: str, shares: float | None, dollars: float | None, limit: float | None) -> dict:
+def place(
+    symbol: str,
+    side: str,
+    shares: float | None,
+    dollars: float | None,
+    limit: float | None,
+    rule: int | None = None,
+) -> dict:
     """Place an order and return it. While the market is open it is usually filled at once."""
-    if account() is None:
+    if account(rule) is None:
         raise BadTrade("Start a practice portfolio first.")
     if not portfolio.SYMBOL.fullmatch(symbol):
         raise BadTrade(f"{symbol} is not a US ticker.")
@@ -324,7 +376,7 @@ def place(symbol: str, side: str, shares: float | None, dollars: float | None, l
     if not all(v is None or 0 < v < 1e9 for v in (shares, dollars, limit)):
         raise BadTrade("Amounts must be above zero.")
     with LOCK:
-        now = ticket(symbol)
+        now = ticket(symbol, rule)
         if side == "sell":
             if shares > now["owned"] + portfolio.DUST:
                 have = f"{now['owned']:.4f}".rstrip("0").rstrip(".")
@@ -335,24 +387,29 @@ def place(symbol: str, side: str, shares: float | None, dollars: float | None, l
                 raise BadTrade("The smallest purchase is $1.")
             if cost > now["free"] + CENT:
                 raise BadTrade(f"That costs about ${cost:,.2f}, and you have ${now['free']:,.2f} to spend.")
-        if len(orders("waiting")) >= WAITING:
+        if len(orders("waiting", rule)) >= WAITING:
             raise BadTrade(f"Up to {WAITING} orders can wait at once. Cancel one first.")
         placed = _now()
         with closing(_connect()) as con, con:
-            new = con.execute(
-                "INSERT INTO orders (symbol, side, shares, dollars, limit_price, placed) VALUES (?, ?, ?, ?, ?, ?)",
-                (symbol, side, shares, dollars, limit, placed.isoformat(timespec="seconds")),
-            ).lastrowid
-        settle()
-        return next(o for o in orders() if o["id"] == new)
+            values = (symbol, side, shares, dollars, limit, placed.isoformat(timespec="seconds"))
+            names = "symbol, side, shares, dollars, limit_price, placed"
+            if rule is not None:
+                names, values = f"{names}, rule", (*values, rule)
+            marks = ", ".join("?" * len(values))
+            new = con.execute(f"INSERT INTO {_table(rule)} ({names}) VALUES ({marks})", values).lastrowid
+        settle(rule=rule)
+        return next(o for o in orders(rule=rule) if o["id"] == new)
 
 
-def cancel(order_id: int) -> bool:
+def cancel(order_id: int, rule: int | None = None) -> bool:
     """False if it is no longer waiting, for example because it traded first."""
-    settle()
+    settle(rule=rule)
+    if order_id not in {o["id"] for o in orders("waiting", rule)}:
+        return False
     at = _now().isoformat(timespec="seconds")
     with LOCK, closing(_connect()) as con, con:
-        done = con.execute("UPDATE orders SET status='cancelled', at=? WHERE id=? AND status='waiting'", (at, order_id))
+        change = f"UPDATE {_table(rule)} SET status='cancelled', at=? WHERE id=? AND status='waiting'"
+        done = con.execute(change, (at, order_id))
         return done.rowcount > 0
 
 
@@ -360,29 +417,35 @@ def cancel(order_id: int) -> bool:
 
 
 def same_money_in_fund(began: dict, now: datetime) -> pd.Series:
-    """The starting money, put in an S&P 500 fund at the moment the account was opened."""
+    """The same payments, put in an S&P 500 fund: the first as the account was opened, others at an opening."""
     fund = portfolio.MARKET[0]
     quote = _quote(fund)
     first = began["started"].astimezone(market.NY).date()
-    adjusted = market.closes_to_now(market.daily(fund, 5, True)["Close"], quote["price"], quote["price_time"])
+    bars = market.daily(fund, 5, True)
+    adjusted = market.closes_to_now(bars["Close"], quote["price"], quote["price_time"])
     plain = market.closes_to_now(market.daily(fund, 5, False)["Close"], quote["price"], quote["price_time"])
     past = adjusted.index[adjusted.index <= pd.Timestamp(first)][-1]
     # The first day only counts from the price at the time. Later days follow the fund with its dividends.
     start_at = adjusted[past] * began["fund_price"] / plain[past]
-    return (began["cash"] * adjusted / start_at)[adjusted.index >= past]
+    value = (began["paid"][0][1] * adjusted / start_at)[adjusted.index >= past]
+    for at, amount in began["paid"][1:]:
+        day = pd.Timestamp(at.astimezone(market.NY).date())
+        opened = bars["Open"].get(day, quote["price"])  # the daily prices can lack today
+        value += (amount * adjusted / opened).where(adjusted.index >= day, 0.0).reindex(value.index)
+    return value
 
 
-def view() -> dict:
-    began = account()
+def view(rule: int | None = None) -> dict:
+    began = account(rule)
     if began is None:
         return {"started": None}
-    settle()
+    settle(rule=rule)
     now = _now()
-    everything = orders()
+    everything = orders(rule=rule)
     waiting = [o for o in everything if o["status"] == "waiting"]
-    done = trades()
+    done = trades(rule)
     found = portfolio.work_out(done, _quote, True)
-    cash = money_left(found)
+    cash = money_left(found, rule)
     out = portfolio.overview(found, max(0.0, cash))
     complete = out.pop("complete")
     try:
@@ -405,7 +468,8 @@ def view() -> dict:
     }
     if not complete:
         return out
-    first = began["started"].astimezone(market.NY).date()
+    paid = [(at.astimezone(market.NY).date(), amount) for at, amount in began["paid"]]
+    first = paid[0][0]
     value = sum(r["value"] for r in out["holdings"]) + cash
     parts = [f for f in found.values() if f]
     out["total"] = {
@@ -413,7 +477,7 @@ def view() -> dict:
         "day_change": sum(f["day_change"] for f in parts),
         "gain": value - began["cash"],
         "dividends": sum(r["dividends"] for r in [*out["holdings"], *out["sold"]]),
-        "yearly": portfolio.yearly_return([(first, -began["cash"])], value, now.date()),
+        "yearly": portfolio.yearly_return([(d, -a) for d, a in paid], value, now.date()),
         "since": first.isoformat(),
     }
     try:
@@ -424,15 +488,15 @@ def view() -> dict:
     out["market"] = {
         "name": portfolio.MARKET[1],
         "value": float(fund.iloc[-1]),
-        "yearly": portfolio.yearly_return([(first, -began["cash"])], float(fund.iloc[-1]), now.date()),
+        "yearly": portfolio.yearly_return([(d, -a) for d, a in paid], float(fund.iloc[-1]), now.date()),
     }
     days = fund.index[fund.index >= pd.Timestamp(first)]
     flows = pd.Series(0.0, index=days)
-    for day, amount in _flows(found):
+    for day, amount in [*_flows(found, rule), *paid[1:]]:
         at = min(days.searchsorted(pd.Timestamp(day)), len(days) - 1)
         if at >= 0:
             flows.iloc[at] += amount
-    mine = began["cash"] + flows.cumsum()
+    mine = paid[0][1] + flows.cumsum()
     if found:
         mine += portfolio.daily_value(found).reindex(days).ffill().fillna(0)
     out["curve"] = [

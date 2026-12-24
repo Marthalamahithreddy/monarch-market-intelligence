@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Change, Failed } from "../components/Bits";
 import { ComingUp } from "../components/ComingUp";
+import { NotifyButton } from "../components/NotifyButton";
+import { ReportChanges } from "../components/ReportChanges";
 import { SinceLastLook } from "../components/SinceLastLook";
 import { Search } from "../components/Search";
 import { Waiting } from "../components/Skeleton";
@@ -50,7 +52,7 @@ function SameDay({ reason }: { reason: Reason }) {
 }
 
 export function Watchlist() {
-  const { data, events, eventsError, error, busy, notify, canNotify, change, reload, setNotify } = useWatchlist();
+  const { data, events, eventsError, error, busy, change, reload } = useWatchlist();
   const [problem, setProblem] = useState<string | null>(null);
   useEffect(() => {
     document.title = "Watchlist | MMI";
@@ -106,11 +108,8 @@ export function Watchlist() {
               ))}
           </select>
         </label>
-        {canNotify && (
-          <button type="button" aria-pressed={notify} onClick={async () => setProblem(await setNotify(!notify))}>
-            {notify ? "Turn off notifications" : "Turn on notifications"}
-          </button>
-        )}
+        <NotifyButton failed={setProblem} />
+        <Link to="/alerts">Set a price alert</Link>
       </div>
       <p className="fine">
         Prices update every 5 minutes. Notifications here arrive only while this page is open. For Telegram or email alerts, see the
@@ -171,6 +170,7 @@ export function Watchlist() {
               </tbody>
             </table>
           </div>
+          <ReportChanges symbols={stocks.filter((s) => !s.fund).map((s) => s.symbol)} />
           {events && events.filings.length > 0 && (
             <section>
               <h2>Important filings in the last two weeks</h2>

@@ -2,6 +2,7 @@
 
 import io
 import logging
+import re
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime, timedelta
@@ -534,12 +535,69 @@ def _fetch_directory() -> pd.DataFrame:
     return pd.concat(parts).drop_duplicates("symbol").reset_index(drop=True)
 
 
+LISTS = "https://www.nasdaqtrader.com/dynamic/SymDir/"  # Nasdaq's own daily lists, which cover every US exchange
+# Not something to buy and hold: warrants, rights, units, notes and preferred shares, which are marked with a $.
+NOT_SHARES = r"\b(?:warrants?|rights?|units?|notes|debentures|preferred|preference|depositary shares)\b"
+
+
+def _fetch_listed() -> pd.DataFrame:
+    parts = []
+    for file, column in (("nasdaqlisted", "Symbol"), ("otherlisted", "ACT Symbol")):
+        answer = requests.get(f"{LISTS}{file}.txt", timeout=10)
+        answer.raise_for_status()
+        df = pd.read_csv(io.StringIO(answer.text), sep="|", dtype=str, keep_default_na=False)
+        df = df[(df["Test Issue"] == "N") & df[column].str.fullmatch(r"[A-Z]+(?:\.[A-Z])?")]
+        name = df["Security Name"].str.replace(
+            r"\s+-?\s*(?:Class [A-Z] )?(?:Common|Ordinary) (?:Stock|Shares?).*", "", regex=True
+        )
+        parts.append(pd.DataFrame({"symbol": df[column].str.replace(".", "-"), "name": name, "fund": df["ETF"] == "Y"}))
+    out = pd.concat(parts)
+    return out[out["fund"] | ~out["name"].str.contains(NOT_SHARES, case=False)].reset_index(drop=True)
+
+
+@ttl_cache(12 * 3600)
+def tickers() -> pd.DataFrame:
+    """The list of companies and funds, with what was listed since it was made. Without the newer list, it is enough."""
+    path = DATA / "listed.parquet"
+    try:
+        new = _fetch_listed()
+        new.to_parquet(path)
+        feeds.worked("Newly listed companies (Nasdaq)")
+    except Exception as exc:
+        feeds.failed("Newly listed companies (Nasdaq)", exc)
+        log.warning("The list of new companies did not load", exc_info=True)
+        new = pd.read_parquet(path) if path.exists() else None
+    known = directory()[["symbol", "name", "fund"]]
+    return known if new is None else pd.concat([known, new]).drop_duplicates("symbol").reset_index(drop=True)
+
+
+def _sizes() -> dict[str, float]:
+    try:
+        return {s: q.get("marketCap") or 0 for s, q in quotes().items()}
+    except Exception:
+        return {}
+
+
+def browse(text: str, limit: int) -> dict:
+    """What matches, or everything: a few well-known funds, then companies by size, then the other funds."""
+    if text.strip():
+        found = search(text, limit + 1)
+        return {"items": found[:limit], "more": len(found) > limit}
+    df = tickers()
+    first = {s: 1e15 - i for i, s in enumerate(KNOWN_FUNDS[:5])}
+    size = df["symbol"].map(_sizes() | first).fillna(0)
+    df = df.assign(size=size).sort_values(["size", "fund", "symbol"], ascending=[False, True, True])
+    return {"items": df.head(limit)[["symbol", "name"]].to_dict("records"), "more": len(df) > limit}
+
+
 def search(text: str, limit: int = 8) -> list[dict]:
     """Exact ticker first, then ticker prefix, then name; bigger companies first within each."""
     text = text.strip().lower()
     if not text:
         return []
-    df = directory()
+    if re.fullmatch(r"[a-z]+\.[a-z]", text):  # BRK.B
+        text = text.replace(".", "-")
+    df = tickers()
     symbol, name = df["symbol"].str.lower(), df["name"].str.lower()
     rank = pd.Series(9, index=df.index)
     if len(text) >= 3:  # one or two letters appear inside almost every name
@@ -549,10 +607,7 @@ def search(text: str, limit: int = 8) -> list[dict]:
     rank[symbol.str.startswith(text)] = 1
     rank[symbol == text] = 0
     found = df.assign(rank=rank)[rank < 9]
-    try:
-        caps = {s: q.get("marketCap") or 0 for s, q in quotes().items()}
-    except Exception:
-        caps = {}
+    caps = _sizes()
     # Known funds come after every company with a value, and before everything else.
     caps |= {s: len(KNOWN_FUNDS) - i for i, s in enumerate(KNOWN_FUNDS)}
     found = found.assign(cap=found["symbol"].map(caps).fillna(0))

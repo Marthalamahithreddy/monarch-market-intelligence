@@ -6,9 +6,10 @@ import { EditThings, Things } from "../components/Things";
 import { Falls } from "../components/Falls";
 import { ImportFile } from "../components/ImportFile";
 import { Income } from "../components/Income";
-import { Curve, dollars, Gain, Holdings, Kinds, Spread, Trades } from "../components/Owned";
+import { Curve, dollars, Gain, Holdings, Spread, Trades } from "../components/Owned";
 import { ReallyOwned } from "../components/ReallyOwned";
 import { Reason } from "../components/Reason";
+import { ReportChanges } from "../components/ReportChanges";
 import { Segments } from "../components/Segments";
 import { SellCheck } from "../components/SellCheck";
 import { Waiting } from "../components/Skeleton";
@@ -238,10 +239,7 @@ export function Portfolio() {
   return (
     <>
       <header className="page-head">
-        <div className="chart-head">
-          <h1>Portfolio</h1>
-          <Kinds />
-        </div>
+        <h1>Portfolio</h1>
         <p>
           Your trades are saved only on this computer. Only the tickers are sent out, to look up prices and filings.
         </p>
@@ -276,6 +274,7 @@ export function Portfolio() {
           <Whole data={data} />
           <Parts data={data} link={(of) => link("overview", of)} />
           <Holdings rows={data.holdings} />
+          <ReportChanges symbols={data.holdings.filter((h) => h.group === "stock").map((h) => h.symbol)} />
           <Things data={data} edit={link("trades")} />
           <Holdings rows={data.sold} sold />
           {!untraded && (
