@@ -1,8 +1,9 @@
-"""S&P 500 membership, prices and quotes."""
+"""Which companies there are, and their prices and quotes."""
 
 import io
 import logging
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime, timedelta
 from functools import lru_cache
 from zoneinfo import ZoneInfo
@@ -22,6 +23,7 @@ from pandas.tseries.holiday import (
     nearest_workday,
     sunday_to_monday,
 )
+from yfinance.data import YfData
 
 from . import about, feeds
 from .cache import ttl_cache
@@ -32,6 +34,7 @@ NY = ZoneInfo("America/New_York")
 MEMBERS_URL = "https://en.wikipedia.org/wiki/List_of_S%26P_500_companies"
 US_EXCHANGES = ["NMS", "NYQ", "ASE", "BTS", "NCM", "NGM"]
 FIELDS = ["Close", "High", "Volume"]
+SMALLEST = 5e7  # dollars. Below this, prices jump on a handful of trades
 QUOTE_FIELDS = [
     "longName",
     "shortName",
@@ -44,9 +47,15 @@ QUOTE_FIELDS = [
     "trailingPE",
     "marketCap",
     "marketState",
+    "fiftyDayAverageChangePercent",
+    "twoHundredDayAverageChangePercent",
+    "fiftyTwoWeekHighChangePercent",
 ]
 YAHOO, BACKUP = "Yahoo Finance", "Alpha Vantage"
+SPARK_URL = "https://query1.finance.yahoo.com/v7/finance/spark"
+AT_ONCE = 20  # the most companies Yahoo answers for in one request
 _history_lock = threading.Lock()
+_closes_lock = threading.Lock()
 
 
 class DataUnavailable(Exception):
@@ -85,33 +94,33 @@ def members() -> pd.DataFrame:
 
 @ttl_cache(5 * 60)
 def quotes() -> dict[str, dict]:
-    """Latest quote for every US-listed company worth over $1bn. If Yahoo is down, the last ones saved."""
+    """Latest quote for every US-listed company worth over $50m. If Yahoo is down, the last ones saved."""
     return feeds.with_copy(f"{YAHOO}: quotes", "quotes", _fetch_quotes)
 
 
 def _fetch_quotes() -> dict[str, dict]:
-    """About ten requests of 250 companies each."""
+    """About twenty requests of 250 companies each, a few at a time."""
     q = yf.EquityQuery
     query = q(
         "and",
         [
             q("eq", ["region", "us"]),
             q("is-in", ["exchange", *US_EXCHANGES]),
-            q("gt", ["intradaymarketcap", 1e9]),
+            q("gt", ["intradaymarketcap", SMALLEST]),
         ],
     )
-    out: dict[str, dict] = {}
-    offset, total = 0, 1
-    while offset < total:
-        page = yf.screen(query, size=250, offset=offset, sortField="intradaymarketcap", sortAsc=False)
-        total = page.get("total", 0)
-        rows = page.get("quotes", [])
-        if not rows:
-            break
-        out.update({r["symbol"]: {k: r[k] for k in QUOTE_FIELDS if k in r} for r in rows})
-        offset += 250
-    if not out:
-        raise DataUnavailable("no quotes returned")
+
+    def page(offset: int) -> dict:
+        return yf.screen(query, size=250, offset=offset, sortField="intradaymarketcap", sortAsc=False)
+
+    first = page(0)
+    total = first.get("total", 0)
+    with ThreadPoolExecutor(4) as pool:
+        pages = [first, *pool.map(page, range(250, total, 250))]
+    out = {r["symbol"]: {k: r[k] for k in QUOTE_FIELDS if k in r} for p in pages for r in p.get("quotes", [])}
+    # With a page missing, companies would seem to have left the market.
+    if not out or len(out) < 0.95 * total:
+        raise DataUnavailable(f"only {len(out)} of {total} quotes returned")
     return out
 
 
@@ -205,6 +214,53 @@ def history() -> dict[str, pd.DataFrame]:
         return {f: raw[f] for f in FIELDS}
 
 
+def closes(symbols: list[str]) -> pd.DataFrame:
+    """Six months of daily closes for many companies, saved on disk and downloaded again after each close."""
+    path = DATA / "closes.parquet"
+    with _closes_lock:
+        if path.exists() and datetime.fromtimestamp(path.stat().st_mtime, NY) > last_close_time(datetime.now(NY)):
+            return pd.read_parquet(path)
+        try:
+            out = _fetch_closes(symbols)
+        except Exception as exc:
+            feeds.failed(f"{YAHOO}: smaller companies' history", exc)
+            if not path.exists():
+                raise
+            log.warning("Using the closes saved earlier", exc_info=True)
+            return pd.read_parquet(path)
+        feeds.worked(f"{YAHOO}: smaller companies' history")
+        out.to_parquet(path)
+        return out
+
+
+def _fetch_closes(symbols: list[str]) -> pd.DataFrame:
+    """About 190 small requests, a few at a time."""
+    data = YfData()
+
+    def some(start: int) -> dict[str, pd.Series]:
+        wanted = ",".join(symbols[start : start + AT_ONCE])
+        answer = data.get(SPARK_URL, params={"symbols": wanted, "range": "6mo", "interval": "1d"})
+        answer.raise_for_status()
+        out = {}
+        for stock in answer.json()["spark"]["result"] or []:
+            bars = (stock.get("response") or [{}])[0]
+            prices = ((bars.get("indicators") or {}).get("quote") or [{}])[0].get("close")
+            if not prices or not bars.get("timestamp"):
+                continue
+            days = pd.to_datetime(bars["timestamp"], unit="s", utc=True).tz_convert(NY).tz_localize(None).normalize()
+            series = pd.Series(prices, index=days, dtype=float)
+            out[stock["symbol"]] = series[~series.index.duplicated(keep="last")]
+        return out
+
+    found: dict[str, pd.Series] = {}
+    with ThreadPoolExecutor(4) as pool:
+        for part in pool.map(some, range(0, len(symbols), AT_ONCE)):
+            found |= part
+    if len(found) < 0.8 * len(symbols):
+        raise DataUnavailable(f"only {len(found)} of {len(symbols)} price histories returned")
+    return pd.DataFrame(found).sort_index()
+
+
 def with_latest_quotes(hist: dict[str, pd.DataFrame], latest: dict[str, dict]) -> dict[str, pd.DataFrame]:
     """Write each stock's latest quote into its own trading day.
 
@@ -218,7 +274,8 @@ def with_latest_quotes(hist: dict[str, pd.DataFrame], latest: dict[str, dict]) -
             day = pd.Timestamp(datetime.fromtimestamp(quote["regularMarketTime"], NY).date())
             days.setdefault(day, {})[symbol] = quote
     out = {}
-    for field, key in keys.items():
+    for field in hist:
+        key = keys[field]
         frame = hist[field].astype(float).copy()
         for day, stocks in days.items():
             row = frame.loc[day].copy() if day in frame.index else pd.Series(index=frame.columns, dtype=float)
@@ -450,10 +507,21 @@ KNOWN_FUNDS = (
 def directory() -> pd.DataFrame:
     """Every US-listed company and exchange-traded fund in FinanceDatabase, for the search box."""
     path = DATA / "directory.parquet"
-    if path.exists():
-        saved = pd.read_parquet(path)
-        if "fund" in saved:  # older copies have no funds
-            return saved
+    saved = pd.read_parquet(path) if path.exists() else None
+    if saved is not None and "sector" in saved:  # older copies have no sectors
+        return saved
+    try:
+        out = _fetch_directory()
+    except Exception:
+        if saved is None or "fund" not in saved:
+            raise
+        log.warning("Using the older list of companies", exc_info=True)
+        return saved.assign(sector=None, industry=None)
+    out.to_parquet(path)
+    return out
+
+
+def _fetch_directory() -> pd.DataFrame:
     import financedatabase as fd
 
     parts = []
@@ -461,10 +529,9 @@ def directory() -> pd.DataFrame:
         df = listed.select()
         df = df[df["exchange"].isin([*US_EXCHANGES, "PCX"] if fund else US_EXCHANGES) & df["name"].notna()]
         rows = {"symbol": df.index.astype(str), "name": df["name"].astype(str).values, "fund": fund}
+        rows |= {k: None if fund else df[k].astype(object).values for k in ("sector", "industry")}
         parts.append(pd.DataFrame(rows))
-    out = pd.concat(parts).drop_duplicates("symbol").reset_index(drop=True)
-    out.to_parquet(path)
-    return out
+    return pd.concat(parts).drop_duplicates("symbol").reset_index(drop=True)
 
 
 def search(text: str, limit: int = 8) -> list[dict]:

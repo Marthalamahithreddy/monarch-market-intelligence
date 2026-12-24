@@ -2,6 +2,16 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from app import backup, events, feeds, filed, insiders, portfolio, practice, screens, watchlist
+
+
+@pytest.fixture(autouse=True)
+def never_the_real_data(tmp_path, monkeypatch):
+    """No test may read or write the user's own files."""
+    for module in (events, feeds, filed, insiders, portfolio, practice, screens, watchlist):
+        monkeypatch.setattr(module, "DB", tmp_path / module.DB.name)
+    monkeypatch.setattr(backup, "FOLDER", tmp_path / "backups")
+
 
 @pytest.fixture(scope="session")
 def bars() -> pd.DataFrame:

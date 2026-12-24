@@ -1,6 +1,7 @@
 import { type CSSProperties, useMemo } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
-import { type Holding, type Portfolio as Data, type Trade } from "../lib/api";
+import { type Account, type Holding, type Portfolio as Data, type Trade } from "../lib/api";
+import { called, isShare } from "../lib/assets";
 import { day, moment, money, number, percent } from "../lib/format";
 import { Change } from "./Bits";
 import { LineChart, type Series } from "./LineChart";
@@ -13,7 +14,9 @@ const FUNDS = "Funds and other";
 const digits = (value: number) => (value && Math.abs(value) < 100 ? 2 : 0);
 export const dollars = (value: number) => `$${number(value, digits(value))}`;
 const signedDollars = (value: number) => `${value > 0 ? "+" : value < 0 ? "\u2212" : ""}${dollars(Math.abs(value))}`;
-export const count = (value: number) => value.toLocaleString("en-US", { maximumFractionDigits: 4 });
+/** Parts of a bitcoin need more digits than parts of a share. */
+export const count = (value: number) =>
+  value.toLocaleString("en-US", { maximumFractionDigits: Math.abs(value) < 1 ? 8 : 4 });
 
 export function Gain({ value }: { value: number }) {
   const side = Math.abs(value) < 0.005 ? "flat" : value > 0 ? "up" : "down";
@@ -59,19 +62,22 @@ export function Curve({ curve, name, note }: { curve: Data["curve"]; name?: stri
 const STOCK = 20; // percent of the money in one company
 const SECTOR = 50;
 const FEW = 5;
+/** Not a kind of business */
+const APART = [FUNDS, "Cash", "Crypto", "Gold", "Unknown"];
 
 /** What a careful friend would point out. Nothing is shown when there is nothing to say. */
-function Worth({ data }: { data: Pick<Data, "holdings" | "sectors"> }) {
-  const alone = data.holdings.filter((h) => h.sector !== FUNDS);
+function Worth({ data, warnings }: { data: Pick<Data, "holdings" | "sectors">; warnings?: string[] }) {
+  const shares = data.holdings.filter((h) => h.kind === "share");
+  const alone = shares.filter((h) => h.sector !== FUNDS);
   const large = alone.filter((h) => (h.weight ?? 0) >= STOCK);
-  const sector = data.sectors.find((s) => s.weight >= SECTOR && s.name !== FUNDS && s.name !== "Cash" && s.name !== "Unknown");
-  const out: string[] = [];
-  if (large.length)
+  const sector = data.sectors.find((s) => s.weight >= SECTOR && !APART.includes(s.name));
+  const out = [...(warnings ?? [])];
+  if (!warnings && large.length)
     out.push(
       `${large.map((h) => h.symbol).join(" and ")} ${large.length === 1 ? "is" : "are each"} more than a fifth of your money. Trouble at one company would hurt the whole portfolio.`,
     );
   if (sector) out.push(`${percent(sector.weight, 0)} is in ${sector.name}. Companies in the same business tend to fall together.`);
-  if (alone.length === data.holdings.length && alone.length < FEW)
+  if (alone.length && alone.length === shares.length && alone.length < FEW)
     out.push(`You own ${alone.length === 1 ? "one company" : `${alone.length} companies`} and no fund. A fund of the whole market is the simplest way to spread money.`);
   if (!out.length) return null;
   return (
@@ -83,7 +89,8 @@ function Worth({ data }: { data: Pick<Data, "holdings" | "sectors"> }) {
   );
 }
 
-export function Spread({ data }: { data: Pick<Data, "holdings" | "sectors"> }) {
+/** `warnings` about large holdings replace its own, when more than the shares is known. */
+export function Spread({ data, warnings }: { data: Pick<Data, "holdings" | "sectors">; warnings?: string[] }) {
   const top = data.holdings[0];
   if (top?.weight == null) return null;
   return (
@@ -91,10 +98,10 @@ export function Spread({ data }: { data: Pick<Data, "holdings" | "sectors"> }) {
       <h2>How spread out it is <Help id="spread" /></h2>
       <p className="prose">
         {data.sectors.length === 1 && data.holdings.length === 1
-          ? `Everything is in ${top.symbol}.`
-          : `${top.symbol} is your largest holding, at ${percent(top.weight, 0)}. If it fell by half, the whole portfolio would lose ${percent(top.weight / 2, 0)}.`}
+          ? `Everything is in ${called(top.symbol)}.`
+          : `${called(top.symbol)} is your largest holding, at ${percent(top.weight, 0)}. If it fell by half, the whole portfolio would lose ${percent(top.weight / 2, 0)}.`}
       </p>
-      <Worth data={data} />
+      <Worth data={data} warnings={warnings} />
       <ul className="shares">
         {data.sectors.map((s) => (
           <li key={s.name}>
@@ -129,7 +136,7 @@ export function Holdings({
         <table className={sold ? "ledger narrow" : "ledger"}>
           <thead>
             <tr>
-              <th scope="col">Company</th>
+              <th scope="col">Name</th>
               {trade && (
                 <th scope="col">
                   <span className="hidden">Trade</span>
@@ -154,9 +161,13 @@ export function Holdings({
             {rows.map((h) => (
               <tr key={h.symbol}>
                 <th scope="row">
-                  <Link to={`/company/${h.symbol}`}>
-                    <strong>{h.symbol}</strong> {h.name}
-                  </Link>
+                  {isShare(h.symbol) ? (
+                    <Link to={`/company/${h.symbol}`}>
+                      <strong>{h.symbol}</strong> {h.name}
+                    </Link>
+                  ) : (
+                    <strong>{h.name}</strong>
+                  )}
                 </th>
                 {trade && (
                   <td className="deals">
@@ -208,10 +219,13 @@ export function Trades({
   trades,
   remove,
   fees = true,
+  accounts = [],
 }: {
   trades: (Omit<Trade, "id"> & { id?: number })[];
   remove?: (t: Trade) => void;
   fees?: boolean;
+  /** Names each trade's account, if there is more than one. */
+  accounts?: Account[];
 }) {
   return (
     <div className="scroll" tabIndex={0} role="region" aria-label="Trades">
@@ -223,6 +237,7 @@ export function Trades({
             <th scope="col">Shares</th>
             <th scope="col">Price</th>
             {fees && <th scope="col">Fee</th>}
+            {accounts.length > 1 && <th scope="col">Account</th>}
             {remove && (
               <th scope="col">
                 <span className="hidden">Delete</span>
@@ -235,17 +250,18 @@ export function Trades({
             <tr key={t.id ?? i}>
               <th scope="row">{day(t.day)}</th>
               <td>
-                {t.side === "buy" ? "Bought" : "Sold"} <strong>{t.symbol}</strong>
+                {t.side === "buy" ? "Bought" : "Sold"} <strong>{called(t.symbol)}</strong>
               </td>
               <td>{count(t.shares)}</td>
               <td>{money(t.price)}</td>
               {fees && <td>{money(t.fee)}</td>}
+              {accounts.length > 1 && <td>{accounts.find((a) => a.id === t.account)?.name}</td>}
               {remove && (
                 <td>
                   <button
                     type="button"
                     className="link quiet"
-                    aria-label={`Delete the ${t.symbol} trade of ${day(t.day)}`}
+                    aria-label={`Delete the ${called(t.symbol)} trade of ${day(t.day)}`}
                     onClick={() => remove(t as Trade)}
                   >
                     Delete

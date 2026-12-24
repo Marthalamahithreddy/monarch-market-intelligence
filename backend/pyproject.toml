@@ -1,12 +1,13 @@
 [project]
 name = "monarch-market-intelligence"
-version = "1.5.0"
+version = "1.6.0"
 requires-python = ">=3.12"
 dependencies = [
     "edgartools>=6.7.0",
     "fastapi>=0.168.4",
     "financedatabase>=2.5.2",
     "lxml>=6.2.1",
+    "openpyxl>=3.1.5",
     "pandas>=3.1.2",
     "pyarrow>=27.0.0",
     "python-dotenv>=1.2.4",

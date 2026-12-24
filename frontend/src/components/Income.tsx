@@ -49,9 +49,9 @@ function Months({ months }: { months: NonNullable<Data>["months"] }) {
 }
 
 /** The dividends that the shares owned today should bring over the next year. */
-export function Income({ holdings }: { holdings: Holding[] }) {
+export function Income({ holdings, scope }: { holdings: Holding[]; scope: string }) {
   const key = holdings.map((h) => `${h.symbol} ${h.shares}`).join();
-  const { data, error, reload } = useApi<Data>(holdings.length ? `/portfolio/income?of=${encodeURIComponent(key)}` : null);
+  const { data, error, reload } = useApi<Data>(holdings.length ? `/portfolio/income?in=${encodeURIComponent(scope)}&of=${encodeURIComponent(key)}` : null);
   if (!holdings.length) return null;
   return (
     <section>

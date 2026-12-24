@@ -27,12 +27,25 @@ def data_folder(root: Path, home: Path, platform: str, env: Mapping[str, str]) -
 
 DATA = data_folder(ROOT, Path.home(), sys.platform, os.environ)
 DATA.mkdir(parents=True, exist_ok=True)
+os.umask(0o077)  # files made from here on are for this user only
 load_dotenv(ROOT / ".env")
 load_dotenv(DATA / ".env")
 
 # edgartools reads this when it is imported, so set it before any `import edgar`.
 (DATA / "edgar").mkdir(exist_ok=True)
 os.environ.setdefault("EDGAR_LOCAL_DATA_DIR", str(DATA / "edgar"))
+
+
+def keep_private() -> None:
+    """Close what earlier versions left readable for other accounts on this computer. Windows does this by itself."""
+    if sys.platform == "win32":
+        return
+    if not os.environ.get("MMI_DATA"):  # a folder the user chose may hold other things
+        DATA.chmod(0o700)
+    for path in (ROOT / ".env", DATA / ".env", *DATA.glob("*.db"), *DATA.glob("*.txt")):
+        if path.is_file():
+            path.chmod(0o600)
+
 
 CONTACT = DATA / "contact.txt"
 EMAIL = re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,}")

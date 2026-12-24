@@ -5,6 +5,7 @@ import { Failed, Loading } from "./Bits";
 import { LineChart, type Series } from "./LineChart";
 import { dollars } from "./Owned";
 import { Segments } from "./Segments";
+import { called } from "../lib/assets";
 import { Help } from "./Help";
 
 type Year = keyof NonNullable<Data>["falls"];
@@ -20,9 +21,9 @@ const span = (months: number) =>
   months < 24 ? `${months} ${months === 1 ? "month" : "months"}` : `${(months / 12).toFixed(1).replace(".0", "")} years`;
 
 /** Today's shares taken through a past market fall. */
-export function Falls({ holdings }: { holdings: Holding[] }) {
+export function Falls({ holdings, scope }: { holdings: Holding[]; scope: string }) {
   const key = holdings.map((h) => `${h.symbol} ${h.shares}`).join();
-  const { data, error, reload } = useApi<Data>(holdings.length ? `/portfolio/falls?of=${encodeURIComponent(key)}` : null);
+  const { data, error, reload } = useApi<Data>(holdings.length ? `/portfolio/falls?in=${encodeURIComponent(scope)}&of=${encodeURIComponent(key)}` : null);
   const [year, setYear] = useState<Year>("2020");
   const now = data?.falls[year];
   const series = useMemo<Series[]>(
@@ -34,7 +35,7 @@ export function Falls({ holdings }: { holdings: Holding[] }) {
   );
   if (!holdings.length) return null;
   const top = now?.holdings.filter((h) => h.lost > 0).slice(0, SHOWN) ?? [];
-  const guessed = now?.holdings.filter((h) => h.stand_in).map((h) => h.symbol) ?? [];
+  const guessed = now?.holdings.filter((h) => h.stand_in).map((h) => called(h.symbol)) ?? [];
   const most = top[0]?.lost ?? 1;
   return (
     <section>
@@ -68,7 +69,7 @@ export function Falls({ holdings }: { holdings: Holding[] }) {
                 {top.map((h) => (
                   <li key={h.symbol}>
                     <span>
-                      {h.symbol}
+                      {called(h.symbol)}
                       {h.stand_in && <span className="fine"> estimate</span>}
                     </span>
                     <i style={{ width: `${(100 * h.lost) / most}%` }} />

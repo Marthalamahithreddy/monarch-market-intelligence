@@ -1,6 +1,8 @@
 """Turns prices and quotes into one row per stock, and filters those rows."""
 
+import logging
 import math
+import re
 
 import pandas as pd
 
@@ -8,7 +10,16 @@ from . import market
 from .cache import ttl_cache
 from .indicators import rsi, sma
 
+log = logging.getLogger(__name__)
 NUMERIC_FIELDS = ["market_cap", "pe", "change_pct", "vs_sma50", "vs_sma200", "rsi14", "rel_volume", "from_high"]
+# Yahoo calls these shares too: preferred shares, and funds and empty companies that only hold money.
+PREFERRED = re.compile(r"-P[A-Z]?$")
+WARRANT = re.compile(r"^[A-Z]{4}W$|^[A-Z]{3}WW$|-W[A-Z]?$")
+NOT_A_BUSINESS = re.compile(r"acquisitions?\b|\b(Funds?|ETF|Municipals?|Merger Corp\w*)\b", re.IGNORECASE)
+HOLDS_MONEY = re.compile(
+    r"^(?!.*\b(Realty|Real Estate|Property)\b).*\b(Trust|Tr|Income|Notes?)\b|\bCorp\w*\.? [IVX]+$", re.IGNORECASE
+)
+UNSORTED = "Other"
 
 
 def clean(value) -> float | None:
@@ -52,32 +63,122 @@ def build_rows(members: pd.DataFrame, hist: dict[str, pd.DataFrame], quotes: dic
                 # Alphabet, Fox and News Corp list two share classes that each report the whole
                 # company's value. Only the first is drawn on the map, so it is not counted twice.
                 "on_map": m.cik not in seen,
+                "sp500": True,
             }
         )
         seen.add(m.cik)
     return rows
 
 
+def build_others(rows: list[dict], quotes: dict[str, dict], listed: pd.DataFrame) -> list[dict]:
+    """The companies outside the S&P 500, from their quotes alone. `add_rsi` adds what those lack."""
+    sorts = listed.drop_duplicates("symbol").set_index("symbol")[["sector", "industry"]].to_dict("index")
+    known = {r["symbol"] for r in rows}
+    names = {quotes[s].get("longName") for s in known if s in quotes}
+    days = [market.price_day(q["regularMarketTime"]).date() for q in quotes.values() if q.get("regularMarketTime")]
+    today = max(days, default=None)
+    out = []
+    for symbol, q in sorted(quotes.items(), key=lambda x: -(x[1].get("marketCap") or 0)):
+        name = q.get("longName") or q.get("shortName") or symbol
+        kind = sorts.get(symbol, {})
+        sector, industry = (v if isinstance(v := kind.get(k), str) else None for k in ("sector", "industry"))
+        if symbol in known or not q.get("marketCap") or not q.get("regularMarketPrice") or PREFERRED.search(symbol):
+            continue
+        if name in names and WARRANT.search(symbol):
+            continue
+        if NOT_A_BUSINESS.search(name) or (industry in (None, "Capital Markets") and HOLDS_MONEY.search(name)):
+            continue
+        volume, usual = q.get("regularMarketVolume"), q.get("averageDailyVolume3Month")
+        # Small shares can go days without a trade. Their last change is not today's.
+        traded = q.get("regularMarketTime") and market.price_day(q["regularMarketTime"]).date() == today
+        out.append(
+            {
+                "symbol": symbol,
+                "name": name,
+                "sector": sector or UNSORTED,
+                "industry": industry or UNSORTED,
+                "price": clean(q["regularMarketPrice"]),
+                "change_pct": clean(q.get("regularMarketChangePercent")) if traded else None,
+                "market_cap": clean(q["marketCap"]),
+                "pe": clean(q.get("trailingPE")),
+                "vs_sma50": clean(_percent(q.get("fiftyDayAverageChangePercent"))),
+                "vs_sma200": clean(_percent(q.get("twoHundredDayAverageChangePercent"))),
+                "rsi14": None,
+                "rel_volume": clean(volume / usual) if traded and volume and usual else None,
+                "from_high": clean(_percent(q.get("fiftyTwoWeekHighChangePercent"))),
+                "on_map": name not in names,  # a second share class reports the whole company's value again
+                "sp500": False,
+            }
+        )
+        names.add(name)
+    return out
+
+
+def add_rsi(rows: list[dict], close: pd.DataFrame, quotes: dict[str, dict]) -> None:
+    """Fill in the RSI from daily closes that end with the latest quote."""
+    latest = market.with_latest_quotes({"Close": close}, quotes)["Close"].ffill(limit=3)
+    values = rsi(latest).iloc[-1]
+    for row in rows:
+        symbol = row["symbol"]
+        if symbol in close.columns and not _split_since(close[symbol].dropna(), quotes.get(symbol, {})):
+            row["rsi14"] = clean(values[symbol])
+
+
+def _split_since(close: pd.Series, quote: dict) -> bool:
+    """Whether the closes are from before a share split, which would look like a crash or a jump."""
+    price, change = quote.get("regularMarketPrice"), quote.get("regularMarketChangePercent")
+    if not price or change is None or not quote.get("regularMarketTime"):
+        return False
+    before = close[close.index.date < market.price_day(quote["regularMarketTime"]).date()]
+    return len(before) > 0 and abs(price / (1 + change / 100) / before.iloc[-1] - 1) > 0.2
+
+
+def _percent(share: float | None) -> float | None:
+    return None if share is None else share * 100
+
+
 @ttl_cache(5 * 60)
 def snapshot() -> dict:
+    """`rows` are the S&P 500, which comparisons elsewhere rely on. `others` are the rest of the market."""
     latest = market.quotes()
     hist = market.with_latest_quotes(market.history(), latest)
     rows = build_rows(market.members(), hist, latest)
+    try:
+        others = build_others(rows, latest, market.directory())
+    except Exception:
+        log.warning("Only the S&P 500 is available", exc_info=True)
+        others = []
+    try:
+        add_rsi(others, market.closes([r["symbol"] for r in others]), latest)
+    except Exception:
+        log.warning("No RSI outside the S&P 500", exc_info=True)
     times = [q["regularMarketTime"] for q in latest.values() if q.get("regularMarketTime")]
     return {
         "as_of": market.price_day(max(times)).isoformat(),
         "old": market.is_behind(max(times), closes=2),
         "market_open": any(q.get("marketState") == "REGULAR" for q in list(latest.values())[:20]),
         "rows": rows,
+        "others": others,
     }
 
 
+def everything() -> list[dict]:
+    snap = snapshot()
+    return snap["rows"] + snap["others"]
+
+
 def apply_filters(rows: list[dict], filters: dict) -> list[str]:
-    """Symbols that pass every filter. A stock with no value for a filtered field does not pass."""
+    """Symbols that pass every filter. A stock with no value for a filtered field does not pass.
+
+    Screens saved before v1.6 have no scope: they were about the S&P 500, and stay so.
+    """
+    wide = filters.get("scope") == "all"
     sectors = set(filters.get("sectors") or [])
     ranges = [(f, r.get("min"), r.get("max")) for f, r in (filters.get("ranges") or {}).items()]
     out = []
     for row in rows:
+        if not wide and not row.get("sp500", True):
+            continue
         if sectors and row["sector"] not in sectors:
             continue
         for field, low, high in ranges:

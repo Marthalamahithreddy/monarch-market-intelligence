@@ -5,8 +5,10 @@ import { SITE } from "../lib/api";
 import { resetAll, useTheme } from "../theme/theme";
 import { AccessibilitySettings } from "./AccessibilitySettings";
 import { AppearanceSettings } from "./AppearanceSettings";
+import { BackupSettings } from "./BackupSettings";
 import { ClockSettings } from "./ClockSettings";
 import { PersonalisationSettings } from "./PersonalisationSettings";
+import { PrivacySettings } from "./PrivacySettings";
 import { ReminderSettings } from "./ReminderSettings";
 import { SecSettings } from "./SecSettings";
 import { Setting } from "./Setting";
@@ -43,6 +45,8 @@ export function Settings() {
       <AccessibilitySettings />
       {!SITE && <ReminderSettings />}
       {!SITE && !first && <SecSettings />}
+      {!SITE && <BackupSettings />}
+      {!SITE && <PrivacySettings />}
       <section>
         <Setting title="Reset every setting" hint={SITE ? "Your saved themes stay." : "Your saved themes, watchlist, portfolio and reminders stay."}>
           <button type="button" onClick={resetAll}>

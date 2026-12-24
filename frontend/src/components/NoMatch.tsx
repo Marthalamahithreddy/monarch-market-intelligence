@@ -40,7 +40,7 @@ export function NoMatch({ rows, filters, onChange }: { rows: Row[]; filters: Fil
                 {way.label}: {way.value} <small>shows {way.count}</small>
               </button>
             ))}
-            <button type="button" onClick={() => onChange({ sectors: [], ranges: {} })}>
+            <button type="button" onClick={() => onChange({ ...filters, sectors: [], ranges: {} })}>
               Clear all
             </button>
           </div>

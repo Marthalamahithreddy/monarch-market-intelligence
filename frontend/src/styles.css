@@ -1790,6 +1790,39 @@ details[open]::details-content {
   border-radius: calc(14px * var(--round));
   box-shadow: var(--near);
 }
+.ticks tbody td {
+  vertical-align: top;
+}
+.ticks :is(th, td):nth-child(-n + 3) {
+  text-align: left;
+}
+.ticks :is(th, td):first-child {
+  width: 2.5rem;
+}
+.ticks small {
+  display: block;
+  max-width: 26rem;
+  min-width: 11rem;
+  white-space: normal;
+  color: var(--muted);
+}
+.ticks input {
+  min-height: 0;
+  width: 1.125rem;
+  height: 1.125rem;
+  margin: 0;
+  vertical-align: middle;
+}
+.preview .filters {
+  margin-bottom: 1rem;
+}
+.preview h3 {
+  margin-top: 1.25rem;
+}
+.preview details,
+.preview > .actions {
+  margin-top: 1rem;
+}
 .preview .ledger tr {
   background: var(--sheet);
 }
@@ -2264,6 +2297,21 @@ button.help:is(:hover, [aria-expanded="true"]) {
 .shares.losses li {
   grid-template-columns: 7rem minmax(0, 1fr) 7.5rem;
 }
+.shares.split li {
+  grid-template-columns: 8rem minmax(0, 1fr) 9rem;
+}
+.shares.split small {
+  display: inline-block;
+  min-width: 2.5rem;
+  color: var(--muted);
+}
+.against {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  margin-top: 1.25rem;
+}
 .shares.losses i {
   background: var(--down);
 }
@@ -2514,6 +2562,244 @@ button.help:is(:hover, [aria-expanded="true"]) {
   border-radius: 50%;
   background: var(--ink);
 }
+/* Try it: three graphs to play with */
+.try-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 2rem;
+  margin-bottom: calc(1rem * var(--space));
+}
+.try-head h2 {
+  margin: 0;
+}
+.try {
+  max-width: 62rem;
+}
+.try-answer {
+  font-size: 1.25rem;
+  font-weight: 600;
+  line-height: 1.6;
+  margin-bottom: 0.5rem;
+}
+.try-answer input {
+  width: 6.5rem;
+  min-height: 2.25rem;
+  padding: 0 0.5rem;
+  margin-left: 0.15rem;
+}
+.try b {
+  font-weight: 700;
+}
+.try b.rose {
+  color: var(--up);
+}
+.try b.fell {
+  color: var(--down);
+}
+.try-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.25rem;
+  font-size: 0.9375rem;
+}
+.try-plot {
+  position: relative;
+  height: 14rem;
+  margin: 0.5rem 0.5rem 0;
+  cursor: ew-resize;
+  touch-action: pan-y;
+  user-select: none;
+}
+.try-plot svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.try-plot :is(path, line) {
+  fill: none;
+  stroke-width: 2;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.try-plot line {
+  stroke: var(--muted);
+  stroke-width: 1;
+  stroke-dasharray: 4 4;
+}
+.try-plot .before {
+  stroke: var(--edge);
+}
+.try-plot .other {
+  stroke: var(--second);
+}
+.try-plot .own {
+  stroke: var(--ink);
+}
+.try-line {
+  position: absolute;
+  inset-block: 0;
+  border-left: 1px solid var(--ink);
+}
+.try-line i {
+  position: absolute;
+  width: 1.125rem;
+  height: 1.125rem;
+  margin: -0.5625rem 0 0 -0.625rem;
+  border-radius: 50%;
+  background: var(--ink);
+  border: 3px solid var(--sheet);
+  box-shadow: var(--near);
+}
+.try-low {
+  position: absolute;
+  width: 0.75rem;
+  height: 0.75rem;
+  margin: -0.375rem 0 0 -0.375rem;
+  border-radius: 50%;
+  background: var(--down);
+}
+.try-low.key-low {
+  position: static;
+  display: inline-block;
+  margin: 0 0.2rem 0 0;
+}
+.try-range {
+  display: block;
+  width: 100%;
+  min-height: 2rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  accent-color: var(--accent);
+}
+.try-ends {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+  margin-bottom: 0.875rem;
+}
+.try-picks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0.875rem;
+}
+.try-picks button {
+  min-height: 2.25rem;
+}
+.try-picks [aria-pressed="true"] {
+  border-color: var(--ink);
+}
+.try .fine {
+  margin-top: 0.5rem;
+}
+.try-facts {
+  margin-bottom: 0.5rem;
+}
+.dots {
+  container-type: inline-size;
+  margin: 0.75rem 0 0.25rem;
+}
+.dots > div {
+  --d: min(calc(100cqw / var(--piles)), calc(13rem / var(--tall)));
+  position: relative;
+  height: 13rem;
+  border-bottom: 1px solid var(--edge);
+}
+.dots > div > i {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: calc(var(--d) - 2px);
+  height: calc(var(--d) - 2px);
+  border-radius: 50%;
+  transform: translate(calc((var(--x) + 0.5) * 100cqw / var(--piles) - 50%), calc(var(--y) * var(--d) * -1 - 2px));
+  transition:
+    transform 0.45s var(--out),
+    background-color 0.3s;
+}
+.dots .rose {
+  background: var(--up);
+}
+.dots .fell {
+  background: var(--down);
+}
+.dots > div > span {
+  position: absolute;
+  inset-block: 0;
+  border-left: 1px dashed var(--muted);
+}
+.dots p {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+.pennies-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem 2.5rem;
+  margin: 0.75rem 0;
+}
+.pennies {
+  display: grid;
+  grid-template-columns: repeat(20, 1fr);
+  gap: 3px;
+  width: min(100%, 27rem);
+}
+.pennies i,
+.pennies-key i {
+  aspect-ratio: 1;
+  border-radius: 50%;
+  transition: background-color 0.3s;
+}
+.pennies-key {
+  flex: 1 1 18rem;
+  gap: 0.5rem;
+}
+.pennies-key li:not(.fine) {
+  display: grid;
+  grid-template-columns: 0.875rem 1fr auto;
+  align-items: center;
+  gap: 0.625rem;
+}
+.try :is(.make, .all, .work) {
+  background: var(--ink);
+}
+.try .run {
+  background: var(--muted);
+}
+.try .rest {
+  background: var(--edge);
+}
+.try .left {
+  background: var(--up);
+}
+.try .over {
+  background: var(--down);
+}
+@media (max-width: 40rem) {
+  .try-head .segments {
+    width: 100%;
+  }
+  .try-head .segments button {
+    min-height: 2.75rem;
+    padding: 0 0.375rem;
+    line-height: 1.15;
+    white-space: normal;
+  }
+}
+[data-motion="subtle"] :is(.dots, .pennies) i {
+  transition: none;
+}
+
 /* A stock next to the market, one small panel for each period */
 .periods {
   display: grid;
@@ -3266,4 +3552,72 @@ a.sure:hover {
 }
 [data-motion="subtle"] :is(.map-cells .tile:hover, .brand:hover g, button:active) {
   transform: none;
+}
+
+/* What leaves this computer */
+.sent {
+  display: grid;
+  gap: 0.75rem;
+  max-width: 65ch;
+  margin: 1rem 0;
+}
+.sent dt {
+  font-weight: 600;
+}
+.sent dd {
+  margin: 0;
+}
+
+/* Accounts */
+.showing {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-weight: 600;
+}
+.views-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1.5rem;
+  margin-top: 1rem;
+}
+.views-row .views {
+  flex: 1 1 24rem;
+  margin-top: 0;
+}
+.showing select {
+  max-width: 70vw;
+}
+.accounts {
+  list-style: none;
+  margin: 0 0 1rem;
+  padding: 0;
+  max-width: 44rem;
+}
+.accounts li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.6rem 0;
+  border-bottom: 1px solid var(--rule);
+}
+.accounts li > form {
+  flex: 1;
+}
+.trade-form fieldset {
+  display: contents;
+}
+.filters label.tick {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.5rem;
+  align-self: end;
+  min-height: 2.6rem;
+}
+.filters label.tick input {
+  width: auto;
+  min-height: 0;
 }

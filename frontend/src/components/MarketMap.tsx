@@ -96,6 +96,7 @@ export function MarketMap<R extends Company>({
   matches,
   sector,
   onSector,
+  note,
 }: {
   plan: Plan<R>;
   /** null while they load */
@@ -103,6 +104,8 @@ export function MarketMap<R extends Company>({
   matches: Set<string> | null;
   sector: string | null;
   onSector: (sector: string | null) => void;
+  /** What the map leaves out */
+  note?: string;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const tip = useRef<HTMLDivElement>(null);
@@ -244,7 +247,9 @@ export function MarketMap<R extends Company>({
         </div>
       </div>
       <figcaption className="map-key">
-        <span>{shown.means}</span>
+        <span>
+          {shown.means} {note}
+        </span>
         {(
           [
             ["down3", `${percent(-three, 0)} or lower`],

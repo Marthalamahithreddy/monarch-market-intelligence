@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { type Holding, type SalePart, type SellCheck as Data } from "../lib/api";
+import { called, isShare, unit } from "../lib/assets";
 import { day, money } from "../lib/format";
 import { useLast, useSettled } from "../lib/typing";
 import { Failed, Loading } from "./Bits";
@@ -24,20 +25,29 @@ function Part({ of, name }: { of: SalePart; name: string }) {
 }
 
 /** What to know before pressing sell. It never says whether to. */
-export function SellCheck({ holdings }: { holdings: Holding[] }) {
+export function SellCheck({ holdings, scope }: { holdings: Holding[]; scope: string }) {
   const [symbol, setSymbol] = useState(holdings[0].symbol);
   const [shares, setShares] = useState("");
+  const [account, setAccount] = useState<{ symbol: string; id: number } | null>(null);
   const [asked, setAsked] = useSettled(shares);
-  const amount = Number(asked) > 0 ? `?shares=${Number(asked)}` : "";
-  const { last, error, reload } = useLast<Data>(`/portfolio/sell/${symbol}${amount}`);
+  const amount = Number(asked) > 0 ? `&shares=${Number(asked)}` : "";
+  // The oldest shares are counted in each account by itself, so one has to be chosen.
+  const from = account?.symbol === symbol ? String(account.id) : scope;
+  const { last, error, reload } = useLast<Data>(`/portfolio/sell/${encodeURIComponent(symbol)}?in=${encodeURIComponent(from)}${amount}`);
   const data = last?.symbol === symbol ? last : undefined;
   const s = data?.sale;
+  const [owners, setOwners] = useState<{ symbol: string; list: Data["accounts"] } | null>(null);
+  // An answer for one account names only that one, so keep the list from the first answer.
+  if (data && from === scope && (owners?.symbol !== symbol || owners.list.length !== data.accounts.length)) {
+    setOwners({ symbol, list: data.accounts });
+  }
+  const choices = owners?.symbol === symbol && owners.list.length > 1 ? owners.list : null;
   return (
     <section>
       <h2>Thinking of selling? <Help id="sell-check" /></h2>
       <div className="filters sell-form">
         <label>
-          Stock
+          What
           <select
             value={symbol}
             onChange={(e) => {
@@ -48,13 +58,32 @@ export function SellCheck({ holdings }: { holdings: Holding[] }) {
           >
             {holdings.map((h) => (
               <option key={h.symbol} value={h.symbol}>
-                {h.symbol}, {h.name}
+                {isShare(h.symbol) ? `${h.symbol}, ${h.name}` : h.name}
               </option>
             ))}
           </select>
         </label>
+        {choices && data && (
+          <label>
+            From
+            <select
+              value={account?.symbol === symbol ? account.id : data.account}
+              onChange={(e) => {
+                setAccount({ symbol, id: Number(e.target.value) });
+                setShares("");
+                setAsked("");
+              }}
+            >
+              {choices.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}, {count(a.shares)}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <label>
-          Shares
+          {unit(symbol)}
           <input
             type="number"
             min="0"
@@ -80,7 +109,7 @@ export function SellCheck({ holdings }: { holdings: Holding[] }) {
                 <thead>
                   <tr>
                     <th scope="col">Held for</th>
-                    <th scope="col">Shares</th>
+                    <th scope="col">{unit(symbol)}</th>
                     <th scope="col">You paid</th>
                     <th scope="col">Now</th>
                     <th scope="col">Gain</th>
@@ -93,18 +122,26 @@ export function SellCheck({ holdings }: { holdings: Holding[] }) {
               </table>
             </div>
             <ul className="marks">
-              {s.all_long_on && s.short && s.short.gain > 0 && (
+              {data.retirement && (
+                <li>This is a retirement account. In the US, a sale inside one is usually not taxed, and a loss does not lower your tax.</li>
+              )}
+              {!data.retirement && s.all_long_on && s.short && s.short.gain > 0 && (
                 <li>
-                  In the US, gains on shares held for more than a year are usually taxed less. All of these pass that on{" "}
+                  In the US, gains on what you held for more than a year are usually taxed less. All of these pass that on{" "}
                   {day(s.all_long_on)}.
                 </li>
               )}
-              {s.loss && (
+              {!data.retirement && s.loss && (
                 <li>
-                  {s.bought_lately
+                  {data.kind !== "share"
+                    ? "In the US, a loss can lower your tax."
+                    : s.bought_lately
                     ? `You bought some on ${day(s.bought_lately)}. In the US, a loss usually cannot lower this year’s tax if you buy the same stock within 30 days before or after selling.`
                     : "In the US, a loss can lower your tax, but usually not if you buy the same stock again within 30 days."}
                 </li>
+              )}
+              {!data.retirement && data.kind === "gold" && s.long && s.long.gain > 0 && (
+                <li>In the US, gold held for more than a year can be taxed at a higher rate than shares, up to 28%.</li>
               )}
               {data.spun_off && (
                 <li>
@@ -129,14 +166,16 @@ export function SellCheck({ holdings }: { holdings: Holding[] }) {
                 <p>Is this still true? A lower price alone does not make a reason wrong.</p>
               </>
             ) : (
-              <p>You have not written a reason for {symbol}. Try to say in one sentence what changed since you bought it.</p>
+              <p>You have not written a reason for {called(symbol)}. Try to say in one sentence what changed since you bought it.</p>
             )}
           </div>
         </div>
       )}
       <p className="fine">
-        {data && `At ${money(data.price)} a share. `}The oldest shares count as sold first, as most brokers do unless you choose
-        others. General US rules, not tax advice.
+        {data && `At ${money(data.price)} ${data.kind === "gold" ? "an ounce" : data.kind === "crypto" ? "each" : "a share"}. `}
+        The oldest count as sold first, as most brokers do unless you choose others.
+        {/^[A-Z]{4}X$/.test(symbol) && " For mutual funds, many brokers use your average cost instead."} General US rules, not
+        tax advice.
       </p>
     </section>
   );

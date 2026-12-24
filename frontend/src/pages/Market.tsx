@@ -48,6 +48,15 @@ const PRICES: Plan<Row> = {
   ),
 };
 
+/** More than this and the smallest cells could not be read or pressed, and the page would be slow. */
+const CELLS = 500;
+const largest = (rows: Row[]) =>
+  rows
+    .filter((r) => r.on_map && r.market_cap)
+    .sort((a, b) => b.market_cap! - a.market_cap!)
+    .slice(0, CELLS);
+const count = (n: number) => n.toLocaleString("en-US");
+
 const COLUMNS: { key: keyof Row; label: string; show: (r: Row) => React.ReactNode }[] = [
   { key: "price", label: "Price", show: (r) => money(r.price) },
   { key: "change_pct", label: "Today", show: (r) => <Change value={r.change_pct} /> },
@@ -108,7 +117,7 @@ function Table({ rows }: { rows: Row[] }) {
       </div>
       {sorted.length > count && (
         <button type="button" onClick={() => setCount(count + 100)}>
-          Show more ({sorted.length - count} left)
+          Show more ({(sorted.length - count).toLocaleString("en-US")} left)
         </button>
       )}
     </>
@@ -178,24 +187,26 @@ function Screens({ filters, filtering }: { filters: Filters; filtering: boolean 
 }
 
 /** The day in one line: how many stocks rose, and which moved most. */
-function Day({ data }: { data: MarketData }) {
-  const known = data.rows.filter((r) => r.change_pct != null).sort((a, b) => a.change_pct! - b.change_pct!);
+function Day({ data, rows, wide }: { data: MarketData; rows: Row[]; wide: boolean }) {
+  const known = rows.filter((r) => r.change_pct != null).sort((a, b) => a.change_pct! - b.change_pct!);
   const rose = known.filter((r) => r.change_pct! >= 0.005).length;
   const fell = known.filter((r) => r.change_pct! <= -0.005).length;
   const level = known.length - rose - fell;
-  const [worst, best] = [known[0], known.at(-1)];
+  // Tiny companies can double on a rumour, which says little about the day.
+  const sized = wide ? known.filter((r) => r.market_cap! >= 1e9) : known;
+  const [worst, best] = [sized[0], sized.at(-1)];
   return (
     <header className="page-head day">
       <div>
         <h1>
-          {rose} of {known.length} S&amp;P&nbsp;500 stocks rose <Help id="market-map" />
+          {count(rose)} of {count(known.length)} {wide ? "US" : <>S&amp;P&nbsp;500</>} stocks rose <Help id="market-map" />
         </h1>
         <p>
           {data.old && <strong className="error">These prices are out of date. </strong>}
           {data.market_open ? "Market open. Prices may be delayed" : "Market closed"}. Last trade {moment(data.as_of)}
         </p>
       </div>
-      {known.length > 0 && (
+      {sized.length > 0 && (
         <div>
           <div className="breadth" aria-hidden="true">
             <i className="rose" style={{ flexGrow: rose }} />
@@ -204,12 +215,12 @@ function Day({ data }: { data: MarketData }) {
           </div>
           <div className="breadth-key">
             <span>
-              {rose} rose{level > 0 && `, ${level} level`}
+              {count(rose)} rose{level > 0 && `, ${count(level)} level`}
             </span>
-            <span>{fell} fell</span>
+            <span>{count(fell)} fell</span>
           </div>
           <p>
-            Biggest moves: <Link to={`/company/${best!.symbol}`}>{best!.symbol}</Link> <Change value={best!.change_pct} digits={1} />,{" "}
+            Biggest moves{wide && " over $1B"}: <Link to={`/company/${best!.symbol}`}>{best!.symbol}</Link> <Change value={best!.change_pct} digits={1} />,{" "}
             <Link to={`/company/${worst.symbol}`}>{worst.symbol}</Link> <Change value={worst.change_pct} digits={1} />
           </p>
         </div>
@@ -224,14 +235,14 @@ function DayWaiting() {
     <header className="page-head day">
       <div>
         <h1>
-          {"250 of 500 S&P\u00a0500 stocks rose".split(" ").map((word, i) => (
+          {"2,000 of 4,000 US stocks rose".split(" ").map((word, i) => (
             <Fragment key={i}>
               <Ghost>{word}</Ghost>{" "}
             </Fragment>
           ))}
         </h1>
         <p role="status">
-          Loading 500 companies. The first load of the day takes about 30 seconds.
+          Loading the market. The first load of the day takes about 30 seconds.
         </p>
       </div>
       <div aria-hidden="true">
@@ -239,8 +250,8 @@ function DayWaiting() {
           <i className="ghost" style={{ flexGrow: 1 }} />
         </div>
         <div className="breadth-key">
-          <Ghost>250 rose, 9 level</Ghost>
-          <Ghost>250 fell</Ghost>
+          <Ghost>2,000 rose, 90 level</Ghost>
+          <Ghost>2,000 fell</Ghost>
         </div>
         <p>
           <Ghost>Biggest moves: ABCD +10.0%, ABCD +10.0%</Ghost>
@@ -256,8 +267,13 @@ export function Market() {
   const key = params.toString();
   const filters = useMemo(() => toFilters(new URLSearchParams(key)), [key]);
   const filtering = active(filters).length > 0;
-  const rows = useMemo(() => (data ? matching(data.rows, filters) : []), [data, filters]);
-  const matches = useMemo(() => (filtering ? new Set(rows.map((r) => r.symbol)) : null), [filtering, rows]);
+  const wide = filters.scope === "all";
+  const all = useMemo(() => (data ? (wide ? [...data.rows, ...data.others] : data.rows) : null), [data, wide]);
+  const rows = useMemo(() => (all ? matching(all, filters) : []), [all, filters]);
+  // In the S&P 500, filters dim the other cells. In the whole market, the map is drawn from what matches.
+  const redrawn = wide && rows.length > 0;
+  const matches = useMemo(() => (filtering && !redrawn ? new Set(rows.map((r) => r.symbol)) : null), [filtering, redrawn, rows]);
+  const cells = useMemo(() => all && (wide ? largest(redrawn ? rows : all) : all), [all, wide, redrawn, rows]);
   const change = (next: Filters) => setParams(toParams(next), { replace: true });
 
   useEffect(() => {
@@ -267,11 +283,12 @@ export function Market() {
   if (error) return <Failed message={error} retry={reload} />;
   return (
     <>
-      {data ? <Day data={data} /> : <DayWaiting />}
-      <FilterBar rows={data?.rows ?? null} filters={filters} onChange={change} />
+      {data && all ? <Day data={data} rows={all} wide={wide} /> : <DayWaiting />}
+      <FilterBar rows={all} filters={filters} onChange={change} />
       <MarketMap
         plan={PRICES}
-        rows={data?.rows ?? null}
+        rows={cells}
+        note={wide && (redrawn ? rows : (all ?? [])).length > CELLS ? `The ${CELLS} largest are drawn. All are in the table.` : undefined}
         matches={matches}
         sector={filters.sectors.length === 1 ? filters.sectors[0] : null}
         onSector={(s) => change({ ...filters, sectors: s ? [s] : [] })}
@@ -284,7 +301,7 @@ export function Market() {
       ) : (
         <>
           <p className="notice">No company matches every filter.</p>
-          <NoMatch rows={data.rows} filters={filters} onChange={change} />
+          <NoMatch rows={all ?? []} filters={filters} onChange={change} />
         </>
       )}
     </>

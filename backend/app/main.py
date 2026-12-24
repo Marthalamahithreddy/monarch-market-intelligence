@@ -14,7 +14,9 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 
 from . import (
+    accounts,
     alerts,
+    backup,
     changes,
     config,
     dividends,
@@ -32,6 +34,7 @@ from . import (
     news,
     normal,
     outlook,
+    own,
     portfolio,
     practice,
     screener,
@@ -39,7 +42,9 @@ from . import (
     selling,
     signs,
     strategy,
+    tables,
     trend,
+    tryit,
     upcoming,
     watchlist,
 )
@@ -49,8 +54,10 @@ logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(messag
 logging.getLogger("edgar").setLevel(logging.WARNING)  # it describes every page it reads
 log = logging.getLogger(__name__)
 
-TICKER = r"^[A-Za-z][A-Za-z0-9.\-]{0,9}$"
+TICKER = r"^([A-Za-z][A-Za-z0-9.\-]{0,9}|GC=F)$"  # the last one is gold
 Ticker = Annotated[str, Path(pattern=TICKER)]
+# Which accounts: "all", an account's number, or "person:" and a name
+Scope = Annotated[str, Query(alias="in", max_length=80)]
 DIST = config.ROOT / "frontend" / "dist"
 
 
@@ -58,8 +65,7 @@ async def every_15_minutes():
     """Load the market at startup. Then keep saved screens and results dates current, and send any new alerts."""
     while True:
         try:
-            snap = await asyncio.to_thread(screener.snapshot)
-            await asyncio.to_thread(screens.refresh, snap["rows"])
+            await asyncio.to_thread(screens.refresh, await asyncio.to_thread(screener.everything))
         except Exception:
             log.warning("Screen refresh failed; trying again in 15 minutes", exc_info=True)
         try:
@@ -105,9 +111,28 @@ async def keep_reports_ready():
         await asyncio.sleep(10 * 60)
 
 
+async def back_up_daily():
+    while True:
+        try:
+            await asyncio.to_thread(backup.daily)
+        except Exception:
+            log.warning("The daily backup failed; trying again in an hour", exc_info=True)
+        await asyncio.sleep(60 * 60)
+
+
+def protect() -> None:
+    """Before anything else touches the user's data."""
+    for step in (config.keep_private, backup.on_start):
+        try:
+            step()
+        except Exception:
+            log.warning("%s failed", step.__name__, exc_info=True)
+
+
 @contextlib.asynccontextmanager
 async def lifespan(_: FastAPI):
-    tasks = [asyncio.create_task(every_15_minutes()), asyncio.create_task(keep_reports_ready())]
+    await asyncio.to_thread(protect)
+    tasks = [asyncio.create_task(job()) for job in (every_15_minutes, keep_reports_ready, back_up_daily)]
     yield
     for task in tasks:
         task.cancel()
@@ -118,13 +143,32 @@ app = FastAPI(title="Monarch Market Intelligence (MMI)", lifespan=lifespan)
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "testserver"])
 
 
+@app.middleware("http")
+async def own_pages_only(request: Request, call_next):
+    """Another website, open in the same browser, must not be able to change or replace the user's data."""
+    if request.method not in ("GET", "HEAD") and request.headers.get("sec-fetch-site") in ("cross-site", "same-site"):
+        return JSONResponse({"detail": "Only MMI's own pages can do that."}, status_code=403)
+    return await call_next(request)
+
+
+@app.exception_handler(backup.BackupFailed)
+async def backup_failed(_: Request, exc: backup.BackupFailed):
+    return JSONResponse({"detail": str(exc)}, status_code=507)
+
+
+@app.exception_handler(backup.BadBackup)
+async def bad_backup(_: Request, exc: backup.BadBackup):
+    return JSONResponse({"detail": str(exc)}, status_code=422)
+
+
 @app.exception_handler(market.DataUnavailable)
 async def unavailable(_: Request, exc: market.DataUnavailable):
     return JSONResponse({"detail": str(exc)}, status_code=404)
 
 
 @app.exception_handler(portfolio.BadTrade)
-async def bad_trade(_: Request, exc: portfolio.BadTrade):
+@app.exception_handler(tables.BadFile)
+async def bad_trade(_: Request, exc: Exception):
     return JSONResponse({"detail": str(exc)}, status_code=422)
 
 
@@ -134,6 +178,7 @@ class Range(BaseModel):
 
 
 class Filters(BaseModel):
+    scope: Literal["sp500", "all"] = "sp500"
     sectors: list[str] = []
     ranges: dict[str, Range] = {}
 
@@ -185,6 +230,35 @@ class Trade(BaseModel):
     shares: float
     price: float
     fee: float = 0
+    account: int | None = None  # the first one
+
+
+class Account(BaseModel):
+    name: str = Field(max_length=40)
+    owner: str = Field("", max_length=40)
+    retirement: bool = False
+
+
+class Thing(BaseModel):
+    account: int
+    kind: str = Field(max_length=20)
+    name: str = Field("", max_length=60)
+    value: float = Field(allow_inf_nan=False)
+    day: dt.date
+
+
+class Move(BaseModel):
+    symbol: str = Field(pattern=TICKER)
+    day: dt.date
+    shares: float = Field(allow_inf_nan=False)
+    source: int
+    target: int
+
+
+class Correction(BaseModel):
+    symbol: str = Field(pattern=TICKER)
+    source: int
+    target: int
 
 
 class Start(BaseModel):
@@ -199,9 +273,9 @@ class Order(BaseModel):
     limit: float | None = Field(None, allow_inf_nan=False)
 
 
-class File(BaseModel):
-    text: str = Field(max_length=2_000_000)
-    save: bool = False
+class Trades(BaseModel):
+    trades: list[Trade] = Field(min_length=1, max_length=portfolio.LIMIT)
+    account: int | None = None
 
 
 class Condition(BaseModel):
@@ -228,17 +302,17 @@ def get_market():
 
 @app.post("/api/screen")
 def run_screen(filters: Filters):
-    return {"symbols": screener.apply_filters(screener.snapshot()["rows"], filters.model_dump())}
+    return {"symbols": screener.apply_filters(screener.everything(), filters.model_dump())}
 
 
 @app.get("/api/screens")
 def list_screens():
-    return screens.refresh(screener.snapshot()["rows"])
+    return screens.refresh(screener.everything())
 
 
 @app.post("/api/screens", status_code=201)
 def save_screen(screen: NewScreen):
-    return screens.save(screen.name.strip(), screen.filters.model_dump(), screener.snapshot()["rows"])
+    return screens.save(screen.name.strip(), screen.filters.model_dump(), screener.everything())
 
 
 @app.delete("/api/screens/{screen_id}", status_code=204)
@@ -296,59 +370,129 @@ def unwatch(symbol: Ticker):
 
 
 @app.get("/api/portfolio")
-def get_portfolio():
-    return portfolio.view()
+def get_portfolio(scope: Scope = "all", against: Literal["sp500", "nasdaq", "dow"] = "sp500"):
+    return accounts.view(scope, against)
 
 
 @app.delete("/api/portfolio", status_code=204)
-def delete_portfolio():
-    portfolio.delete_all()
+def delete_portfolio(scope: Scope = "all"):
+    going = accounts.within(scope)
+    backup.before("deleting every trade")
+    portfolio.delete_all(going)
 
 
 @app.post("/api/portfolio/trades", status_code=204)
 def add_trade(trade: Trade):
-    portfolio.add([portfolio.tidy(trade.model_dump())])
+    portfolio.add([portfolio.tidy(trade.model_dump())], trade.account)
 
 
 @app.delete("/api/portfolio/trades/{trade_id}", status_code=204)
 def delete_trade(trade_id: int):
+    backup.before("deleting a trade")
     if not portfolio.delete(trade_id):
         raise HTTPException(404, "That trade no longer exists.")
 
 
-@app.post("/api/portfolio/import")
-def import_trades(file: File):
-    found = portfolio.preview(file.text)
-    if file.save:
-        portfolio.add(found["trades"])
-    return found
+@app.put("/api/portfolio/file")
+async def look_at_file(request: Request, account: int | None = None, sheet: str | None = None):
+    """What is in a CSV or Excel file. Nothing is saved."""
+    data = await _body(request, tables.BIGGEST, "That file is larger than 5 MB. Save only your trades.")
+    return await asyncio.to_thread(portfolio.look, data, account, sheet)
+
+
+@app.post("/api/portfolio/import", status_code=204)
+def import_trades(body: Trades):
+    """Saves the trades the user chose from a file: all of them, or none if one cannot be right."""
+    new = [portfolio.tidy(t.model_dump()) for t in body.trades]
+    backup.before("importing trades")
+    portfolio.add(new, body.account)
 
 
 @app.get("/api/portfolio/copy")
-def copy_trades():
+def copy_trades(scope: Scope = "all"):
     name = f"mmi-trades-{dt.date.today()}.csv"
     headers = {"Content-Disposition": f'attachment; filename="{name}"', "Cache-Control": "no-store"}
-    return Response(portfolio.as_csv(), media_type="text/csv; charset=utf-8", headers=headers)
+    return Response(portfolio.as_csv(accounts.trades(scope)), media_type="text/csv; charset=utf-8", headers=headers)
 
 
 @app.get("/api/portfolio/inside")
-def portfolio_inside():
-    return funds.of_portfolio(portfolio.view()["holdings"])
+def portfolio_inside(scope: Scope = "all"):
+    return funds.of_portfolio(_held(scope))
 
 
 @app.get("/api/portfolio/falls")
-def portfolio_falls():
-    return falls.of_portfolio(portfolio.view()["holdings"])
+def portfolio_falls(scope: Scope = "all"):
+    return falls.of_portfolio(_held(scope))
 
 
 @app.get("/api/portfolio/income")
-def portfolio_income():
-    return income.of_portfolio(portfolio.view()["holdings"])
+def portfolio_income(scope: Scope = "all"):
+    return income.of_portfolio([h for h in _held(scope) if h["kind"] == "share"])
+
+
+def _held(scope: str) -> list[dict]:
+    return portfolio.view(accounts.trades(scope))["holdings"]
 
 
 @app.get("/api/portfolio/sell/{symbol}")
-def sell_check(symbol: Ticker, shares: Annotated[float | None, Query(allow_inf_nan=False)] = None):
-    return selling.check(symbol.upper().replace(".", "-"), shares)
+def sell_check(
+    symbol: Ticker, shares: Annotated[float | None, Query(allow_inf_nan=False)] = None, scope: Scope = "all"
+):
+    return selling.check(symbol.upper().replace(".", "-"), shares, scope)
+
+
+@app.post("/api/accounts", status_code=201)
+def add_account(body: Account):
+    return {"id": accounts.add(body.name, body.owner, body.retirement)}
+
+
+@app.put("/api/accounts/{account}", status_code=204)
+def change_account(account: int, body: Account):
+    if not accounts.change(account, body.name, body.owner, body.retirement):
+        raise HTTPException(404, "That account no longer exists.")
+
+
+@app.delete("/api/accounts/{account}", status_code=204)
+def delete_account(account: int):
+    if not accounts.delete(account):
+        raise HTTPException(404, "That account no longer exists.")
+
+
+@app.post("/api/portfolio/own", status_code=201)
+def add_own(thing: Thing):
+    return {"id": own.add(thing.model_dump())}
+
+
+@app.put("/api/portfolio/own/{own_id}", status_code=204)
+def change_own(own_id: int, thing: Thing):
+    if not own.change(own_id, thing.model_dump()):
+        raise HTTPException(404, "That is no longer there.")
+
+
+@app.delete("/api/portfolio/own/{own_id}", status_code=204)
+def delete_own(own_id: int):
+    backup.before("deleting cash or another thing")
+    if not own.delete(own_id):
+        raise HTTPException(404, "That is no longer there.")
+
+
+@app.post("/api/portfolio/moves", status_code=204)
+def move_shares(m: Move):
+    backup.before("moving shares")
+    accounts.move(m.symbol.upper().replace(".", "-"), m.day, m.shares, m.source, m.target)
+
+
+@app.delete("/api/portfolio/moves/{move_id}", status_code=204)
+def undo_move(move_id: int):
+    backup.before("undoing a move")
+    if not accounts.undo_move(move_id):
+        raise HTTPException(404, "That move no longer exists.")
+
+
+@app.post("/api/portfolio/correct", status_code=204)
+def correct_account(c: Correction):
+    backup.before("changing the account of trades")
+    accounts.correct(c.symbol.upper().replace(".", "-"), c.source, c.target)
 
 
 @app.get("/api/practice")
@@ -363,6 +507,7 @@ def start_practice(body: Start):
 
 @app.delete("/api/practice", status_code=204)
 def close_practice():
+    backup.before("closing the practice portfolio")
     practice.close()
 
 
@@ -406,6 +551,7 @@ def save_note(symbol: Ticker, note: Note):
 
 @app.delete("/api/journal/{symbol}", status_code=204)
 def delete_note(symbol: Ticker):
+    backup.before("deleting a note")
     journal.delete(symbol.upper())
 
 
@@ -438,6 +584,16 @@ def intraday(symbol: Ticker, days: Literal["1", "5"] = "1"):
 @app.get("/api/company/{symbol}/returns")
 def company_returns(symbol: Ticker):
     return trend.against_market(symbol.upper())
+
+
+@app.get("/api/company/{symbol}/past")
+def company_past(symbol: Ticker):
+    return tryit.past(symbol.upper())
+
+
+@app.get("/api/company/{symbol}/dollar")
+def company_dollar(symbol: Ticker):
+    return tryit.dollar(symbol.upper())
 
 
 @app.get("/api/company/{symbol}/normal")
@@ -503,6 +659,54 @@ def status():
         "sec": bool(config.sec_identity()),
         "contact": config.contact_from(),
     }
+
+
+@app.get("/api/backups")
+def list_backups():
+    return {"folder": str(backup.FOLDER), "copies": backup.copies()}
+
+
+@app.post("/api/backups")
+def make_backup():
+    """`name` is null if there is nothing to copy yet."""
+    return {"name": backup.make("manual", "Made by you")}
+
+
+@app.get("/api/backups/{name}")
+def save_backup(name: str):
+    return Response(
+        _backup(name),
+        media_type="application/zip",
+        headers={"Content-Disposition": f'attachment; filename="{name}"', "Cache-Control": "no-store"},
+    )
+
+
+@app.post("/api/backups/{name}/restore")
+def restore_backup(name: str):
+    return backup.restore(_backup(name))
+
+
+def _backup(name: str) -> bytes:
+    try:
+        return backup.content(name)
+    except FileNotFoundError:
+        raise HTTPException(404, "That backup no longer exists.") from None
+
+
+async def _body(request: Request, most: int, too_large: str) -> bytes:
+    data = bytearray()
+    async for part in request.stream():
+        data += part
+        if len(data) > most:
+            raise HTTPException(413, too_large)
+    return bytes(data)
+
+
+@app.put("/api/backups/file")
+async def backup_from_file(request: Request, save: bool = False):
+    """A copy kept elsewhere, such as on a USB drive. Without `save` it is only looked at."""
+    data = await _body(request, backup.BIGGEST, "That file is too large to be an MMI backup.")
+    return await asyncio.to_thread(backup.restore if save else backup.look, data)
 
 
 @app.put("/api/contact", status_code=204)

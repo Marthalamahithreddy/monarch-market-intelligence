@@ -13,11 +13,11 @@ from collections import Counter
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 import pandas as pd
 
-from . import market, watchlist
+from . import market, tables, watchlist
 from .config import DATA
 from .financials import is_split, split_factor, undo_spin_offs
 from .screener import clean
@@ -25,14 +25,35 @@ from .screener import clean
 log = logging.getLogger(__name__)
 DB = DATA / "portfolio.db"
 MARKET = ("SPY", "an S&P 500 fund")
+# Funds that follow an index, because an index itself pays no dividends.
+AGAINST = {"sp500": MARKET, "nasdaq": ("QQQ", "a NASDAQ-100 fund"), "dow": ("DIA", "a Dow Jones fund")}
 LIMIT = 5000
 DUST = 1e-4  # shares. Brokers round fractional shares, so a sale can exceed the total by a hair
 SYMBOL = re.compile(r"[A-Z][A-Z0-9]{0,5}(-[A-Z]{1,3})?")
+# Not shares, but Yahoo has a daily price for them. BTC and ETH alone are the tickers of two funds.
+OTHERS = {"BTC-USD": ("Bitcoin", "crypto"), "ETH-USD": ("Ether", "crypto"), "GC=F": ("Gold", "gold")}
+COINS = {"BTC": "BTC-USD", "ETH": "ETH-USD"}
+# The tickers of US money-market funds end in XX. A share is always $1, and Yahoo has no long history.
+MONEY_MARKET = re.compile(r"[A-Z]{3}XX")
 FIELDS = ("symbol", "day", "side", "shares", "price", "fee")
 
 
 class BadTrade(Exception):
     """A trade that cannot be right. The message says why."""
+
+
+def kind(symbol: str) -> str:
+    """ "share" for a stock or fund, "crypto" or "gold"."""
+    return OTHERS[symbol][1] if symbol in OTHERS else "share"
+
+
+def called(symbol: str) -> str:
+    return OTHERS[symbol][0] if symbol in OTHERS else symbol
+
+
+def dust(symbol: str) -> float:
+    """An amount too small to count. A ten-thousandth of a bitcoin is worth several dollars."""
+    return 1e-8 if kind(symbol) == "crypto" else DUST
 
 
 # --- Saved trades ---------------------------------------------------------------------------------
@@ -49,23 +70,67 @@ def connect() -> sqlite3.Connection:
         """CREATE TABLE IF NOT EXISTS trades (id INTEGER PRIMARY KEY, symbol TEXT NOT NULL, day TEXT NOT NULL,
            side TEXT NOT NULL, shares REAL NOT NULL, price REAL NOT NULL, fee REAL NOT NULL)"""
     )
+    con.execute(
+        """CREATE TABLE IF NOT EXISTS accounts (id INTEGER PRIMARY KEY, name TEXT NOT NULL, owner TEXT NOT NULL,
+           retirement INTEGER NOT NULL)"""
+    )
+    con.execute(
+        """CREATE TABLE IF NOT EXISTS moves (id INTEGER PRIMARY KEY, symbol TEXT NOT NULL, day TEXT NOT NULL,
+           shares REAL NOT NULL, source INTEGER NOT NULL, target INTEGER NOT NULL)"""
+    )
+    con.execute(
+        """CREATE TABLE IF NOT EXISTS own (id INTEGER PRIMARY KEY, account INTEGER NOT NULL, kind TEXT NOT NULL,
+           name TEXT NOT NULL, value REAL NOT NULL, day TEXT NOT NULL)"""
+    )
+    _bring_up_to_date(con)
     return con
+
+
+def _bring_up_to_date(con: sqlite3.Connection) -> None:
+    """Trades from before there were accounts all go into the first one."""
+    if "account" not in {c[1] for c in con.execute("PRAGMA table_info(trades)")}:
+        try:
+            con.execute("ALTER TABLE trades ADD COLUMN account INTEGER NOT NULL DEFAULT 1")
+        except sqlite3.OperationalError as exc:
+            if "duplicate column" not in str(exc):  # the background alert check did it at the same moment
+                raise
+    if not con.execute("SELECT 1 FROM accounts").fetchone():
+        with con:
+            con.execute("INSERT OR IGNORE INTO accounts VALUES (1, 'My account', '', 0)")
 
 
 def saved() -> list[dict]:
     with closing(connect()) as con:
-        rows = con.execute(f"SELECT id, {', '.join(FIELDS)} FROM trades ORDER BY day, side, id").fetchall()
-    return [dict(zip(("id", *FIELDS), r, strict=True)) for r in rows]
+        rows = con.execute(f"SELECT id, {', '.join(FIELDS)}, account FROM trades ORDER BY day, side, id").fetchall()
+    return [dict(zip(("id", *FIELDS, "account"), r, strict=True)) for r in rows]
+
+
+def moves() -> list[dict]:
+    """Shares that went from one account to another. They are neither bought nor sold."""
+    names = ("id", "symbol", "day", "shares", "source", "target")
+    with closing(connect()) as con:
+        rows = con.execute(f"SELECT {', '.join(names)} FROM moves ORDER BY day, id").fetchall()
+    return [dict(zip(names, r, strict=True)) for r in rows]
+
+
+def names() -> dict[int, str]:
+    with closing(connect()) as con:
+        return dict(con.execute("SELECT id, name FROM accounts ORDER BY id").fetchall())
 
 
 def symbols() -> list[str]:
-    return sorted({t["symbol"] for t in saved()})
+    """Stocks and funds ever traded."""
+    return sorted({t["symbol"] for t in saved() if kind(t["symbol"]) == "share"})
 
 
 def tidy(trade: dict) -> dict:
     """The trade in a standard form, or BadTrade."""
     symbol = str(trade["symbol"]).strip().upper().replace(".", "-")
-    if not SYMBOL.fullmatch(symbol):
+    if MONEY_MARKET.fullmatch(symbol):
+        raise BadTrade(f"{symbol} is a money-market fund, which counts as cash. Add it under Cash and other things.")
+    if symbol not in OTHERS and symbol.endswith("-USD"):
+        raise BadTrade("Of the coins, MMI has prices for Bitcoin and Ether. Add others under Cash and other things.")
+    if symbol not in OTHERS and not SYMBOL.fullmatch(symbol):
         raise BadTrade(f"{symbol or 'A blank name'} is not a US ticker.")
     day = trade["day"]
     if not date(1980, 1, 1) <= day <= datetime.now(market.NY).date():
@@ -78,15 +143,20 @@ def tidy(trade: dict) -> dict:
     }
 
 
-def add(new: list[dict]) -> None:
-    """Save trades, unless together with the saved ones they would sell shares that were never bought."""
-    before = saved()
+def add(new: list[dict], account: int | None = None) -> None:
+    """Save trades, unless together with the saved ones they would sell shares that the account never had."""
+    known = names()
+    account = next(iter(known)) if account is None else account
+    if account not in known:
+        raise BadTrade("That account no longer exists.")
+    before, new = saved(), [{**t, "account": account} for t in new]
     if len(before) + len(new) > LIMIT:
         raise BadTrade(f"A portfolio holds up to {LIMIT} trades.")
     for symbol in {t["symbol"] for t in new}:
         check_sales(symbol, [t for t in [*before, *new] if t["symbol"] == symbol])
+    fields = (*FIELDS, "account")
     with closing(connect()) as con, con:
-        con.executemany(f"INSERT INTO trades ({', '.join(FIELDS)}) VALUES (:{', :'.join(FIELDS)})", new)
+        con.executemany(f"INSERT INTO trades ({', '.join(fields)}) VALUES (:{', :'.join(fields)})", new)
 
 
 def delete(trade_id: int) -> bool:
@@ -100,20 +170,31 @@ def delete(trade_id: int) -> bool:
     return True
 
 
-def delete_all() -> None:
+def delete_all(accounts: set[int] | None = None) -> None:
+    """Every trade, or those of some accounts, unless shares from them were moved to an account that stays."""
+    going = set(names()) if accounts is None else accounts
+    stay = [t for t in saved() if t["account"] not in going]
+    left = [m for m in moves() if not {m["source"], m["target"]} <= going]
+    for symbol in {m["symbol"] for m in left}:
+        check_sales(symbol, [t for t in stay if t["symbol"] == symbol], [m for m in left if m["symbol"] == symbol])
     with closing(connect()) as con, con:
-        con.execute("DELETE FROM trades")
+        con.executemany("DELETE FROM trades WHERE account=?", [(a,) for a in going])
+        con.executemany("DELETE FROM moves WHERE source=? AND target=?", [(a, b) for a in going for b in going])
 
 
 # --- Reading a broker's file ----------------------------------------------------------------------
 
 COLUMNS = {
-    "day": {"date", "trade date", "activity date", "run date", "transaction date", "date/time"},
+    "day": {"date", "trade date", "activity date", "run date", "transaction date", "date/time", "transactiondate"},
     "symbol": {"symbol", "ticker", "instrument", "stock"},
-    "side": {"side", "type", "action", "trans code", "transaction type", "buy/sell", "activity type", "transaction"},
+    "side": {"side", "type", "action", "trans code", "transaction type", "buy/sell", "activity type", "transaction"}
+    | {"transactiontype"},
     "shares": {"shares", "quantity", "qty", "units", "filled qty"},
-    "price": {"price", "price per share", "trade price", "avg price", "average price", "fill price"},
-    "fee": {"fee", "fees", "commission", "fees & comm", "commission/fees", "commissions"},
+    "price": {"price", "price per share", "trade price", "avg price", "average price", "fill price"}
+    | {"share price", "t. price"},
+    "fee": {"fee", "fees", "commission", "fees & comm", "commission/fees", "commissions"}
+    | {"commission fees", "commissions and fees", "comm/fee"},
+    "currency": {"currency", "currencyprimary"},
 }
 
 
@@ -154,37 +235,53 @@ def _side(text: str, shares: float) -> str | None:
     return None if text.strip() else ("sell" if shares < 0 else "buy")
 
 
-def read_csv(text: str) -> tuple[list[dict], list[str]]:
-    """Trades in a broker's CSV file, and a message for each line left out."""
-    lines = list(csv.reader(io.StringIO(text.lstrip("\ufeff"))))
-    where: dict[str, list[int]] = {}
-    # Brokers often put a title above the column names.
-    for start, row in enumerate(lines[:40], 1):  # noqa: B007
+def _columns(lines: list[list[str]]) -> tuple[int, dict[str, list[int]]] | None:
+    """The line with the column names, and where each column is. Brokers often put a title above it."""
+    for start, row in enumerate(lines[:40], 1):
         names = [re.sub(r"\s*\(.*\)|[.*]$", "", c.strip().lower()).strip() for c in row]
         where = {field: [i for i, n in enumerate(names) if n in known] for field, known in COLUMNS.items()}
         if all(where[f] for f in ("day", "symbol", "shares", "price")):
-            break
-    else:
-        raise BadTrade("The first row must name the columns: date, symbol, side, shares and price.")
+            return start, where
+    return None
+
+
+def read_rows(lines: list[list[str]]) -> tuple[list[dict], list[str]]:
+    """Trades in a broker's table, each with its line, and a message for the lines left out."""
+    found = _columns(lines)
+    if found is None:
+        raise BadTrade("One row must name the columns: date, symbol, side, shares and price.")
+    start, where = found
 
     def cell(row: list[str], field: str) -> str:
         return next((row[i].strip() for i in where[field] if i < len(row) and row[i].strip()), "")
 
     body = [(n, row) for n, row in enumerate(lines[start:], start + 1) if cell(row, "day") and cell(row, "symbol")]
-    day_first = _day_first([cell(row, "day") for _, row in body])
-    trades, problems, other = [], [], 0
+    days = [cell(row, "day") for _, row in body]
+    day_first = _day_first(days)
+    if day_first and any(re.match(r"\d{4}-", d) for d in days):
+        # Excel turns 03/04 into a date in its own order, and leaves 25/04 as text.
+        raise BadTrade("The file mixes two kinds of dates, so some may be wrong. Use dates like 2025-04-03.")
+    trades, problems, other, foreign, cash = [], [], 0, 0, set()
     for n, row in body:
         try:
             shares = _amount(cell(row, "shares"))
-            side = _side(" ".join(row[i] for i in where["side"] if i < len(row)), shares)
-            if side is None or not shares or not cell(row, "price"):
+            said = " ".join(row[i] for i in where["side"] if i < len(row))
+            side = _side(said, shares)
+            if side is None or not shares or (not cell(row, "price") and not said.strip()):
                 other += 1
                 continue
+            if cell(row, "currency").upper() not in ("", "USD"):
+                foreign += 1
+                continue
+            if MONEY_MARKET.fullmatch(cell(row, "symbol").upper()):
+                cash.add(cell(row, "symbol").upper())
+                continue
+            if not cell(row, "price"):
+                raise BadTrade("it has no price.")
             fee = sum(abs(_amount(row[i])) for i in where["fee"] if i < len(row))
             trade = {"symbol": cell(row, "symbol"), "side": side, "shares": abs(shares), "fee": fee}
-            trades.append(
-                tidy(trade | {"day": _day(cell(row, "day"), day_first), "price": _amount(cell(row, "price"))})
-            )
+            trade |= {"day": _day(cell(row, "day"), day_first), "price": _amount(cell(row, "price"))}
+            trades.append(tidy(trade) | {"line": n})
         except ValueError:
             problems.append(f"Line {n}: a date or number could not be read.")
         except BadTrade as exc:
@@ -192,44 +289,134 @@ def read_csv(text: str) -> tuple[list[dict], list[str]]:
     if other:
         lines_are = "1 line is" if other == 1 else f"{other} lines are"
         problems.append(f"{lines_are} not a purchase or sale of shares, such as a dividend, a transfer or an option.")
+    if foreign:
+        problems.append(f"{foreign} {'trade is' if foreign == 1 else 'trades are'} not in US dollars.")
+    if cash:
+        problems.append(
+            f"{', '.join(sorted(cash))}: a money-market fund counts as cash. Add what you have "
+            "in it under Cash and other things."
+        )
     return trades, problems
 
 
-def as_csv() -> str:
-    """Every trade as it was entered, in a form that read_csv() takes back."""
+def as_csv(trades: list[dict]) -> str:
+    """Trades in a form that look() takes back."""
     out = io.StringIO()
     write = csv.writer(out, lineterminator="\n")
     write.writerow(["date", "symbol", "side", "shares", "price", "fee"])
-    write.writerows([t["day"], t["symbol"], t["side"], t["shares"], t["price"], t["fee"]] for t in saved())
+    write.writerows([t["day"], t["symbol"], t["side"], t["shares"], t["price"], t["fee"]] for t in trades)
     return out.getvalue()
 
 
-def preview(text: str) -> dict:
-    """What importing a file would do. A trade already saved is left out, so a file can be imported again."""
-    trades, problems = read_csv(text)
-    key = lambda t: tuple(round(t[f], 6) if isinstance(t[f], float) else t[f] for f in FIELDS[:-1])  # noqa: E731
-    have = Counter(key(t) for t in saved())
-    new = []
-    for t in trades:
-        if have[key(t)]:
-            have[key(t)] -= 1
-        else:
-            new.append(t)
-    unknown = set()
+def _exact(t: dict) -> tuple:
+    return tuple(round(t[f], 8) if isinstance(t[f], float) else t[f] for f in FIELDS[:-1])
+
+
+def _alike(a: dict, b: dict) -> bool:
+    """Whether one of these may be the other with rounded figures, or with the day the money moved."""
+    days = abs((date.fromisoformat(a["day"]) - date.fromisoformat(b["day"])).days)
+    near = lambda f: abs(a[f] - b[f]) <= 0.01 * max(a[f], b[f])  # noqa: E731
+    return (a["symbol"], a["side"]) == (b["symbol"], b["side"]) and days <= 4 and near("shares") and near("price")
+
+
+def _odd(t: dict, history: dict) -> str | None:
+    """What makes the date or price of a trade look wrong."""
+    day, index = pd.Timestamp(t["day"]), history["close"].index
+    if not len(index) or not index[0] <= day <= index[-1]:
+        return None
+    if day not in index:
+        return "The market was closed that day."
+    now = in_todays_shares(t, history["splits"])
+    back = now["price"] and t["price"] / now["price"]  # to the shares of that day
+    low, high = float(history["low"][day]), float(history["high"][day])
+    if 0.8 * low <= now["price"] <= 1.2 * high:
+        return None
+    return f"The market price was ${low * back:,.2f} to ${high * back:,.2f} that day."
+
+
+def _coins(trades: list[dict]) -> None:
+    """Some files call Bitcoin BTC, like the fund of that name. The price of the day tells which it is."""
+    for t in (t for t in trades if t["symbol"] in COINS):
+        try:
+            close = _history(COINS[t["symbol"]], date.fromisoformat(t["day"]))["close"]
+        except market.DataUnavailable:
+            continue
+        there = close[close.index <= pd.Timestamp(t["day"])]
+        if len(there) and 0.7 * there.iloc[-1] <= t["price"] <= 1.3 * there.iloc[-1]:
+            t["symbol"] = COINS[t["symbol"]]
+
+
+def look(data: bytes, account: int | None = None, sheet: str | None = None) -> dict:
+    """The trades in a file, and which of them to add to an account. Nothing is saved.
+
+    Each trade says `add`, a suggestion the user can change, and `why` if it needs a look. `kind` is "same" for one
+    already saved, "near" for one much like a saved one, "short" for a sale of more shares than there were, else "new".
+    """
+    book = tables.read(data)
+    sheets = [name for name, lines in book.items() if _columns(lines)]
+    sheet = sheet if sheet in sheets else next(iter(sheets), next(iter(book), None))
+    trades, problems = read_rows(book.get(sheet, []))
+    _coins(trades)
+    before = saved()
+    account = next(iter(names())) if account is None else account
+    mine = [t for t in before if t["account"] == account]
+    others = Counter(_exact(t) for t in before if t["account"] != account)
+
+    histories: dict[str, dict | None] = {}
 
     def known(symbol: str) -> None:
         try:
-            _history(symbol, min(date.fromisoformat(t["day"]) for t in new if t["symbol"] == symbol))
+            histories[symbol] = _history(
+                symbol, min(date.fromisoformat(t["day"]) for t in trades if t["symbol"] == symbol)
+            )
         except market.DataUnavailable:
-            unknown.add(symbol)
+            histories[symbol] = None
 
     with ThreadPoolExecutor(6) as pool:
-        list(pool.map(known, sorted({t["symbol"] for t in new})))
-    problems += [f"{s}: no prices were found, so its trades are left out." for s in sorted(unknown)]
-    new = [t for t in new if t["symbol"] not in unknown]
-    return {"trades": new, "already": len(trades) - len(new) - sum(t["symbol"] in unknown for t in trades)} | {
-        "problems": problems
-    }
+        list(pool.map(known, sorted({t["symbol"] for t in trades})))
+    problems += [
+        f"{called(s)}: no prices were found, so its trades are left out." for s, h in sorted(histories.items()) if not h
+    ]
+    trades = [t for t in trades if histories[t["symbol"]]]
+
+    # Exact matches first, so that a near one is only looked for among the trades that are left.
+    left: dict[tuple, list[dict]] = {}
+    for t in mine:
+        left.setdefault(_exact(t), []).append(t)
+    seen: Counter = Counter()
+    for t in trades:
+        key = _exact(t)
+        t |= {"kind": "new", "add": True, "why": _odd(t, histories[t["symbol"]])}
+        if left.get(key):
+            left[key].pop()
+            t |= {"kind": "same", "add": False, "why": None}
+            continue
+        seen[key] += 1
+        if seen[key] > 1 and not t["why"]:
+            t["why"] = "The same as another line. Brokers list an order filled in parts like this."
+    rest: dict[str, list[dict]] = {}
+    for t in (t for same in left.values() for t in same):
+        rest.setdefault(t["symbol"], []).append(t)
+    for t in (t for t in trades if t["kind"] == "new"):
+        twin = next((x for x in rest.get(t["symbol"], []) if _alike(t, x)), None)
+        if twin:
+            rest[t["symbol"]].remove(twin)
+            why = f"Much like one you saved: {_plain(twin['day'])}, {twin['shares']:,.10g} at ${twin['price']:,.2f}."
+            t |= {"kind": "near", "add": False, "why": why}
+
+    # A file that starts after the first purchase would otherwise stop all its other trades from being saved.
+    for symbol in sorted({t["symbol"] for t in trades if t["add"]}):
+        new = [t for t in trades if t["symbol"] == symbol and t["add"]]
+        try:
+            check_sales(symbol, [t for t in before if t["symbol"] == symbol] + [{**t, "account": account} for t in new])
+        except BadTrade as exc:
+            problems.append(str(exc))
+            for t in new:
+                t |= {"kind": "short", "add": False, "why": f"Some {called(symbol)} purchases are missing."}
+        except market.DataUnavailable:
+            log.warning("The sales of %s could not be checked", symbol)
+    elsewhere = sum((Counter(_exact(t) for t in trades if t["add"]) & others).values())
+    return {"trades": trades, "problems": problems, "sheets": sheets, "sheet": sheet, "elsewhere": elsewhere}
 
 
 # --- Prices, splits and dividends -----------------------------------------------------------------
@@ -285,7 +472,7 @@ def running(trades: list[dict]) -> list[float]:
     held, out = 0.0, []
     for t in trades:
         held += t["shares"] if t["side"] == "buy" else -t["shares"]
-        out.append(0.0 if abs(held) < DUST else held)
+        out.append(0.0 if abs(held) < dust(t["symbol"]) else held)
     return out
 
 
@@ -294,24 +481,76 @@ def _in_order(trades: list[dict]) -> list[dict]:
     return sorted(trades, key=lambda t: (t["day"], t.get("at") or t["side"]))
 
 
-def check_sales(symbol: str, trades: list[dict]) -> None:
-    if not trades:
-        return
-    trades = _in_order(trades)
-    splits = _history(symbol, date.fromisoformat(trades[0]["day"]))["splits"]
-    trades = [in_todays_shares(t, splits) for t in trades]
-    for t, held in zip(trades, running(trades), strict=True):
-        if held < 0:
+def check_sales(symbol: str, trades: list[dict], moved: list[dict] | None = None) -> None:
+    """Refuse trades and moves that would take out more shares than an account held at the time."""
+    moved = [m for m in moves() if m["symbol"] == symbol] if moved is None else moved
+    if trades or moved:
+        first = min(x["day"] for x in [*trades, *moved])
+        by_account(symbol, trades, moved, _history(symbol, date.fromisoformat(first))["splits"])
+
+
+def by_account(symbol: str, trades: list[dict], moved: list[dict], splits: pd.Series) -> list[dict]:
+    """The trades of one stock, each in the account where its shares ended up.
+
+    Shares that move keep their history: their purchase, with its day, price and part of the fee, counts for the
+    account they went to. The oldest shares go first, as for a sale. So the accounts always add up to the whole.
+    """
+    factor = lambda x: split_factor(splits, date.fromisoformat(x["day"]))  # noqa: E731
+    order = [(t["day"], 0 if t["side"] == "buy" else 2, t) for t in trades] + [(m["day"], 1, m) for m in moved]
+    lots: list[dict] = []  # parts of purchases: where they are, and how many shares are not sold yet
+
+    def take(account: int, shares: float, day: str, moving: bool) -> list[tuple[dict, float]]:
+        out = []
+        for lot in [x for x in lots if x["account"] == account and x["left"] > 0]:
+            used = min(shares, lot["left"])
+            if used <= 0:
+                break
+            shares -= used
+            out.append((lot, used))
+        if shares > dust(symbol):
+            all_names = names()
+            where = f" in {all_names.get(account, 'an account')}" if len(all_names) > 1 else ""
+            what = "moved" if moving else "sold"
+            of = f"{symbol} shares" if symbol not in OTHERS else called(symbol)
             raise BadTrade(
-                f"By {_plain(t['day'])}, more {symbol} shares would be sold than were bought. "
+                f"By {_plain(day)}, more {of} would be {what} than {'were' if of != called(symbol) else 'was'} "
+                f"bought{where}. "
                 "Add the earlier purchases first."
             )
+        return out
+
+    for day, kind, x in sorted(order, key=lambda o: o[:2]):
+        shares = x["shares"] * factor(x)
+        if kind == 0:
+            lots.append({"trade": x, "account": x["account"], "all": shares, "left": shares})
+            continue
+        for lot, used in take(x["account"] if kind == 2 else x["source"], shares, day, kind == 1):
+            lot["left"] -= used
+            if kind == 1:
+                lot["all"] -= used
+                at = lots.index(lot) + 1
+                lots.insert(at, {"trade": lot["trade"], "account": x["target"], "all": used, "left": used})
+    out = [t for t in trades if t["side"] == "sell"]
+    for t in (t for t in trades if t["side"] == "buy"):
+        parts: Counter = Counter()
+        for lot in lots:
+            if lot["trade"] is t:
+                parts[lot["account"]] += lot["all"]
+        whole = sum(parts.values())
+        parts = {a: n for a, n in parts.items() if n > dust(symbol) or len(parts) == 1}
+        if set(parts) == {t["account"]}:
+            out.append(t)
+            continue
+        for account, n in parts.items():
+            part = n / whole
+            out.append({**t, "account": account, "shares": t["shares"] * part, "fee": t["fee"] * part})
+    return _in_order(out)
 
 
 def held() -> list[str]:
-    """Stocks the user still owns. symbols() also has the ones they sold."""
+    """Stocks and funds the user still owns. symbols() also has the ones they sold."""
     grouped: dict[str, list[dict]] = {}
-    for t in _in_order(saved()):
+    for t in _in_order([t for t in saved() if kind(t["symbol"]) == "share"]):
         grouped.setdefault(t["symbol"], []).append(t)
 
     def owns(symbol: str) -> bool:
@@ -394,7 +633,8 @@ def _one(symbol: str, trades: list[dict], quote_of: Callable[[str], dict], spun_
             low, high = history["low"].iloc[at], history["high"].iloc[at]
             if not 0.8 * low <= t["price"] <= 1.2 * high:
                 notes.append(
-                    f"Check your {symbol} trade on {_plain(t['day'])}: its price is far from the market price that day."
+                    f"Check your {called(symbol)} trade on {_plain(t['day'])}: "
+                    "its price is far from the market price that day."
                 )
     before = held.shift(1, fill_value=0.0)  # a dividend goes to whoever held the day before
     paid = history["dividends"] * before.reindex(history["dividends"].index).fillna(0)
@@ -430,7 +670,8 @@ def _one(symbol: str, trades: list[dict], quote_of: Callable[[str], dict], spun_
     return {
         "row": {
             "symbol": symbol,
-            "name": quote["name"],
+            "name": called(symbol) if symbol in OTHERS else quote["name"],
+            "kind": kind(symbol),
             "shares": shares,
             "average_cost": cost / shares if shares else None,
             "price": clean(quote["price"]),
@@ -450,24 +691,35 @@ def _one(symbol: str, trades: list[dict], quote_of: Callable[[str], dict], spun_
     }
 
 
-def _sector(symbol: str) -> str:
+def _sector(symbol: str) -> tuple[str, str]:
+    """The kind of business, and the group: stock, fund, crypto, gold or unknown."""
+    if symbol in OTHERS:
+        return kind(symbol).capitalize(), kind(symbol)
     try:
-        return market.profile(symbol)["sector"] or "Funds and other"
+        found = market.profile(symbol)
     except Exception:
         log.warning("No sector for %s", symbol, exc_info=True)
-        return "Unknown"
+        return "Unknown", "unknown"
+    group = "fund" if found.get("fund") else "stock" if found["sector"] or found.get("fund") is False else "unknown"
+    return found["sector"] or "Funds and other", group
 
 
-def _against_market(flows: list[tuple[date, float]], today: date) -> tuple[pd.Series | None, float | None]:
+def _against_market(flows: list[tuple[date, float]], today: date, against: str) -> dict:
+    """The same payments through a fund. Without a value, `why` says what stops the comparison."""
+    fund, name = AGAINST[against]
+    out = {"name": name, "value": None, "yearly": None, "why": None, "daily": None}
     first = min(d for d, _ in flows)
     age = (date.today() - first).days / 365
-    close = market.daily(MARKET[0], next(y for y in (5, 10, 20, 50) if y > age + 0.1), True)["Close"]
-    quote = watchlist.latest_quote(MARKET[0])
+    close = market.daily(fund, next(y for y in (5, 10, 20, 50) if y > age + 0.1), True)["Close"]
+    if first < close.index[0].date() - timedelta(days=7):
+        return out | {"why": "late"}
+    quote = watchlist.latest_quote(fund)
     close = market.closes_to_now(close, quote["price"], quote["price_time"])
     series = same_money_in(close, flows)
     if series is None:
-        return None, None
-    return series, yearly_return(flows, float(series.iloc[-1]), today)
+        return out | {"why": "taken"}
+    value = float(series.iloc[-1])
+    return out | {"value": value, "yearly": yearly_return(flows, value, today), "daily": series}
 
 
 def work_out(
@@ -501,13 +753,15 @@ def overview(found: dict[str, dict | None], cash: float = 0.0) -> dict:
     for r in held:
         # Without every price the weights are unknown, not just the total.
         r["weight"] = 100 * r["value"] / value if value and not missing else None
-        r["sector"] = sectors[r["symbol"]]
+        r["sector"], r["group"] = sectors[r["symbol"]]
         by_sector[r["sector"]] += r["weight"] or 0
     if cash > 0 and value:
         by_sector["Cash"] = 100 * cash / value
     notes = [n for f in parts for n in f["notes"]]
     if missing:
-        notes.insert(0, f"No price is available for {', '.join(missing)}, so the totals cannot be worked out.")
+        notes.insert(
+            0, f"No price is available for {', '.join(map(called, missing))}, so the totals cannot be worked out."
+        )
     return {
         "holdings": sorted(held, key=lambda r: r["value"], reverse=True),
         "sold": [f["row"] for f in parts if not f["row"]["shares"]],
@@ -521,8 +775,8 @@ def daily_value(found: dict[str, dict | None]) -> pd.Series:
     return pd.concat([f["daily"] for f in found.values()], axis=1).sort_index().ffill().fillna(0).sum(axis=1)
 
 
-def view() -> dict:
-    trades = saved()
+def view(trades: list[dict] | None = None, against: str = "sp500") -> dict:
+    trades = _in_order(saved()) if trades is None else trades
     out = {"trades": trades[::-1], "holdings": [], "sold": [], "sectors": [], "curve": [], "notes": []}
     out |= {"total": None, "market": None}
     if not trades:
@@ -546,8 +800,8 @@ def view() -> dict:
     mine = mine[mine.index >= pd.Timestamp(trades[0]["day"])]
     fund = None
     try:
-        fund, yearly = _against_market(flows, today)
-        out["market"] = {"name": MARKET[1], "value": None if fund is None else float(fund.iloc[-1]), "yearly": yearly}
+        out["market"] = _against_market(flows, today, against)
+        fund = out["market"].pop("daily")
     except Exception:
         log.warning("No index to compare with", exc_info=True)
     fund = fund.reindex(mine.index).ffill() if fund is not None else None

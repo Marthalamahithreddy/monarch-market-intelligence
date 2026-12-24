@@ -1,5 +1,21 @@
 # Changelog
 
+## v1.6.0
+
+- **About 4,000 companies instead of 500:** the market map, filters and saved screens now cover every company listed in the US worth over $50 million. The S&P 500 is one press away, and screens you saved before stay about it.
+- **Try it:** three graphs to play with on every company page. See what $1,000 would have become from any day in ten years, how often waiting longer paid off, and where each $1 of sales goes.
+- **Everything together:** all you have, divided into stocks, funds, cash, crypto, gold and the rest, with a warning when one thing is a large part of your money.
+- **Compare with the NASDAQ or the Dow** as well as the S&P 500.
+- **More than stocks:** mutual funds, Bitcoin, Ether and gold are valued every day like your shares.
+- **Cash and other things:** type in cash, bonds, a home or anything else for each account. Each is marked as your own figure with its date, and stays out of your returns.
+- **Import from Excel** as well as CSV. The file is read on your computer, and you tick what to add before anything is saved.
+- **Possible mistakes are shown:** a trade much like one you already have, a day the market was closed, a price far from the market's, or a sale without its purchase. One stock with missing purchases no longer stops the rest of the file.
+- **Several accounts:** keep each broker, retirement account or family member apart, and see one, one person's, or everything together. Shares can move between accounts without counting as a sale.
+- **The sell check** counts the oldest shares of each account by itself, and knows that retirement accounts are taxed differently.
+- **Backups by themselves:** MMI copies your trades, notes, practice portfolio, watchlist and saved screens every day it runs, and before anything is imported, deleted or restored. Put one back in Settings, or save one to a USB drive.
+- **Private files:** other accounts on the same computer can no longer open your data, and other websites open in your browser cannot change it.
+- **Privacy in Settings:** what stays on your computer, and everything that is sent out.
+
 ## v1.5.0
 
 - **Start with a double-click:** download MMI.zip from the release, unzip it and open Start MMI, on a Mac or Windows. There is nothing else to install and no command to type. Trades and notes are kept outside the folder, so they survive an update.

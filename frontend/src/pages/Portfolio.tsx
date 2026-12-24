@@ -1,17 +1,34 @@
 import { type CSSProperties, useEffect, useState } from "react";
 import { NavLink, useSearchParams } from "react-router-dom";
-import { Failed, Loading } from "../components/Bits";
+import { type Into, ManageAccounts, Parts, PickAccount, ShowAccounts, Ticker, TODAY } from "../components/Accounts";
+import { Failed } from "../components/Bits";
+import { EditThings, Things } from "../components/Things";
 import { Falls } from "../components/Falls";
+import { ImportFile } from "../components/ImportFile";
 import { Income } from "../components/Income";
 import { Curve, dollars, Gain, Holdings, Kinds, Spread, Trades } from "../components/Owned";
 import { ReallyOwned } from "../components/ReallyOwned";
 import { Reason } from "../components/Reason";
+import { Segments } from "../components/Segments";
 import { SellCheck } from "../components/SellCheck";
 import { Waiting } from "../components/Skeleton";
-import { type Import, type Portfolio as Data, request, useApi } from "../lib/api";
+import { warning, Whole } from "../components/Whole";
+import { type Against, type Portfolio as Data, request, useApi } from "../lib/api";
+import { called, unit } from "../lib/assets";
 import { percent } from "../lib/format";
 
-function Summary({ data }: { data: Data }) {
+const AGAINST: Record<Against, string> = { sp500: "S&P 500", nasdaq: "NASDAQ", dow: "Dow" };
+const KEY = "mmi-against";
+function lastAgainst(): Against {
+  try {
+    const saved = localStorage.getItem(KEY);
+    return saved && saved in AGAINST ? (saved as Against) : "sp500";
+  } catch {
+    return "sp500";
+  }
+}
+
+function Summary({ data, against, compare }: { data: Data; against: Against; compare: (to: Against) => void }) {
   const { total, market } = data;
   if (!total) return null;
   const ahead = market?.value != null ? total.value - market.value : null;
@@ -19,7 +36,7 @@ function Summary({ data }: { data: Data }) {
     <>
       <section className="standing">
         <div>
-          <span className="fine">Value</span>
+          <span className="fine">{data.own.length ? "Investments" : "Value"}</span>
           <p className="price flare">{dollars(total.value)}</p>
           <p>
             <Gain value={total.day_change} /> on the last day
@@ -39,6 +56,10 @@ function Summary({ data }: { data: Data }) {
           </div>
         )}
       </section>
+      <div className="against">
+        <span className="fine">Compare with</span>
+        <Segments label="Compare with" options={AGAINST} value={against} onChange={compare} />
+      </div>
       <dl className="facts">
         <div>
           <dt>Total gain</dt>
@@ -63,16 +84,19 @@ function Summary({ data }: { data: Data }) {
       </dl>
       {market && market.value == null && (
         <p className="fine">
-          There is no comparison with {market.name}: you took out more than it would have held, so it stops making sense.
+          {market.why === "late"
+            ? `There is no comparison with ${market.name}: you started investing before it existed.`
+            : `There is no comparison with ${market.name}: you took out more than it would have held, so it stops making sense.`}
         </p>
       )}
     </>
   );
 }
 
-function AddTrade({ done }: { done: () => void }) {
+function AddTrade({ done, accounts, into, setInto }: { done: () => void } & Into) {
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [what, setWhat] = useState(""); // empty for a stock or fund
   return (
     <form
       className="filters trade-form"
@@ -86,10 +110,11 @@ function AddTrade({ done }: { done: () => void }) {
             method: "POST",
             body: JSON.stringify({
               ...f,
-              symbol: f.symbol.trim(),
+              symbol: what || f.symbol.trim(),
               shares: Number(f.shares),
               price: Number(f.price),
               fee: Number(f.fee || 0),
+              account: into,
             }),
           });
           setProblem(null);
@@ -109,26 +134,24 @@ function AddTrade({ done }: { done: () => void }) {
           <option value="sell">Sold</option>
         </select>
       </label>
-      <label>
-        Ticker
-        <input name="symbol" required pattern="[A-Za-z][A-Za-z0-9.\-]{0,9}" autoComplete="off" spellCheck={false} />
-      </label>
+      <Ticker value={what} onChange={setWhat} />
       <label>
         Date
-        <input name="day" type="date" required max={new Date().toISOString().slice(0, 10)} />
+        <input name="day" type="date" required max={TODAY()} />
       </label>
       <label>
-        Shares
+        {unit(what)}
         <input name="shares" type="number" required min="0" step="any" />
       </label>
       <label>
-        Price per share, $
+        {what === "GC=F" ? "Price per ounce, $" : what ? "Price of a whole one, $" : "Price per share, $"}
         <input name="price" type="number" required min="0" step="any" />
       </label>
       <label>
         Fee, $
         <input name="fee" type="number" min="0" step="any" placeholder="0" />
       </label>
+      {accounts.length > 1 && <PickAccount accounts={accounts} value={into} onChange={setInto} />}
       <button className="primary" disabled={busy}>
         Add trade
       </button>
@@ -137,128 +160,10 @@ function AddTrade({ done }: { done: () => void }) {
   );
 }
 
-function ImportFile({ done }: { done: () => void }) {
-  const [file, setFile] = useState<{ name: string; text: string; found: Import } | null>(null);
-  const [problem, setProblem] = useState<string | null>(null);
-  const [over, setOver] = useState(false);
-  const [busy, setBusy] = useState(false);
-
-  async function send(text: string, save: boolean) {
-    setBusy(true);
-    setProblem(null);
-    try {
-      return await request<Import>("/portfolio/import", { method: "POST", body: JSON.stringify({ text, save }) });
-    } catch (e) {
-      setProblem((e as Error).message);
-      return null;
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function open(chosen?: File) {
-    if (!chosen || busy) return;
-    setFile(null);
-    if (!/\.csv$/i.test(chosen.name) && chosen.type !== "text/csv") {
-      setProblem(`${chosen.name} is not a CSV file. Download your trade history from your broker as CSV.`);
-      return;
-    }
-    const text = await chosen.text();
-    const found = await send(text, false);
-    if (found) setFile({ name: chosen.name, text, found });
-  }
-
-  // A file dropped beside the box would otherwise replace the app with the file.
-  useEffect(() => {
-    const stop = (e: DragEvent) => e.dataTransfer?.types.includes("Files") && e.preventDefault();
-    addEventListener("dragover", stop);
-    addEventListener("drop", stop);
-    return () => {
-      removeEventListener("dragover", stop);
-      removeEventListener("drop", stop);
-    };
-  }, []);
-
-  const trades = file?.found.trades ?? [];
-  return (
-    <div className="import">
-      <div
-        className={over ? "drop over" : "drop"}
-        onDragOver={() => setOver(true)}
-        onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setOver(false)}
-        onDrop={(e) => {
-          setOver(false);
-          open(e.dataTransfer.files[0]);
-        }}
-      >
-        <label>
-          {over ? "Let go to read this file" : "Drop a CSV file from your broker here, or choose one"}
-          <input
-            type="file"
-            accept=".csv,text/csv"
-            disabled={busy}
-            onChange={(e) => {
-              open(e.target.files?.[0]);
-              e.target.value = "";
-            }}
-          />
-        </label>
-        <p className="fine">
-          It needs columns named date, symbol, side, shares and price. You see what was read before anything is saved.
-          Importing the same file again adds only what is new.
-        </p>
-      </div>
-      {busy && <Loading>Reading the file and checking the tickers.</Loading>}
-      {problem && <Failed message={problem} />}
-      {file && (
-        <div className="preview" role="status">
-          <p>
-            <strong>
-              {trades.length} new {trades.length === 1 ? "trade" : "trades"} in {file.name}.
-            </strong>{" "}
-            {file.found.already > 0 && `${file.found.already} already saved. `}
-            {trades.length > 0 && "Check that the dates and prices look right."}
-          </p>
-          {file.found.problems.length > 0 && (
-            <ul>
-              {file.found.problems.slice(0, 10).map((p) => (
-                <li key={p}>{p}</li>
-              ))}
-              {file.found.problems.length > 10 && <li>And {file.found.problems.length - 10} more.</li>}
-            </ul>
-          )}
-          {trades.length > 0 && <Trades trades={trades.slice(0, 8)} />}
-          {trades.length > 8 && <p className="fine">The first 8 are shown.</p>}
-          <p className="actions">
-            {trades.length > 0 && (
-              <button
-                type="button"
-                className="primary"
-                disabled={busy}
-                onClick={async () => {
-                  if (await send(file.text, true)) {
-                    setFile(null);
-                    done();
-                  }
-                }}
-              >
-                Add {trades.length} {trades.length === 1 ? "trade" : "trades"}
-              </button>
-            )}
-            <button type="button" onClick={() => setFile(null)}>
-              Cancel
-            </button>
-          </p>
-        </div>
-      )}
-    </div>
-  );
-}
-
 const VIEWS = { overview: "Overview", risk: "Risk", dividends: "Dividends", selling: "Selling", trades: "Trades" };
 type View = keyof typeof VIEWS;
 
-function Views({ view }: { view: View }) {
+function Views({ view, link }: { view: View; link: (view: View) => string }) {
   const keys = Object.keys(VIEWS) as View[];
   return (
     <nav
@@ -267,7 +172,7 @@ function Views({ view }: { view: View }) {
       style={{ "--n": keys.length, "--i": keys.indexOf(view) } as CSSProperties}
     >
       {keys.map((k) => (
-        <NavLink key={k} to={k === "overview" ? "/portfolio" : `/portfolio?view=${k}`} aria-current={k === view ? "page" : undefined}>
+        <NavLink key={k} to={link(k)} aria-current={k === view ? "page" : undefined}>
           {VIEWS[k]}
         </NavLink>
       ))}
@@ -276,11 +181,15 @@ function Views({ view }: { view: View }) {
 }
 
 export function Portfolio() {
-  const { data: fresh, error, reload } = useApi<Data>("/portfolio");
+  const [search, setSearch] = useSearchParams();
+  const scope = search.get("in") ?? "all";
+  const [against, setAgainst] = useState(lastAgainst);
+  const { data: fresh, error, reload } = useApi<Data>(`/portfolio?in=${encodeURIComponent(scope)}&against=${against}`);
   // Keep showing the last result while a change is being worked out.
   const [data, setData] = useState<Data>();
   const [problem, setProblem] = useState<string | null>(null);
-  const asked = useSearchParams()[0].get("view");
+  const [into, setInto] = useState<number | null>(null);
+  const asked = search.get("view");
   const view = asked && asked in VIEWS ? (asked as View) : "overview";
   useEffect(() => {
     if (fresh) setData(fresh);
@@ -290,7 +199,7 @@ export function Portfolio() {
   }, []);
   if (!data) {
     return error ? (
-      <Failed message={error} retry={reload} />
+      <Failed message={error} retry={scope === "all" ? reload : () => setSearch({})} />
     ) : (
       <Waiting heading="Portfolio" note="Working out your portfolio." />
     );
@@ -305,7 +214,26 @@ export function Portfolio() {
       setProblem((e as Error).message);
     }
   }
-  const empty = data.trades.length === 0;
+  const { accounts } = data;
+  const link = (view: View, of = scope) => {
+    const to = new URLSearchParams();
+    if (view !== "overview") to.set("view", view);
+    if (of !== "all") to.set("in", of);
+    return to.size ? `/portfolio?${to}` : "/portfolio";
+  };
+  const show = (of: string) => {
+    const to = new URLSearchParams(search);
+    if (of === "all") to.delete("in");
+    else to.set("in", of);
+    setInto(null);
+    setSearch(to);
+  };
+  // What is on screen can still be the last choice while the new one is worked out.
+  const shown = data.scope;
+  const chosen = accounts.find((a) => a.id === into) ?? accounts.find((a) => String(a.id) === shown) ?? accounts[0];
+  const adding = { accounts, into: chosen.id, setInto, done: reload };
+  const untraded = data.trades.length === 0 && data.holdings.length === 0 && data.sold.length === 0;
+  const empty = untraded && data.own.length === 0;
   const on = (part: View) => (empty ? part === "trades" : part === view);
   return (
     <>
@@ -326,30 +254,51 @@ export function Portfolio() {
           ))}
         </ul>
       )}
-      {!empty && <Views view={view} />}
+      <div className="views-row">
+        {!empty && <Views view={view} link={link} />}
+        <ShowAccounts accounts={accounts} scope={scope} onChange={show} />
+      </div>
       {on("overview") && !empty && (
         <>
-          <Summary data={data} />
+          <Summary
+            data={data}
+            against={against}
+            compare={(to) => {
+              setAgainst(to);
+              try {
+                localStorage.setItem(KEY, to);
+              } catch {
+                // It still counts until the page is closed.
+              }
+            }}
+          />
           <Curve curve={data.curve} name={data.market?.name} />
+          <Whole data={data} />
+          <Parts data={data} link={(of) => link("overview", of)} />
           <Holdings rows={data.holdings} />
+          <Things data={data} edit={link("trades")} />
           <Holdings rows={data.sold} sold />
-          <p className="fine">
-            Dividends count on the day the price drops for them, before tax. The average cost is a plain average, which may
-            differ from the figure your broker uses for tax. Cash in your account is not included.
-          </p>
+          {!untraded && (
+            <p className="fine">
+              Dividends count on the day the price drops for them, before tax. The average cost is a plain average, which
+              may differ from the figure your broker uses for tax.
+              {data.holdings.some((h) => h.kind === "gold") &&
+                " Gold uses the price of its main US futures contract, for an ounce. A dealer pays a little less."}
+            </p>
+          )}
         </>
       )}
       {on("risk") && (
         <>
-          <Falls holdings={data.holdings} />
-          <ReallyOwned path="/portfolio/inside" holdings={data.holdings} />
-          <Spread data={data} />
+          <Falls holdings={data.holdings} scope={shown} />
+          <ReallyOwned path={`/portfolio/inside?in=${encodeURIComponent(shown)}`} holdings={data.holdings} of="your investments" />
+          <Spread data={data} warnings={data.large.map(warning)} />
         </>
       )}
-      {on("dividends") && <Income holdings={data.holdings} />}
+      {on("dividends") && <Income holdings={data.holdings} scope={shown} />}
       {on("selling") && data.holdings.length > 0 && (
         <>
-          <SellCheck holdings={data.holdings} />
+          <SellCheck key={shown} holdings={data.holdings} scope={shown} />
           <section>
             <h2>Why you own them</h2>
             <p className="fine">
@@ -357,38 +306,38 @@ export function Portfolio() {
               moving.
             </p>
             {data.holdings.map((h) => (
-              <Reason key={h.symbol} symbol={h.symbol} heading={<h3>{h.symbol}</h3>} />
+              <Reason key={h.symbol} symbol={h.symbol} heading={<h3>{called(h.symbol)}</h3>} />
             ))}
           </section>
         </>
       )}
       {!empty && !data.holdings.length && view !== "overview" && view !== "trades" && (
-        <p>You own no shares now, so there is nothing to show here.</p>
+        <p>This is about shares and other things with a price, and you own none now.</p>
       )}
       {on("trades") && (
         <section>
           <div className="chart-head">
-            <h2>{empty ? "Add your trades" : "Trades"}</h2>
-            {!empty && (
-              <a href="/api/portfolio/copy" download>
+            <h2>{untraded ? "Add your trades" : "Trades"}</h2>
+            {!untraded && (
+              <a href={`/api/portfolio/copy?in=${encodeURIComponent(shown)}`} download>
                 Save a copy
               </a>
             )}
           </div>
-          <AddTrade done={reload} />
-          <ImportFile done={reload} />
+          <AddTrade {...adding} />
+          <ImportFile {...adding} />
           {problem && <Failed message={problem} />}
-          {!empty && (
+          {!untraded && (
             <details>
               <summary>
                 All {data.trades.length} {data.trades.length === 1 ? "trade" : "trades"}
               </summary>
-              <Trades trades={data.trades} remove={(t) => remove(`/portfolio/trades/${t.id}`)} />
+              <Trades trades={data.trades} accounts={accounts} remove={(t) => remove(`/portfolio/trades/${t.id}`)} />
               <p className="actions">
                 <button
                   type="button"
                   onClick={() => {
-                    if (confirm("Delete every trade? Your notes are kept. This cannot be undone.")) remove("/portfolio");
+                    if (confirm(`Delete every trade${shown === "all" ? "" : " in what is shown"}? Your notes are kept. A backup is made first, which you can restore in Settings.`)) remove(`/portfolio?in=${encodeURIComponent(shown)}`);
                   }}
                 >
                   Delete all trades
@@ -397,6 +346,10 @@ export function Portfolio() {
             </details>
           )}
         </section>
+      )}
+      {on("trades") && <EditThings data={data} {...adding} />}
+      {on("trades") && (
+        <ManageAccounts data={data} done={reload} gone={(id) => (scope === String(id) ? show("all") : reload())} />
       )}
     </>
   );

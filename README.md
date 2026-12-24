@@ -16,19 +16,16 @@ There is no account to create and no key to buy. Your trades and notes stay on y
 
 **If your computer blocks it:** MMI is not signed with a paid Apple or Microsoft certificate. On a Mac, open System Settings, then Privacy & Security, scroll down and choose Open Anyway. On Windows, choose More info, then Run anyway.
 
-**Just looking?** The [website](https://marthalamahithreddy.github.io/monarch-market-intelligence/) needs no download. It covers what 48 large US companies told the SEC: how their sales and profit changed, ten years of accounts, warning signs, dividends, insider buying and [what changed in their reports](https://marthalamahithreddy.github.io/monarch-market-intelligence/#/changes/META). It shows no share prices. Those, and everything else on this page, are in the app.
-
-[![The website: a map of 48 companies, sized by sales and coloured by how sales changed](docs/mmi-website.png)](https://marthalamahithreddy.github.io/monarch-market-intelligence/)
-
 ### What is real
 
 | | Where | How it is marked |
 |---|---|---|
 | **Real** | Prices, company accounts, filings and your own trades | No mark. Accounts link to their filing |
+| **Your own figure** | Cash, bonds, a home and other things you type in | Its date, and "old" after three months |
 | **Estimate** | Outlook, What if it falls, What you really own, coming dividends and dates | A dashed mark: estimate or expected |
 | **Pretend money** | The practice portfolio only, at real prices | "Pretend money" beside its title |
 
-![Market map filtered to large companies above their 200-day average](docs/mmi-market.png)
+![Market map of the largest US-listed companies, coloured by today's change](docs/mmi-market.png)
 
 ## Why Monarch
 
@@ -42,7 +39,7 @@ The market map borrows the monarch's wing: cells of colour that shrink to small 
 
 ## What it does
 
-**Market map and screener.** All S&P 500 companies on one map and in one table. Orange fell and blue rose. Colour the map by today's change or by distance from the 50-day or 200-day average, choose a sector to see only that one, or filter by size, valuation, trend and momentum with ready-made steps or your own range. If nothing matches, the app names the filter to drop. Save a screen, and the app re-runs it every 15 minutes while it is open and shows which companies joined or left.
+**Market map and screener.** About 4,000 US-listed companies in one table, with the 500 largest matches on a map. Switch to the S&P 500 alone with one press. Orange fell and blue rose. Colour the map by today's change or by distance from the 50-day or 200-day average, choose a sector to see only that one, or filter by size, valuation, trend and momentum with ready-made steps or your own range. If nothing matches, the app names the filter to drop. Save a screen, and the app re-runs it every 15 minutes while it is open and shows which companies joined or left.
 
 **Company pages.** A price chart from the last day to five years, coloured by whether the price is above or below where it started. The stock's return next to the S&P 500's. Up to ten years of statements from SEC filings, margins, free cash flow, share count, and how its valuation has changed. A short profile says what the company does, when it was founded, where it is based and how many people work there, with its products, divisions and customers sorted into lists. Compare up to five companies side by side.
 
@@ -53,6 +50,12 @@ The market map borrows the monarch's wing: cells of colour that shrink to small 
 ![Microsoft's outlook, with the two numbers behind it](docs/mmi-outlook.png)
 
 **What moves this stock.** Whether oil, interest rates or the dollar have really moved it over ten years, after taking out what the whole market did. If there is no steady link, it says so.
+
+**Try it.** Three graphs to play with on each company page. Drag to any day in ten years to see what your money would have become, next to an S&P 500 fund, and how low it went on the way. Slide from 1 day to 5 years to see how often waiting paid off. Watch where each $1 of sales goes, penny by penny, through ten years of accounts.
+
+![What $1,000 put into Apple five years ago would have become](docs/mmi-try.png)
+
+![A hundred dots show how one-year waits with Apple turned out](docs/mmi-waiting.png)
 
 **Is that normal?** Under the headline numbers, the company page says whether they are usual. The price to earnings is set against the company's own past five years and against similar companies, the day's move against how far the price usually goes, and the company's value against the rest of the S&P 500.
 
@@ -70,13 +73,25 @@ The market map borrows the monarch's wing: cells of colour that shrink to small 
 
 **After earnings.** The last eight results, how the stock moved the next day and over the following month, and what the S&P 500 did over the same days. A chart sets the profit per share against what analysts expected. It describes the past and predicts nothing. The date of the next results stands above it.
 
-![Apple's returns next to the S&P 500's, and its profit next to analysts' forecasts](docs/mmi-against.png)
+![What moves Apple's stock, and its profit next to analysts' forecasts](docs/mmi-against.png)
 
 **Watchlist.** Opens with one short list of what is new since you last looked: reports, results, insider purchases, big moves, and any reason of yours that turned out wrong. Each stock has a small chart of its past month. Follow any US-listed stock and choose what counts as a big move, from 2% to 10%. For each big move, the app shows what else happened that day: SEC filings, headlines, and how the typical stock in the same sector did. Alerts can arrive in the browser, by Telegram or by email.
 
 **Coming up.** Under that list, the results due in the next 30 days from companies you follow or own. Each date is marked Confirmed or Expected, and anything less than certain is Expected. In Settings you can ask for one Telegram or email reminder on the last trading day before a company you own reports. A second switch adds your own reason for owning it. Both are off until you turn them on.
 
-**Portfolio.** Import your trades from a CSV file or type them in. See your true yearly return with dividends and fees, what the same money would be worth in an S&P 500 fund, and how much depends on one stock. Your trades stay in a file on your computer, and you can save a copy at any time.
+**Portfolio.** See your true yearly return with dividends and fees, and what the same money would be worth in a fund that follows the S&P 500, the NASDAQ or the Dow. Keep each broker, retirement account or family member apart, or look at everything together.
+
+![An example portfolio compared with the same money in an S&P 500 fund](docs/mmi-portfolio.png)
+
+**Everything together.** Stocks, funds, Bitcoin, Ether and gold are valued every day. Cash, bonds, a home and anything else count at your own figure, marked with its date. MMI shows how it is all divided, and warns you when one thing is a large part of your money.
+
+![An example of everything someone owns, divided into kinds, with a warning](docs/mmi-everything.png)
+
+**Import from your broker.** Drop in an Excel or CSV file, or type your trades in. The file is read on your computer. You tick what to add, and MMI points out trades you may already have, wrong dates and odd prices.
+
+![A file being checked before anything is saved](docs/mmi-import.png)
+
+**Backups.** Your trades stay in a file on your computer. MMI copies it every day it runs, and before anything is imported or deleted, so a mistake can be undone.
 
 **What if it falls?** Takes the shares you own today through 2008, 2020 and 2022, and shows what you would have lost and how long it took to recover.
 
@@ -88,9 +103,7 @@ The market map borrows the monarch's wing: cells of colour that shrink to small 
 
 If you own funds, **What you really own** opens them up. Owning Apple and an S&P 500 fund means owning Apple twice, so it shows how much of your money is in each company, directly and through funds.
 
-![An example portfolio with its two funds opened up](docs/mmi-inside.png)
-
-![An example portfolio compared with the same money in an S&P 500 fund](docs/mmi-portfolio.png)
+![An example portfolio with its funds opened up](docs/mmi-inside.png)
 
 **Practice portfolio.** Start with pretend money and trade US stocks and funds at real prices. Choose dollars or shares, the market price or your own limit. Orders placed at night get the next opening price, and you see what the same money would be worth in an S&P 500 fund. Nothing reaches a broker.
 
@@ -112,7 +125,7 @@ A clock at the top right shows your own time. Settings can add up to three more 
 
 Press ⌘K, or Ctrl K, to find any company or page. The app works on phones.
 
-![Watchlist with today's big moves marked](docs/mmi-watchlist.png)
+![Watchlist with the latest big moves](docs/mmi-watchlist.png)
 
 ![Ten years of Nvidia financials, each number linked to its SEC filing](docs/mmi-financials.png)
 
@@ -309,14 +322,14 @@ The tests check this. They change future prices and confirm past results stay th
 - The outlook is an estimate from a few numbers. It knows nothing about a new product, a lawsuit or a war.
 - What if it falls uses past falls. The next one will be different. A share that was not listed yet is assumed to follow the S&P 500.
 - Sell check uses general US tax rules. It is not tax advice.
-- The screener covers today's S&P 500. The strategy tester runs on one stock at a time, so choosing a stock you already know did well flatters the result.
+- The screener covers companies listed in the US and worth over $50 million, without funds and preferred shares. About 70 newer ones have no sector yet and are under Other. The strategy tester runs on one stock at a time, so choosing a stock you already know did well flatters the result.
 - A stop loss or target is checked from the day after a trade opens, because daily prices do not show what happened first within a day.
 - Figures are as each company reported them, so they can differ from sites that adjust them. Operating income includes one-off charges, and debt leaves out most leases. Disney reports segment operating income under the usual label, so its figure is higher than elsewhere.
 - New wording is not always new risk, because companies also rewrite for clarity. What comes first is decided by simple word lists, so it can misjudge a passage.
 - Results dates come from Yahoo, not from the companies. Confirmed means that they passed the app's checks, so look at the company's own investor page before you rely on one. Reminders need the app or the background check to be running.
 - Warning signs are found by rules that read the filings' text, so one can be missed or mislabelled. Finding none does not make a stock safe. Funds and foreign companies file other forms and are not covered.
 - Insider purchases are not a signal to buy: shares often fall after them. The list covers 12 months, and leaves out large shareholders who are not executives or directors. Filings can arrive late.
-- The portfolio covers US-listed stocks and funds, in dollars. It leaves out cash, options, short sales, tax, and shares received in a spin-off unless you add them. A spin-off combined with a reverse split, as at DuPont in 2019, is not handled. The CSV reader handles the column names Schwab, Fidelity and Robinhood use, but I have only tested it with samples I made, not real exports.
+- The portfolio covers US-listed stocks and funds, mutual funds, Bitcoin, Ether and gold, in dollars. Gold uses the price of its main US futures contract. It leaves out options, short sales, tax, and shares received in a spin-off unless you add them. A spin-off combined with a reverse split, as at DuPont in 2019, is not handled. The file reader handles the column names Schwab, Fidelity and Robinhood use, but I have only tested it with samples I made, not real exports. Old .xls files must be saved as .xlsx first.
 - Practice trading leaves out tax, interest on cash, and the way large orders move a price. Doing well with pretend money does not mean the same with real money.
 - What is inside a fund is an estimate between its lists. Gold and other funds without a list count as "Everything else".
 - Dividend payments come from Yahoo. How much spare cash they take up covers up to three financial years, and is left out when the filings do not say.

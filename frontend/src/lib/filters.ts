@@ -36,6 +36,9 @@ export const FIELDS: Field[] = [
     after: "B",
     scale: 1e9,
     steps: [
+      step("Under $300M", null, 0.3),
+      step("$300M to $2B", 0.3, 2),
+      step("$2B to $10B", 2, 10),
       step("Under $10B", null, 10),
       step("$10B to $20B", 10, 20),
       step("$20B to $30B", 20, 30),
@@ -178,6 +181,7 @@ export function describe(field: Field, range: Range): string {
 /** Kept in the address as 10..50, 10.. or ..50, so a filtered page can be bookmarked. */
 export function toParams(filters: Filters): URLSearchParams {
   const params = new URLSearchParams(filters.sectors.map((s) => ["sector", s]));
+  if (filters.scope !== "all") params.set("list", "sp500");
   for (const field of FIELDS) {
     const { min, max } = rangeOf(field, filters);
     if (min !== null || max !== null) params.set(field.key, `${min ?? ""}..${max ?? ""}`);
@@ -188,7 +192,7 @@ export function toParams(filters: Filters): URLSearchParams {
 const NUMBER = "(-?\\d*\\.?\\d+(?:e[+-]?\\d+)?)?";
 const RANGE = new RegExp(`^${NUMBER}\\.\\.${NUMBER}$`);
 export function toFilters(params: URLSearchParams): Filters {
-  let filters: Filters = { sectors: [...new Set(params.getAll("sector"))], ranges: {} };
+  let filters: Filters = { scope: params.get("list") === "sp500" ? "sp500" : "all", sectors: [...new Set(params.getAll("sector"))], ranges: {} };
   for (const field of FIELDS) {
     const found = RANGE.exec(params.get(field.key) ?? "");
     if (!found) continue;

@@ -3,7 +3,7 @@ from datetime import date
 import pandas as pd
 import pytest
 
-from app import market, portfolio, watchlist
+from app import market, portfolio, tables, watchlist
 
 DAYS = pd.bdate_range("2024-01-01", "2026-06-30")
 END = DAYS[-1]
@@ -112,10 +112,10 @@ def test_a_saved_copy_can_be_read_back_without_change(world):
     portfolio.add([trade(shares=1 / 3, price=99.123456, fee=0.35), trade("BBB", day="2025-03-03", shares=2, price=50)])
     portfolio.add([trade(day="2025-02-03", side="sell", shares=0.1, price=101.0)])
     before = [{k: v for k, v in t.items() if k != "id"} for t in portfolio.saved()]
-    text = portfolio.as_csv()
-    assert (portfolio.preview(text)["trades"], portfolio.preview(text)["already"]) == ([], 3)
+    text = portfolio.as_csv(portfolio.saved())
+    assert [t["kind"] for t in portfolio.look(text.encode())["trades"]] == ["same"] * 3
     portfolio.delete_all()
-    restored = portfolio.preview(text)
+    restored = portfolio.look(text.encode())
     assert restored["problems"] == []
     portfolio.add(restored["trades"])
     assert [{k: v for k, v in t.items() if k != "id"} for t in portfolio.saved()] == before
@@ -202,15 +202,19 @@ def brief(trades):
     return [(t["day"], t["side"], t["symbol"], t["shares"], t["price"], round(t["fee"], 2)) for t in trades]
 
 
+def read_csv(text):
+    return portfolio.read_rows(tables.read(text.encode())[""])
+
+
 def test_brokers_files_are_read():
-    trades, problems = portfolio.read_csv(SCHWAB)
+    trades, problems = read_csv(SCHWAB)
     assert brief(trades) == [
         ("2025-01-15", "buy", "AAA", 1000, 100.5, 1),
         ("2025-02-03", "sell", "AAA", 200, 101, 0),
     ]
     assert problems == ["2 lines are not a purchase or sale of shares, such as a dividend, a transfer or an option."]
-    assert brief(portfolio.read_csv(ROBINHOOD)[0]) == [("2026-01-05", "buy", "BRK-B", 0.5, 480, 0)]
-    assert brief(portfolio.read_csv(FIDELITY)[0]) == [
+    assert brief(read_csv(ROBINHOOD)[0]) == [("2026-01-05", "buy", "BRK-B", 0.5, 480, 0)]
+    assert brief(read_csv(FIDELITY)[0]) == [
         ("2025-01-15", "buy", "AAA", 10, 100, 1.05),
         ("2025-01-20", "sell", "AAA", 4, 101, 0),
     ]
@@ -218,24 +222,25 @@ def test_brokers_files_are_read():
 
 def test_day_first_dates_are_recognised_from_the_whole_file():
     text = "date,symbol,side,shares,price\n03/04/2025,AAA,buy,1,100\n25/04/2025,AAA,buy,1,100\n"
-    assert [t["day"] for t in portfolio.read_csv(text)[0]] == ["2025-04-03", "2025-04-25"]
+    assert [t["day"] for t in read_csv(text)[0]] == ["2025-04-03", "2025-04-25"]
     with pytest.raises(portfolio.BadTrade, match="two date orders"):
-        portfolio.read_csv(text + "04/25/2025,AAA,buy,1,100\n")
+        read_csv(text + "04/25/2025,AAA,buy,1,100\n")
 
 
 def test_a_file_without_the_needed_columns_is_refused():
     with pytest.raises(portfolio.BadTrade, match="must name the columns"):
-        portfolio.read_csv("a,b\n1,2\n")
+        read_csv("a,b\n1,2\n")
 
 
 def test_importing_the_same_file_twice_adds_nothing(world):
     text = "date,symbol,side,shares,price\n" + "2025-01-15,AAA,buy,1,100\n" * 2 + "2025-01-15,ZZZ,buy,1,100\n"
-    first = portfolio.preview(text)
-    assert (len(first["trades"]), first["already"]) == (2, 0)  # two equal purchases are both real
+    first = portfolio.look(text.encode())
+    assert [t["add"] for t in first["trades"]] == [True, True]  # two equal purchases can both be real
+    assert first["trades"][0]["why"] is None and "same as another line" in first["trades"][1]["why"]
     assert "ZZZ" in first["problems"][0]
     portfolio.add(first["trades"])
-    again = portfolio.preview(text)
-    assert (again["trades"], again["already"]) == ([], 2)
+    again = portfolio.look(text.encode())
+    assert [(t["kind"], t["add"]) for t in again["trades"]] == [("same", False)] * 2
 
 
 @pytest.mark.parametrize("bad", [{"symbol": "RELIANCE.NS"}, {"day": "2999-01-01"}, {"shares": -1.0}, {"price": 0.0}])

@@ -19,8 +19,11 @@ export type Row = {
   from_high: number | null;
   on_map: boolean;
 };
-export type Market = { as_of: string; old?: boolean; market_open: boolean; rows: Row[] };
+/** `rows` are the S&P 500, `others` the rest of the US-listed companies worth over $50 million. */
+export type Market = { as_of: string; old?: boolean; market_open: boolean; rows: Row[]; others: Row[] };
 export type Filters = {
+  /** Missing from screens saved before v1.6, which were about the S&P 500. */
+  scope?: "sp500" | "all";
   sectors: string[];
   ranges: Record<string, { min?: number | null; max?: number | null }>;
 };
@@ -196,6 +199,22 @@ export type Intraday = {
   start: number | null;
 };
 export type Returns = { market: string; rows: { label: string; stock: number; market: number }[] };
+/** A hundred results in percent, from worst to best, and how many of them were gains. */
+export type Spread = { dots: number[]; up: number; worst: number; usual: number; best: number };
+export type Past = {
+  dates: string[];
+  /** Closes with dividends put back in. */
+  stock: number[];
+  /** null for the S&P 500 fund itself */
+  market: number[] | null;
+  market_name: string;
+  /** null when the stock has not been listed for twice that long */
+  waits: { label: string; stock: Spread | null; market: Spread | null }[];
+};
+export type Dollar = {
+  years: { year: string; sales: number; costs: { name: string; cents: number }[]; left: number; other: number }[];
+  why: "bank" | "missing" | null;
+};
 export type Price = { date: string; close: number; drawdown: number };
 export type NewsItem = {
   id: string;
@@ -363,7 +382,10 @@ export type Trade = {
   shares: number;
   price: number;
   fee: number;
+  /** Missing in the practice portfolio */
+  account?: number;
 };
+export type Account = { id: number; name: string; owner: string; retirement: boolean };
 export type Holding = {
   symbol: string;
   name: string;
@@ -380,8 +402,32 @@ export type Holding = {
   gain_pct: number;
   weight?: number | null;
   sector?: string;
+  kind: AssetKind;
 };
-export type Portfolio = {
+export type AssetKind = "share" | "crypto" | "gold";
+export type Group = "stock" | "fund" | "unknown" | "gold" | OwnKind;
+export type Against = "sp500" | "nasdaq" | "dow";
+/** A company, or all crypto or gold, that is a large part of the money */
+export type Large = { group: "stock" | "crypto" | "gold"; name: string | null; value: number; weight: number };
+export type OwnKind = "cash" | "bond" | "property" | "crypto" | "other";
+/** Cash and other things, with a value the user typed in */
+export type Thing = { id: number; account: number; kind: OwnKind; name: string; value: number; day: string };
+/** The user's own portfolio, which can be spread over accounts. The practice one has a single account. */
+export type Portfolio = Owned & {
+  accounts: Account[];
+  scope: string;
+  own: Thing[];
+  /** With cash and other things. null while a price is missing. */
+  together: number | null;
+  /** Everything by kind, the largest first. Empty while a price is missing. */
+  split: { group: Group; value: number; weight: number }[];
+  /** Weights without a home */
+  large: Large[];
+  moves: { id: number; symbol: string; day: string; shares: number; source: number; target: number }[];
+  /** Each account shown, if there is more than one. null when a price is missing. */
+  parts: { id: number; own: number; value: number | null; gain: number | null; day_change: number | null }[];
+};
+export type Owned = {
   trades: Trade[];
   holdings: Holding[];
   sold: Holding[];
@@ -397,7 +443,8 @@ export type Portfolio = {
     yearly: number | null;
     since: string;
   } | null;
-  market: { name: string; value: number | null; yearly: number | null } | null;
+  /** `why` there is no value: the fund started later, or more was taken out than it would have held */
+  market: { name: string; value: number | null; yearly: number | null; why?: "late" | "taken" | null } | null;
 };
 /** What the money is really in, once the funds are opened up. null without a fund. */
 export type Inside = {
@@ -449,6 +496,7 @@ export type SalePart = { shares: number; cost: number; value: number; gain: numb
 export type SellCheck = {
   symbol: string;
   name: string;
+  kind: AssetKind;
   owned: number;
   price: number;
   price_time: number;
@@ -460,6 +508,10 @@ export type SellCheck = {
     loss: boolean;
     bought_lately: string | null;
   };
+  account: number;
+  retirement: boolean;
+  /** The accounts shown that own it, the largest first */
+  accounts: { id: number; name: string; shares: number }[];
   spun_off: string | null;
   reason: Note | null;
   coming: { kind: "dividend" | "results"; day: string; confirmed: boolean }[];
@@ -481,7 +533,7 @@ export type Order = {
 export type Hours = { open: boolean; opens: string };
 export type Practice =
   | { started: null }
-  | (Portfolio &
+  | (Owned &
       Hours & {
         started: string;
         start: number;
@@ -503,7 +555,22 @@ export type Ticket = Hours & {
   owned: number;
   free: number;
 };
-export type Import = { trades: Omit<Trade, "id">[]; already: number; problems: string[] };
+/** A trade read from a file. `add` is a suggestion, and `why` says what to look at. */
+export type Found = Omit<Trade, "id"> & {
+  line: number;
+  kind: "new" | "same" | "near" | "short";
+  add: boolean;
+  why: string | null;
+};
+export type Import = {
+  trades: Found[];
+  problems: string[];
+  /** The sheets of an Excel file that hold trades, and the one that was read */
+  sheets: string[];
+  sheet: string | null;
+  /** How many of them another account already has */
+  elsewhere: number;
+};
 export type ConditionKind =
   | "debt"
   | "revenue"

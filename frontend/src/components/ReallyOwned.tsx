@@ -8,10 +8,19 @@ const SHOWN = 8;
 const list = new Intl.ListFormat("en-US");
 
 /** Opens up the funds, and adds what is inside them to the shares owned directly. */
-export function ReallyOwned({ path, holdings }: { path: string; holdings: Holding[] }) {
+export function ReallyOwned({
+  path,
+  holdings,
+  of = "your money",
+}: {
+  path: string;
+  holdings: Holding[];
+  /** What the percentages are parts of */
+  of?: string;
+}) {
   // Asked for again when a holding is added, sold or changed, but not on every new price.
   const key = holdings.map((h) => `${h.symbol} ${h.shares}`).join();
-  const { data } = useApi<Inside>(holdings.length ? `${path}?of=${encodeURIComponent(key)}` : null);
+  const { data } = useApi<Inside>(holdings.length ? `${path}${path.includes("?") ? "&" : "?"}of=${encodeURIComponent(key)}` : null);
   if (!data?.funds.length || !data.companies.length) return null;
 
   const { companies, funds, unread } = data;
@@ -38,7 +47,7 @@ export function ReallyOwned({ path, holdings }: { path: string; holdings: Holdin
             {twice.name} is really{" "}
             <strong>
               {least}
-              {percent(twice.weight)} of your money
+              {percent(twice.weight)} of {of}
             </strong>
             : {percent(twice.direct)} directly, and {percent(twice.weight - twice.direct)} inside {inside(twice)}.
           </>
@@ -47,7 +56,7 @@ export function ReallyOwned({ path, holdings }: { path: string; holdings: Holdin
             Your largest company is {top[0].name}, at{" "}
             <strong>
               {least}
-              {percent(most)} of your money
+              {percent(most)} of {of}
             </strong>
             {top[0].through.length > 0 && `, inside ${inside(top[0])}`}.
           </>

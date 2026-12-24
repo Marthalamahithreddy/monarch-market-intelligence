@@ -240,6 +240,9 @@ def of_portfolio(holdings: list[dict]) -> dict | None:
         except Exception:
             return False
 
+    # Bitcoin and gold are not companies.
+    apart = sum(h["weight"] for h in holdings if h.get("kind", "share") != "share")
+    holdings = [h for h in holdings if h.get("kind", "share") == "share"]
     symbols = [h["symbol"] for h in holdings]
     with ThreadPoolExecutor(4) as pool:
         kinds = dict(zip(symbols, pool.map(is_fund, symbols), strict=True))
@@ -247,7 +250,8 @@ def of_portfolio(holdings: list[dict]) -> dict | None:
             return None
         nested = [s for found in pool.map(_ready, [s for s, fund in kinds.items() if fund]) for s in found]
         list(pool.map(_ready, nested))
-    return look_through(holdings, lambda s: kinds[s])
+    out = look_through(holdings, lambda s: kinds[s])
+    return out | {"other": out["other"] + apart}
 
 
 def _ready(symbol: str) -> list[str]:

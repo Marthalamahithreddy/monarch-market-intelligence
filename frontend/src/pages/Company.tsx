@@ -14,6 +14,7 @@ import { Numbers } from "../components/Numbers";
 import { WarningSigns } from "../components/WarningSigns";
 import { Dip, Rank, UsualMove, UsualPrice } from "../components/Normal";
 import { Outlook } from "../components/Outlook";
+import { TryIt } from "../components/TryIt";
 import { WhatItDoes } from "../components/WhatItDoes";
 import { Reason } from "../components/Reason";
 import { Ghost, GhostRows, Waiting } from "../components/Skeleton";
@@ -228,6 +229,7 @@ export function Company() {
       {!data.fund && <WarningSigns symbol={symbol} />}
       <Outlook key={symbol} symbol={symbol} />
       <AgainstMarket symbol={symbol} />
+      <TryIt key={`try-${symbol}`} symbol={symbol} fund={!!data.fund} currency={data.currency} />
       <Drivers symbol={symbol} />
       <AfterEarnings symbol={symbol} />
       <Dividends symbol={symbol} profile={data} />

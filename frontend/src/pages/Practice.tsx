@@ -523,7 +523,7 @@ export function Practice() {
             <button
               type="button"
               onClick={() => {
-                if (confirm("Close this practice portfolio? Its trades are deleted. This cannot be undone."))
+                if (confirm("Close this practice portfolio? Its trades are deleted. A backup is made first, which you can restore in Settings."))
                   remove("/practice");
               }}
             >

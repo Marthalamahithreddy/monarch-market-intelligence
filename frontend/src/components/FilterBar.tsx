@@ -13,6 +13,9 @@ import {
   withRange,
 } from "../lib/filters";
 import { Popover } from "./Popover";
+import { Segments } from "./Segments";
+
+const SCOPES = { all: "All US", sp500: "S&P 500" };
 
 const companies = (n: number) => `${n} ${n === 1 ? "company" : "companies"}`;
 
@@ -149,6 +152,7 @@ export function FilterBar({
   const found = rows && on.length > 0 ? matching(rows, filters).length : null;
   return (
     <div className="filter-bar" role="group" aria-label="Filters">
+      <Segments label="Companies" options={SCOPES} value={filters.scope ?? "sp500"} onChange={(scope) => onChange({ ...filters, scope })} />
       <div className="chip-row">
         <Chip label="Sector" value={on.find((a) => a.key === "sector")?.value ?? null} disabled={!rows}>
           {() => (
@@ -185,12 +189,12 @@ export function FilterBar({
       <p role="status" className="found">
         {found !== null && (
           <>
-            <strong>{found}</strong> of {rows!.length} companies
+            <strong>{found.toLocaleString("en-US")}</strong> of {rows!.length.toLocaleString("en-US")} companies
           </>
         )}
       </p>
       {on.length > 0 && (
-        <button type="button" className="link" onClick={() => onChange({ sectors: [], ranges: {} })}>
+        <button type="button" className="link" onClick={() => onChange({ ...filters, sectors: [], ranges: {} })}>
           Clear filters
         </button>
       )}

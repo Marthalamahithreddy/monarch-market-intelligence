@@ -58,7 +58,7 @@ def test_selling_only_old_shares_has_nothing_to_wait_for():
 def test_a_check_uses_todays_shares_and_refuses_more_than_are_owned(monkeypatch):
     import pandas as pd
 
-    trades = [{**buy("2024-01-02", 10, 400), "symbol": "ABC"}]
+    trades = [{**buy("2024-01-02", 10, 400), "symbol": "ABC", "account": 1}]
     splits = pd.Series([4.0], index=[pd.Timestamp("2024-06-10")])
     none = pd.Series(dtype=float, index=pd.DatetimeIndex([]))
     monkeypatch.setattr(selling.portfolio, "saved", lambda: trades)

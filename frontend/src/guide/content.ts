@@ -4,7 +4,7 @@
  * Whoever adds or changes a feature changes its entry here. backend/tests/test_guide.py fails if a page or section of
  * the app is missing from `covers`, or if the version below is not the app's.
  */
-export const GUIDE_VERSION = "1.5.0";
+export const GUIDE_VERSION = "1.6.0";
 
 /** Where the figures of a feature come from. The page Real, estimated and pretend explains each. */
 export type Kind = "real" | "estimate" | "practice";
@@ -114,7 +114,7 @@ export const CHAPTERS: Chapter[] = [
         read: [
           "The S&P 500 is about 500 of the largest US companies. Funds that follow it include VOO, SPY and IVV.",
           "Look at a fund's yearly cost. Large index funds charge less than 0.1% a year.",
-          "MMI covers funds that trade like stocks, called exchange-traded funds or ETFs.",
+          "Funds that trade like stocks are called exchange-traded funds or ETFs. Mutual funds are priced once a day. Your portfolio can hold both.",
         ],
         words: ["ETF", "index fund", "S&P 500", "VOO", "SPY", "mutual fund"],
       },
@@ -161,19 +161,25 @@ export const CHAPTERS: Chapter[] = [
   {
     id: "market",
     title: "Market",
-    about: "The whole S&P 500 on one page, and the way to find companies in it.",
+    about: "The US market on one page, and the way to find companies in it.",
     entries: [
       {
         id: "market-map",
         title: "Market map",
-        short: "Every S&P 500 company as a tile. A larger tile is a larger company. Blue rose, orange fell, and a stronger colour is a bigger move.",
+        short: "The US market with a company as each tile. A larger tile is a larger company. Blue rose, orange fell, and a stronger colour is a bigger move.",
         why: "It shows in one look whether everything moved or only a few companies.",
         how: [
+          "Choose All US for about 4,000 companies, or S&P 500 for the 500 or so best-known large ones.",
           "Press a tile to open that company.",
           "Press a sector's name to see only that sector.",
           "Switch the colours between today's change and the distance from the 50-day or 200-day average.",
         ],
-        read: ["If nearly every tile has the same colour, your stock's move probably had little to do with the company itself."],
+        read: [
+          "If nearly every tile has the same colour, your stock's move probably had little to do with the company itself.",
+          "All US means companies listed on a US exchange and worth over $50 million. Some are foreign, such as Toyota. Funds, preferred shares and empty companies that only hold money are left out.",
+          "The map draws the 500 largest that match, so that it stays readable. The table has them all.",
+          "Prices of small companies jump more, and some do not trade every day.",
+        ],
         kind: "real",
         words: ["heatmap", "sector", "treemap"],
         covers: ["Market", "MarketMap"],
@@ -182,7 +188,7 @@ export const CHAPTERS: Chapter[] = [
       {
         id: "screener",
         title: "Filters and saved screens",
-        short: "Filters narrow 500 companies down to the ones you want, by size, price to earnings, moves and more.",
+        short: "Filters narrow about 4,000 companies down to the ones you want, by size, price to earnings, moves and more.",
         how: [
           "Press a filter above the map and choose a step, or type your own range.",
           "Combine as many as you like. If nothing is left, the app names the filter to drop.",
@@ -267,6 +273,29 @@ export const CHAPTERS: Chapter[] = [
         kind: "real",
         words: ["return", "benchmark", "performance"],
         covers: ["Against the market"],
+      },
+      {
+        id: "try-it",
+        title: "Try it",
+        short: "Three graphs to play with: what an investment would have become, whether waiting helped, and where each dollar of sales goes.",
+        why: "Moving a slider yourself teaches more than reading a number.",
+        how: [
+          "If you had invested: drag to a day, or press a button, and type your own amount.",
+          "Does waiting help: drag from 1 day to 5 years, and watch the dots move from orange to blue, or not.",
+          "Where $1 goes: drag through the years to see whether more or less is left as profit.",
+        ],
+        read: [
+          "The orange point is the lowest your money would have been. Ask yourself whether you would have sold there.",
+          "The luckiest and unluckiest days are at least a year ago. Nobody can know them in advance.",
+          "Each dot is one in 100 of the days you could have bought. Blue made money, orange lost it.",
+          "Waiting looks safer here than it is. The last ten years were mostly good ones, and they leave out the crash of 2008.",
+          "Each penny is one cent of a dollar of sales. Pennies beyond the first hundred are a loss.",
+          "Banks and insurers have no penny graph, because they earn from money itself. Funds have none either.",
+        ],
+        kind: "real",
+        words: ["what if", "invest", "$1,000", "holding", "patience", "luck", "profit", "costs", "margin", "interactive"],
+        covers: ["Try it"],
+        open: { to: "/company/AAPL", label: "Try it with Apple" },
       },
       {
         id: "drivers",
@@ -441,25 +470,69 @@ export const CHAPTERS: Chapter[] = [
       {
         id: "add-trades",
         title: "Adding your trades",
-        short: "Type in what you bought and sold, or drop in the CSV file that your broker lets you download.",
+        short: "Type in what you bought and sold, or drop in the Excel or CSV file that your broker lets you download.",
         how: [
           "Open Portfolio, then Trades.",
-          "For a file: you see what was read before anything is saved, and importing it again adds only what is new.",
+          "For a file: choose the account, look through the trades and untick any you do not want. Nothing is saved before you press Add.",
+          "Trades you already have are not ticked, so you can import a newer file from the same broker again and again.",
           "Press Save a copy now and then. The file can be read back in.",
         ],
-        read: ["It covers US stocks and funds in dollars. Cash, options and tax are left out."],
+        read: [
+          "Please check lists trades that may be wrong: much like one you saved, on a day the market was closed, or far from that day's price.",
+          "If a sale has no purchase before it, that stock is not ticked. Add its earlier purchases, or leave it out.",
+          "It covers US stocks and funds, mutual funds, Bitcoin, Ether and gold, in dollars. Options and tax are left out.",
+          "For Bitcoin, Ether and gold, choose them under What. BTC and ETH typed as a ticker are two funds with those names.",
+          "Gold is counted in ounces, at the price of its main US futures contract. A dealer pays a little less for coins and bars.",
+        ],
         kind: "real",
-        words: ["import", "CSV", "broker", "export", "backup", "save a copy"],
+        words: ["import", "Excel", "xlsx", "duplicate", "CSV", "broker", "export", "backup", "save a copy"],
         covers: ["trades"],
         open: { to: "/portfolio?view=trades", label: "Add trades" },
       },
       {
+        id: "other-things",
+        title: "Cash and other things",
+        short: "Cash, bonds, a home and anything else without a price MMI can look up. You type in what it is worth.",
+        how: [
+          "Open Portfolio, then Trades. Under Cash and other things, add it with its value.",
+          "Press Update when the figure changes.",
+        ],
+        read: [
+          "Each is your own figure, shown with its date. After three months it is marked old.",
+          "They are added to what you have in all, but not to your gain, the chart or the comparison with a fund.",
+          "Money-market funds, such as SPAXX or VMFXX, count as cash. For a home, you may want to take off what you still owe.",
+        ],
+        kind: "real",
+        words: ["cash", "savings", "bonds", "property", "house", "money-market fund", "Bitcoin", "gold", "net worth"],
+        open: { to: "/portfolio?view=trades", label: "Add them" },
+      },
+      {
+        id: "accounts",
+        title: "Several accounts",
+        short: "Keep each broker, retirement account or family member apart, and still see everything together.",
+        how: [
+          "Open Portfolio, then Trades. Under Accounts, add one and say whose it is, if not yours.",
+          "Choose the account when you add a trade, a file or cash.",
+          "At the top of the page, choose everything, one person or one account.",
+          "If a broker moved shares, use Move shares to another account. Do not enter a sale.",
+        ],
+        read: [
+          "Moved shares keep their purchase date, cost and dividends, and take them to the new account. So an account's past can include shares from before they arrived.",
+          "The accounts add up to the total.",
+          "Only an empty account can be deleted. This is a view on your own computer: nobody you add gets access.",
+        ],
+        kind: "real",
+        words: ["family", "household", "broker", "retirement", "IRA", "401(k)", "transfer", "move shares"],
+        open: { to: "/portfolio?view=trades", label: "Set up accounts" },
+      },
+      {
         id: "overview",
         title: "Portfolio overview",
-        short: "What your shares are worth, what you gained, and what the same money would be worth in an S&P 500 fund.",
+        short: "What your shares are worth, what you gained, and what the same money would be worth in a fund that follows the market.",
         why: "It answers the question that brokers rarely do: was picking stocks worth it?",
         read: [
           "Ahead or behind compares you with a fund that got the same payments on the same days.",
+          "Under Compare with, choose the S&P 500 (500 large US companies), the NASDAQ (its 100 largest, mostly technology) or the Dow (30 well-known ones). The funds are SPY, QQQ and DIA.",
           "Yearly return counts when you put money in, so it is fair to large and small payments. It appears after one year.",
           "Total gain includes dividends and fees, before tax.",
         ],
@@ -469,6 +542,20 @@ export const CHAPTERS: Chapter[] = [
         open: { to: "/portfolio", label: "Open your portfolio" },
       },
       {
+        id: "whole",
+        title: "Everything together",
+        short: "All you have, divided into stocks, funds, cash, crypto, gold and the rest, with a warning when one thing is a large part.",
+        why: "Most people who lost a fortune had too much in one place.",
+        read: [
+          "A warning appears when one company or gold is a fifth of your money, or crypto a tenth. A fund gets none, because it holds many companies.",
+          "A home is left out of those percentages. It would make everything else look small.",
+          "A warning is a reason to think, not advice to sell.",
+        ],
+        kind: "real",
+        words: ["net worth", "allocation", "asset mix", "concentration", "diversification", "too much in one stock"],
+        open: { to: "/portfolio", label: "See yours" },
+      },
+      {
         id: "falls",
         title: "What if it falls?",
         short: "Takes the shares you own today through the falls of 2008, 2020 and 2022, and shows what you would have lost.",
@@ -476,7 +563,7 @@ export const CHAPTERS: Chapter[] = [
         how: ["Choose a year.", "Look at the dollar amount, and ask whether you would have kept your shares."],
         read: [
           "It uses the real prices from those years, with dividends.",
-          "A company that was not listed yet is marked as an estimate. It follows the S&P 500, by as much as the share usually moves with it.",
+          "What was not there yet, such as Bitcoin in 2008, is marked as an estimate. It follows the S&P 500, by as much as the share usually moves with it.",
           "The next fall will have another cause and will hit other companies.",
         ],
         kind: "estimate",
@@ -528,7 +615,9 @@ export const CHAPTERS: Chapter[] = [
         how: ["Choose the stock and how many shares.", "Read your own reason, and ask whether it is still true."],
         read: [
           "Over a year and A year or less matter for US tax. If waiting a few weeks changes that, it tells you the date.",
-          "The oldest shares count as sold first, as most brokers do unless you choose others.",
+          "The oldest shares count as sold first, as most brokers do unless you choose others. Each account is counted by itself.",
+          "In the US, long-held gold can be taxed more than shares. For mutual funds, many brokers use your average cost.",
+          "In a US retirement account, a sale is usually not taxed. Mark the account as one, and the tax notes change.",
           "It never says whether to sell.",
         ],
         kind: "real",
@@ -714,10 +803,42 @@ export const CHAPTERS: Chapter[] = [
         read: [
           "Each price shows when it is from. An old one is marked as out of date.",
           "Accounts link to the filing they come from, so you can check any of them.",
-          "Your trades, notes and settings stay on the computer that runs MMI. Only tickers are sent out, to look up prices, and your name and email to the SEC.",
+          "Your trades and notes stay on the computer that runs MMI. Your privacy, in this chapter, says what is sent out.",
         ],
-        words: ["Yahoo Finance", "SEC", "delayed", "privacy", "data status"],
+        words: ["Yahoo Finance", "SEC", "delayed", "data status"],
         covers: ["Data status"],
+      },
+      {
+        id: "backups",
+        title: "Backups",
+        short: "MMI copies your trades, cash and other things, notes, practice portfolio, watchlist and saved screens by itself, so that a mistake can be undone.",
+        why: "Years of trades are slow to type in again.",
+        how: [
+          "Open Settings, then Backups. Restore puts one back. What you had is backed up first, so you can go back.",
+          "Choose Save a backup now and then, and move the file to a USB drive. The others are lost if this computer is.",
+          "On a new computer, choose Restore from a file.",
+        ],
+        read: [
+          "One is made each day MMI runs, and one before an import, a deletion, a restore or a new version. The last 10 of each are kept.",
+          "A backup leaves out your SEC contact, your alert keys, and the colours and other choices kept in the browser. Set those up again on a new computer.",
+          "Restoring never sends an old alert again.",
+        ],
+        words: ["restore", "undo", "copy", "USB", "new computer", "lost trades"],
+        covers: ["Backups"],
+        open: { to: "/settings", label: "Open Settings" },
+      },
+      {
+        id: "privacy",
+        title: "Your privacy",
+        short: "Your trades and notes are files on your own computer. MMI has no account, and does not collect how you use it.",
+        read: [
+          "Tickers go to Yahoo Finance to get prices, but never how much you have. Settings, then Privacy, lists everything that is sent.",
+          "Alerts pass through Telegram or your email provider, if you set them up.",
+          "Other accounts on the computer cannot open the files, but whoever signs in as you can.",
+        ],
+        words: ["private", "security", "data", "tracking", "password"],
+        covers: ["Privacy"],
+        open: { to: "/settings", label: "Open Settings" },
       },
       {
         id: "finding",
@@ -752,7 +873,7 @@ export const CHAPTERS: Chapter[] = [
         read: [
           "Nothing here is advice to buy or sell.",
           "Sources can be late or wrong. Before a large decision, check the figure at its source.",
-          "It covers US-listed stocks and funds, in dollars.",
+          "It covers US-listed stocks and funds, in dollars. Your portfolio can also hold mutual funds, Bitcoin, Ether and gold.",
         ],
         words: ["advice", "disclaimer", "limits"],
       },

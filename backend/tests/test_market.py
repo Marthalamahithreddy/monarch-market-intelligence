@@ -1,4 +1,6 @@
+import os
 from datetime import datetime
+from types import SimpleNamespace
 
 import numpy as np
 import pandas as pd
@@ -87,6 +89,106 @@ def test_filters(rows):
     assert run(sectors=["Energy"]) == ["AAA"]
     assert run(ranges={"pe": {"min": None, "max": 40}}) == ["AAA", "BBC"]  # missing P/E does not pass
     assert run(ranges={"pe": {"max": 40}, "change_pct": {"min": 1}}) == ["AAA"]
+
+
+def other(**changes):
+    at = datetime(2026, 12, 22, 16, 0, tzinfo=market.NY).timestamp()
+    return {
+        "regularMarketTime": at,
+        "regularMarketPrice": 10.0,
+        "regularMarketChangePercent": 3.0,
+        "regularMarketVolume": 200,
+        "averageDailyVolume3Month": 100,
+        "marketCap": 1e9,
+        "fiftyDayAverageChangePercent": 0.05,
+        "fiftyTwoWeekHighChangePercent": -0.2,
+        **changes,
+    }
+
+
+def test_the_rest_of_the_market(rows, market_data):
+    old = datetime(2026, 12, 18, 16, 0, tzinfo=market.NY).timestamp()
+    quotes = {
+        **market_data[2],
+        "SML": other(longName="Small Co"),
+        "SML-B": other(longName="Small Co", marketCap=9e8),
+        "SMLLW": other(longName="Small Co", marketCap=1e8),
+        "QUI": other(longName="Quiet Co", marketCap=8e8, regularMarketTime=old),
+        "BIG-PC": other(longName="Big Bank"),
+        "NOCAP": other(longName="No Value", marketCap=None),
+        "SPA": other(longName="Blank Acquisition Corp."),
+        "FND": other(longName="Some Income Trust"),
+        "LAN": other(longName="Some Realty Trust", marketCap=7e8),
+    }
+    kinds = {
+        "SML": ("Energy", "Oil"),
+        "FND": ("Financials", "Capital Markets"),
+        "LAN": ("Real Estate", "Capital Markets"),
+    }
+    listed = pd.DataFrame([(s, *k) for s, k in kinds.items()], columns=["symbol", "sector", "industry"])
+    small, second, quiet, land = screener.build_others(rows, quotes, listed)
+    assert [r["symbol"] for r in (small, second, quiet, land)] == ["SML", "SML-B", "QUI", "LAN"]
+    assert (small["sector"], second["sector"]) == ("Energy", "Other")
+    assert (small["vs_sma50"], small["from_high"], small["rsi14"]) == (5.0, -20.0, None)
+    assert (small["on_map"], second["on_map"]) == (True, False)
+    assert quiet["change_pct"] is None and quiet["rel_volume"] is None  # it did not trade today
+    assert set(small) == set(rows[0])
+
+
+def test_rsi_for_the_rest_of_the_market():
+    days = pd.bdate_range(end="2026-12-21", periods=60)
+    rising, short = np.linspace(8, 9.7, 60), [np.nan] * 55 + [9.0, 9.1, 9.2, 9.3, 9.7]
+    close = pd.DataFrame({"UP": rising, "SPLIT": rising * 10, "NEW": short}, index=days)
+    quotes = {s: other() for s in ("UP", "SPLIT", "NEW", "GONE")}
+    rows = [{"symbol": s, "rsi14": None} for s in quotes]
+    screener.add_rsi(rows, close, quotes)
+    up, split, new, gone = (r["rsi14"] for r in rows)
+    assert up == 100  # it only ever rose
+    assert split is None  # its closes are from before the split, and would look like a crash
+    assert new is None and gone is None
+
+
+def test_closes_come_twenty_companies_at_a_time(monkeypatch, tmp_path):
+    asked, down = [], []
+
+    class Yahoo:
+        def get(self, _, params):
+            if down:
+                raise OSError("down")
+            asked.append(params["symbols"].split(","))
+            bars = {"timestamp": [1766413800, 1766500200], "indicators": {"quote": [{"close": [1.0, None]}]}}
+            result = [{"symbol": s, "response": [bars]} for s in asked[-1]]
+            return SimpleNamespace(raise_for_status=lambda: None, json=lambda: {"spark": {"result": result}})
+
+    monkeypatch.setattr(market, "YfData", Yahoo)
+    monkeypatch.setattr(market, "DATA", tmp_path)
+    symbols = [f"S{n}" for n in range(45)]
+    assert list(market.closes(symbols).columns) == symbols
+    assert sorted(map(len, asked)) == [5, 20, 20]
+    market.closes(symbols)
+    assert len(asked) == 3  # saved until the next close
+    os.utime(tmp_path / "closes.parquet", (0, 0))
+    down.append(True)
+    assert len(market.closes(symbols).columns) == 45  # the saved copy
+
+
+def test_screens_from_before_the_whole_market_stay_with_the_sp500(rows):
+    more = [*rows, {**rows[0], "symbol": "SML", "sp500": False}]
+    assert screener.apply_filters(more, {"sectors": ["Energy"]}) == ["AAA"]
+    assert screener.apply_filters(more, {"sectors": ["Energy"], "scope": "all"}) == ["AAA", "SML"]
+
+
+def test_quotes_with_a_page_missing_are_refused(monkeypatch):
+    def screen(_, size, offset, **__):
+        many = [{"symbol": f"S{n}", "regularMarketPrice": 1.0} for n in range(offset, min(offset + size, 700))]
+        return {"total": 700, "quotes": [] if offset == missing else many}
+
+    monkeypatch.setattr(market.yf, "screen", screen)
+    missing = None
+    assert len(market._fetch_quotes()) == 700
+    missing = 250
+    with pytest.raises(market.DataUnavailable):
+        market._fetch_quotes()
 
 
 def test_screens_report_what_entered_and_left(rows, monkeypatch, tmp_path):

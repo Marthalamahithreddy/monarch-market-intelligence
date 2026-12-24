@@ -6,7 +6,7 @@ Nothing here says whether to sell. The tax lines are the general US rules, and l
 import logging
 from datetime import date, datetime, timedelta
 
-from . import journal, market, portfolio, upcoming, watchlist
+from . import accounts, journal, market, portfolio, upcoming, watchlist
 
 log = logging.getLogger(__name__)
 WASH = timedelta(days=30)  # buying this close to a sale at a loss puts the loss off, before or after it
@@ -22,8 +22,8 @@ def long_from(bought: date) -> date:
         return date(begins.year + 1, 3, 1)
 
 
-def lots(trades: list[dict]) -> list[dict]:
-    """The purchases that are still held, oldest first. Earlier sales used up the oldest shares."""
+def lots(trades: list[dict], least: float = portfolio.DUST) -> list[dict]:
+    """The purchases of one stock that are still held, oldest first. Earlier sales used up the oldest shares."""
     left: list[dict] = []
     for t in trades:
         if t["side"] == "buy":
@@ -31,22 +31,22 @@ def lots(trades: list[dict]) -> list[dict]:
             left.append({"day": date.fromisoformat(t["day"]), "shares": t["shares"], "each": each})
             continue
         gone = t["shares"]
-        while left and gone > portfolio.DUST:
+        while left and gone > least:
             used = min(gone, left[0]["shares"])
             left[0]["shares"] -= used
             gone -= used
-            if left[0]["shares"] < portfolio.DUST:
+            if left[0]["shares"] < least:
                 left.pop(0)
     return left
 
 
-def sale(held: list[dict], shares: float, price: float, today: date) -> dict:
+def sale(held: list[dict], shares: float, price: float, today: date, least: float = portfolio.DUST) -> dict:
     """What selling some of the shares would realise, oldest first, split by how long they were held."""
     parts = {kind: {"shares": 0.0, "cost": 0.0, "value": 0.0} for kind in ("long", "short")}
     left, turns = shares, None
     for lot in held:
         used = min(left, lot["shares"])
-        if used < portfolio.DUST:
+        if used < least:
             break
         left -= used
         over = today >= long_from(lot["day"])
@@ -90,29 +90,57 @@ def _coming(symbol: str, today: date) -> list[dict]:
     return sorted(out, key=lambda c: c["day"])
 
 
-def check(symbol: str, shares: float | None) -> dict:
+def _held(symbol: str, scope: str) -> tuple[list[dict], dict]:
+    """The accounts that still own the stock, the largest first, each with its lots."""
     trades = [t for t in portfolio.saved() if t["symbol"] == symbol]
     if not trades:
-        raise market.DataUnavailable(f"You have no trades in {symbol}.")
-    first = date.fromisoformat(trades[0]["day"])
-    history = portfolio._history(symbol, first)
-    held = lots([portfolio.in_todays_shares(t, history["splits"]) for t in trades])
-    owned = sum(lot["shares"] for lot in held)
-    if owned < portfolio.DUST:
-        raise market.DataUnavailable(f"You no longer own {symbol}.")
-    if shares is not None and not 0 < shares <= owned + portfolio.DUST:
-        raise portfolio.BadTrade(f"You own {owned:,.4f}".rstrip("0").rstrip(".") + f" shares of {symbol}.")
-    quote = watchlist.latest_quote(symbol)
+        raise market.DataUnavailable(f"You have no trades in {portfolio.called(symbol)}.")
+    history = portfolio._history(symbol, date.fromisoformat(trades[0]["day"]))
+    out = []
+    for a in accounts.holding(symbol, scope):
+        left = lots([portfolio.in_todays_shares(t, history["splits"]) for t in a["trades"]], portfolio.dust(symbol))
+        owned = sum(lot["shares"] for lot in left)
+        if owned >= portfolio.dust(symbol):
+            out.append({**{k: a[k] for k in ("id", "name", "retirement")}, "shares": owned, "lots": left})
+    return sorted(out, key=lambda a: a["shares"], reverse=True), history
+
+
+def _count(owned: float, symbol: str) -> str:
+    number = f"{owned:,.8f}".rstrip("0").rstrip(".")
+    name = portfolio.called(symbol)
+    of = {"share": f"shares of {name}", "crypto": name, "gold": "ounces of gold"}
+    return f"{number} {of[portfolio.kind(symbol)]}"
+
+
+def check(symbol: str, shares: float | None, scope: str = "all") -> dict:
+    """For one account, because the oldest shares are counted in each account by itself."""
+    owners, history = _held(symbol, scope)
+    if not owners:
+        raise market.DataUnavailable(f"You no longer own {portfolio.called(symbol)}.")
+    seller = owners[0]
+    held, owned, least = seller["lots"], seller["shares"], portfolio.dust(symbol)
+    if shares is not None and not 0 < shares <= owned + least:
+        where = f" in {seller['name']}" if len(portfolio.names()) > 1 else ""
+        raise portfolio.BadTrade(f"You own {_count(owned, symbol)}{where}.")
+    quote, kind = watchlist.latest_quote(symbol), portfolio.kind(symbol)
     today = datetime.now(market.NY).date()
     spun = [d.date() for d in history["spun"].index if d.date() > held[0]["day"]]
+    result = sale(held, owned if shares is None else min(shares, owned), quote["price"], today, least)
+    # A purchase in any of the accounts counts for the rule about losses.
+    everywhere = [lot["day"] for a in _held(symbol, "all")[0] for lot in a["lots"] if today - lot["day"] <= WASH]
+    result["bought_lately"] = max(everywhere).isoformat() if everywhere else None
     return {
         "symbol": symbol,
-        "name": quote["name"],
+        "name": portfolio.called(symbol) if kind != "share" else quote["name"],
+        "kind": kind,
         "owned": owned,
         "price": quote["price"],
         "price_time": quote["price_time"],
-        "sale": sale(held, owned if shares is None else min(shares, owned), quote["price"], today),
+        "sale": result,
+        "account": seller["id"],
+        "retirement": seller["retirement"],
+        "accounts": [{k: a[k] for k in ("id", "name", "shares")} for a in owners],
         "spun_off": spun[-1].isoformat() if spun else None,
         "reason": next(iter(journal.view(symbol)), None),
-        "coming": _coming(symbol, today),
+        "coming": _coming(symbol, today) if kind == "share" else [],
     }
