@@ -21,6 +21,8 @@ jobs:
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run pytest
+      # Every package must come ready-made for a Mac (Apple chip). This needs no Mac.
+      - run: uv sync --locked --no-dev --no-build --dry-run --python-platform aarch64-apple-darwin
   frontend:
     runs-on: ubuntu-latest
     defaults:
@@ -38,21 +40,22 @@ jobs:
           name: download
           path: MMI.zip
   # What people download, started the way they start it, on computers without uv.
+  # Linux runs the same file as a Mac does. GitHub often has no Mac free, so .github/check-mac.sh does that part.
   start:
     needs: frontend
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
       - uses: actions/download-artifact@v4
         with:
           name: download
-      - if: runner.os == 'macOS'
+      - if: runner.os == 'Linux'
         run: unzip -q MMI.zip
-      - if: runner.os == 'macOS'
+      - if: runner.os == 'Linux'
         run: '"./Monarch Market Intelligence/Start MMI.command" --check < /dev/null'
       - if: runner.os == 'Windows'
         run: Expand-Archive MMI.zip -DestinationPath .
