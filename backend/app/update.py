@@ -39,6 +39,7 @@ STEPS = ("backup", "download", "packages", "trial", "restart")
 restart: Callable[[], None] | None = None  # set by launch.py, which can start another version
 port: int | None = None
 _lock = threading.Lock()
+_folders = threading.Lock()  # held while versions are added or deleted
 _now: dict = {"step": None, "problem": None}
 
 
@@ -191,7 +192,8 @@ def _update() -> None:
 
 def _work() -> None:
     try:
-        _update()
+        with _folders:  # waits until old versions are deleted
+            _update()
     except (CannotUpdate, backup.BackupFailed) as exc:
         _now.update(step=None, problem=str(exc))
     except Exception:
@@ -199,6 +201,15 @@ def _work() -> None:
         _now.update(step=None, problem="The update failed, and nothing was changed. Try again later.")
     finally:
         _lock.release()
+
+
+def tidy() -> None:
+    """Delete old versions, except while an update adds one. Then the next start does it."""
+    if _folders.acquire(blocking=False):
+        try:
+            versions.tidy(ROOT)
+        finally:
+            _folders.release()
 
 
 def start() -> None:

@@ -1,6 +1,7 @@
 import hashlib
 import io
 import json
+import time
 import zipfile
 from types import SimpleNamespace
 
@@ -220,6 +221,31 @@ def test_only_old_updates_are_deleted(home):
     versions.tidy(versions.current())
     assert {p.name for p in versions.FOLDER.iterdir()} == {"2.2.0", "2.3.0", "mine", "current.json"}
     assert versions.of(home) == "2.0.0"
+
+
+def test_the_clean_up_after_a_start_never_deletes_an_update_being_made(home, github, monkeypatch):
+    """Pressing Update right after a start once lost the new version while it was tried. GitHub's Linux found it."""
+    make(versions.FOLDER / "2.0.5", "2.0.5")  # an old try
+    monkeypatch.setattr(update, "_trial", lambda root: update.tidy())
+    update._lock.acquire()
+    update._work()
+    assert update.view()["problem"] is None and versions.state()["version"] == "2.1.0"
+    assert (versions.FOLDER / "2.0.5").exists()  # left for the next start
+    versions.save(version=None)
+    update.tidy()
+    assert not any(versions.FOLDER.glob("2.*"))
+
+
+def test_an_update_waits_until_the_clean_up_is_over(home, github):
+    with update._folders:
+        update.start()
+        time.sleep(0.2)
+        assert not github.ran and not (versions.FOLDER / "2.1.0").exists()
+    for _ in range(100):
+        if versions.state()["version"]:
+            break
+        time.sleep(0.05)
+    assert versions.state()["version"] == "2.1.0"
 
 
 def test_what_the_starter_needs_is_in_the_download():

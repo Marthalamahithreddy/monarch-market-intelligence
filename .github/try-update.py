@@ -20,6 +20,7 @@ import sys
 import tempfile
 import threading
 import time
+import traceback
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -267,7 +268,10 @@ def main() -> None:
 
         (bad if HALF == "bad" else good)(copy, offer, said, trades, folder)
     except BaseException:
-        print(copy.log.read_text()[-4000:], ask("update"), copy.state(), sep="\n")
+        seen = "\n".join([traceback.format_exc(), copy.log.read_text(errors="replace")[-3000:], f"{ask('update')}", f"{copy.state()}"])
+        print(seen)
+        if os.environ.get("GITHUB_ACTIONS"):  # shown on the page of the run, where the full log needs a sign-in
+            print("::error title=Update rehearsal::" + seen.replace("%", "%25").replace("\r", "").replace("\n", "%0A"), flush=True)
         raise
     finally:
         copy.stop()

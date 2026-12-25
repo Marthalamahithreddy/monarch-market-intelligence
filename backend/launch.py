@@ -73,7 +73,9 @@ def open_when_ready(url: str, again: bool) -> None:
     print(f"\n  MMI is open in your browser at {url}\n  Keep this window open. Close it to stop MMI.\n", flush=True)
     if not again:  # after an update, the page that is open finds the new version by itself
         webbrowser.open(url)
-    versions.tidy(ROOT)
+    from app import update
+
+    update.tidy()
 
 
 def check(url: str, server) -> None:
