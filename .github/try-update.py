@@ -172,7 +172,9 @@ def bad(copy: Copy, offer, said, trades, folder: Path) -> None:
     said("a damaged download is refused")
 
     offer("90.0.1", ("backend/app/main.py", "import asyncio\n", "import asyncio\nraise SystemExit(1)\n"))
+    began = time.monotonic()
     steps = copy.update()
+    assert time.monotonic() - began < 240, "it hung, and was not refused for its fault"
     assert version() == "90.0.0" and "did not start" in ask("update")["problem"] and copy.folders() == set()
     assert "restart" not in steps and copy.state().get("version") is None
     said("a version that does not start is found out before switching")

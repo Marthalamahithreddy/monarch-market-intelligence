@@ -1,6 +1,8 @@
 import hashlib
 import io
 import json
+import os
+import sys
 import time
 import zipfile
 from types import SimpleNamespace
@@ -164,6 +166,20 @@ def test_the_trial_gets_a_copy_of_the_data_and_no_keys(home, github, monkeypatch
         assert "secret" not in env.values() and "VIRTUAL_ENV" not in env
     env = github.ran[-1][1]
     assert env["MMI_DATA"] == env["MMI_HOME"] and str(home) not in env["MMI_DATA"]
+
+
+def test_what_an_update_runs_does_not_share_the_input_of_mmi(home):
+    """On Windows, a program that shares it hangs, because launch.py is reading it."""
+    ours, starter = os.pipe()  # stays open and says nothing, as from launch.py
+    before = os.dup(0)
+    os.dup2(ours, 0)
+    try:
+        command = [sys.executable, "-c", "import sys; sys.stdin.read()"]
+        update._run(command, home, dict(os.environ), 10, "It waited for an input.")
+    finally:
+        os.dup2(before, 0)
+        for end in (ours, starter, before):
+            os.close(end)
 
 
 def test_a_copy_that_cannot_update_says_why(home, monkeypatch):

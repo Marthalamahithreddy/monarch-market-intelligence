@@ -135,12 +135,21 @@ def _unpack(content: bytes, version: str) -> Path:
 
 
 def _run(command: list[str], root: Path, env: dict[str, str], seconds: int, problem: str) -> None:
+    # An input of its own: launch.py is reading MMI's, and on Windows a program that shares it hangs at its start.
     quiet = {"creationflags": subprocess.CREATE_NO_WINDOW} if sys.platform == "win32" else {}
     try:
         done = subprocess.run(
-            command, cwd=root / "backend", env=env, timeout=seconds, capture_output=True, text=True, **quiet
+            command,
+            cwd=root / "backend",
+            env=env,
+            timeout=seconds,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            **quiet,
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
+        log.warning("%s %s", problem, exc)
         raise CannotUpdate(problem) from exc
     if done.returncode:
         log.warning("%s\n%s", problem, (done.stdout + done.stderr)[-3000:])
