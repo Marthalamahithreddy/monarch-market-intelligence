@@ -1,7 +1,16 @@
 # Changelog
 
-## Unreleased
+## v1.9.0
 
+- **What your funds cost:** under Portfolio, then Risk, see the yearly fee of each fund you own in dollars, what it could add up to over 10 and 20 years, and which of your funds hold mostly the same companies.
+- **Where should new money go?** Under Portfolio, then Buying, choose the mix you want and type an amount. MMI shows how to split it to come closer without selling. It never suggests the mix.
+- **Your year:** one page for each calendar year with your gain, what it came from, your dividends and your sales, next to the same money in an S&P 500 fund. Print it or save it as a PDF.
+- **A note when a new version is out.** Once a day, MMI asks GitHub for the number of the newest version. Nothing about you is sent and nothing is installed by itself. You can turn it off in Settings, under Updates.
+- **Smaller download:** about 130 MB instead of 300 MB, and MMI starts with less memory. The strategy tester now runs on MMI's own code, with the same results as before, and the list of companies is read directly.
+- **Less memory and disk space:** opening many companies now takes about half the memory, because MMI reads only the page it needs from each SEC filing instead of everything sent with it.
+- **Faster start.** While the US market is closed, MMI shows the prices it already saved instead of downloading the same ones again. The Market page opens in under half a second instead of five, and the portfolio in under two instead of four. The search box is ready sooner too.
+- **A limit on saved files:** copies of SEC files now take 300 MB at most, and the oldest go first. Settings shows how much they take and can clear them. Your trades, notes and settings are never touched.
+- **Fixes:** an auditor whose firm merged into another is no longer shown as having resigned, and a first start no longer stumbles over a locked file of the price library.
 - **Intel Macs:** Start MMI now says that it needs a Mac with an Apple chip, instead of failing halfway.
 
 ## v1.8.0

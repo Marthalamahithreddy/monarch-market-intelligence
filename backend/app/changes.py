@@ -14,6 +14,7 @@ from difflib import SequenceMatcher
 from . import feeds, market
 from .cache import ttl_cache
 from .config import DATA, sec_identity
+from .filed import let_go
 from .financials import filing_url, financials
 
 log = logging.getLogger(__name__)
@@ -325,6 +326,7 @@ def _compare(company, form: str, now, before, extra: list) -> dict:
     }
     SAVED.mkdir(exist_ok=True)
     path.write_text(json.dumps(result))
+    let_go()
     return result
 
 

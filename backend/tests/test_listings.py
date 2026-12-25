@@ -1,4 +1,6 @@
+import gzip
 from datetime import date
+from types import SimpleNamespace
 
 import pandas as pd
 import pytest
@@ -61,6 +63,48 @@ def test_a_new_company_has_both_filings():
         date(2026, 10, 1),
     )
     assert [(c["cik"], c["filed"]) for c in found] == [(4, "2026-11-09"), (1, "2026-11-03")]
+
+
+INDEX = b"""Description:           Master Index of EDGAR Dissemination Feed by Form Type
+
+Form Type   Company Name                                                  CIK         Date Filed  File Name
+---------------------------------------------------------------------------------------------------------------
+10-K        Old Co                                                        11          2026-10-02  edgar/data/11/0000000011-26-000001.txt
+424B4       New  Co, Inc.                                                 12          2026-10-05  edgar/data/12/0000000012-26-000002.txt
+424B4/A     Fixed Co                                                      13          2026-10-05  edgar/data/13/0000000013-26-000003.txt
+424B45      Odd Co                                                        14          2026-10-05  edgar/data/14/0000000014-26-000004.txt
+8-A12B      Caf\xe9 Co                                                       15          2026-10-06  edgar/data/15/0000000015-26-000005.txt
+8-A12B/A    Late Co                                                       16          2026-10-06  edgar/data/16/0000000016-26-000006.txt
+"""  # noqa: E501
+
+
+def test_only_the_wanted_lines_of_the_long_list_are_kept():
+    rows = listings.read_index(gzip.compress(INDEX), ("424B4", "8-A12B"))
+    assert rows.to_numpy().tolist() == [
+        ["424B4", "New Co, Inc.", 12, "2026-10-05", "0000000012-26-000002"],
+        ["8-A12B", "Caf\xe9 Co", 15, "2026-10-06", "0000000015-26-000005"],
+    ]
+
+
+@pytest.mark.parametrize("answer", [b"", gzip.compress(b""), b"not a packed file"])
+def test_a_list_that_cannot_be_read_is_asked_for_the_other_way(monkeypatch, answer):
+    import edgar
+    from edgar import httprequests
+
+    table = pd.DataFrame({"form": ["424B4"], "cik": [1]})
+    monkeypatch.setattr(httprequests, "get_with_retry", lambda _: SimpleNamespace(status_code=200, content=answer))
+    monkeypatch.setattr(httprequests, "inspect_response", lambda _: None)
+
+    class Found:
+        data = SimpleNamespace(to_pandas=lambda: table)
+
+        def __len__(self):
+            return 1
+
+    monkeypatch.setattr(edgar, "get_filings", lambda **_: Found())
+    assert listings._quarter(2026, 4) is table
+    monkeypatch.setattr(edgar, "get_filings", lambda **_: None)
+    assert listings._quarter(2026, 4).empty
 
 
 @pytest.mark.parametrize(

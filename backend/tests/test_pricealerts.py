@@ -1,3 +1,5 @@
+import os
+
 import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
@@ -179,7 +181,8 @@ def test_new_companies_are_added_and_warrants_are_not(monkeypatch, tmp_path):
     assert [i["symbol"] for i in everything["items"]] == ["VOO", "AAPL", "BRK-B", "NEWCO", "RITE"]
     assert everything["items"][3]["name"] == "New Co, Inc." and not everything["more"]
     assert market.browse("", 2)["more"] and market.search("brk.b")[0]["symbol"] == "BRK-B"
-    # Without the internet, the last copy is used.
+    # Without the internet, the last copy is used, however old.
+    os.utime(tmp_path / "listed.parquet", (0, 0))
     monkeypatch.setattr(market.requests, "get", lambda *_, **__: 1 / 0)
     market.tickers.clear()
     assert len(market.tickers()) == 5 and not feeds.status()[0]["working"]

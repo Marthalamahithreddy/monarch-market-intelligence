@@ -221,6 +221,12 @@ def large(holdings: list[dict], things: list[dict]) -> list[dict]:
     return sorted((f for f in out if f["weight"] >= LARGE[f["group"]]), key=lambda f: -f["weight"])
 
 
+def whole(scope: str) -> list[dict] | None:
+    """`split` for a scope on its own. None while a price is missing."""
+    out = portfolio.overview(portfolio.work_out(trades(scope)))
+    return split(out["holdings"], own.saved(within(scope))) if out["complete"] else None
+
+
 def view(scope: str = "all", against: str = "sp500") -> dict:
     ids, accounts = within(scope), saved()
     out = portfolio.view(trades(scope), against)

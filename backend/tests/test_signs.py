@@ -102,6 +102,11 @@ def test_a_notice_that_points_to_the_deal_is_read_with_it():
             "public companies.",
             "stopped",
         ),
+        (
+            "The Committee dismissed Marcum LLP on June 20. On June 30, 2024, the audit practice of Matsuura was "
+            "combined in a transaction with GuzmanGray. On July 19, 2024, Matsuura resigned as auditors.",
+            "merged",
+        ),
         ("The Company was told that Hudgens CPA had ceased operations, so it resigned as the auditor.", "stopped"),
         # The company closing, or losing this one auditor, is not the audit firm closing.
         ("The Company ceased operations in May. KPMG LLP then resigned as the auditor.", "resigned"),
@@ -261,3 +266,36 @@ def test_signs_that_could_not_be_checked_are_reported(followed, monkeypatch):
 
 def test_old_signs_are_not_news(followed):
     assert signs.since("OWN", (date.today() + timedelta(days=1)).isoformat()) == []
+
+
+WRAPPED = b"<DOCUMENT>\n<TYPE>8-K\n<SEQUENCE>1\n<FILENAME>a.htm\n<TEXT>\n%s\n</TEXT>\n</DOCUMENT>\n"
+
+
+@pytest.mark.parametrize(
+    ("name", "answer", "alone"),
+    [
+        ("a.htm", WRAPPED % (b"<p>Words</p>" * 40), True),
+        ("a.htm", b"<p>Words</p>" * 40, True),
+        ("a.htm", WRAPPED % b"", False),  # an empty page
+        ("a.htm", None, False),  # no answer
+        ("a.pdf", b"%PDF" * 200, False),
+        (None, b"", False),
+    ],
+)
+def test_the_main_page_is_read_alone_or_else_the_whole_filing(monkeypatch, name, answer, alone):
+    from edgar import httprequests
+
+    asked = []
+
+    def get(url):
+        asked.append(url)
+        if answer is None:
+            raise OSError("no network")
+        return SimpleNamespace(status_code=200, content=answer)
+
+    monkeypatch.setattr(httprequests, "get_with_retry", get)
+    filing = SimpleNamespace(cik=7, accession_no="0000000007-26-000001", primary_document=name, html=lambda: "whole")
+    text = filed.page_of(filing)
+    assert text.strip() == "<p>Words</p>" * 40 if alone else text == "whole"
+    page = "https://www.sec.gov/Archives/edgar/data/7/000000000726000001/a.htm"
+    assert asked == ([page] if name == "a.htm" else [])

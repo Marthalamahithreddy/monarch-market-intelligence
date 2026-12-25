@@ -25,7 +25,7 @@ else
     [ -x "$UV" ] || stop "uv could not be set up. Check your internet connection and try again."
   fi
 fi
-echo "  Setting up. The first time downloads about 300 MB, so it can take a few minutes."
+echo "  Setting up. The first time downloads about 130 MB, so it can take a few minutes."
 cd backend || exit 1
 "$UV" sync --locked --no-dev || stop "MMI could not be set up. Check your internet connection and try again."
 "$UV" run --no-sync python launch.py "$@" || stop "MMI stopped. The lines above say why."

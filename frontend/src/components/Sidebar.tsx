@@ -25,7 +25,7 @@ const SITE_PAGES = [
 const PAGES = SITE ? SITE_PAGES : APP_PAGES;
 const FINDABLE = [
   ...PAGES,
-  ...(SITE ? [] : [{ to: "/practice/test", full: "Test an idea" }, { to: "/practice/rules", full: "Your rules" }, { to: "/alerts", full: "Alerts" }, CHANGES]),
+  ...(SITE ? [] : [{ to: "/practice/test", full: "Test an idea" }, { to: "/practice/rules", full: "Your rules" }, { to: "/portfolio/year", full: "Your year" }, { to: "/alerts", full: "Alerts" }, CHANGES]),
   { to: "/settings", full: "Settings" },
   { to: "/guide", full: "Guide" },
   { to: "/name", full: "Why Monarch" },

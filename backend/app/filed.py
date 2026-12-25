@@ -17,7 +17,7 @@ from .config import DATA
 
 log = logging.getLogger(__name__)
 DB = DATA / "filings.db"
-VERSION = 2  # raise this when the rules change, so saved answers are worked out again
+VERSION = 3  # raise this when the rules change, so saved answers are worked out again
 
 ITEMS_8K = {
     "1.01": "Signed a major agreement",
@@ -76,6 +76,43 @@ def plain(page: str) -> str:
     page = " ".join(page.split())
     # Defined terms leave gaps, such as (the “ Company ”).
     return re.sub(r"“ (?=\w)", "“", re.sub(r"(?<=\w) ”", "”", page))
+
+
+WRAPPER = re.compile(rb"\s*<DOCUMENT>.{0,3000}?<TEXT>\n?", re.S)
+
+
+def let_go() -> None:
+    """edgartools keeps the last four filings it read, with everything sent with them. MMI saves what it needs."""
+    from edgar import Filing
+
+    if forget := getattr(Filing.html, "cache_clear", None):
+        forget()
+
+
+def page_of(filing) -> str:
+    """The main document of a filing.
+
+    edgartools downloads everything that was sent with it, often 50 MB, and keeps the last four in memory. So the one
+    page is asked for by itself. Whenever that is not possible, edgartools does it.
+    """
+    name = str(getattr(filing, "primary_document", None) or "")
+    if name.lower().endswith((".htm", ".html")):
+        try:
+            from edgar.httprequests import get_with_retry, inspect_response
+
+            answer = get_with_retry(filing_url(filing.cik, filing.accession_no).rsplit("/", 1)[0] + "/" + name)
+            inspect_response(answer)
+            body = answer.content
+            if start := WRAPPER.match(body):
+                body = body[start.end() :].rpartition(b"</TEXT>")[0]
+            if len(body) > 300:
+                return body.decode(errors="replace")
+        except Exception:
+            log.warning("The page of %s could not be read by itself", filing.accession_no, exc_info=True)
+    try:
+        return filing.html() or ""
+    finally:
+        let_go()
 
 
 HEADING = re.compile(
@@ -164,6 +201,7 @@ MERGED = re.compile(
     rf"(?i)(?:acquired|acquisition of|merged|merger|combined|joined)\b[^.]{{0,160}}"
     rf"\b(?:{FIRM}|attest\w*|audit practice)"
     rf"|\b{FIRM}\b[^.]{{0,100}}(?:acquired|merged|combined with|joined)\b"
+    r"|\b(?:audit|attest) practice\b[^.]{0,60}\b(?:was|were) (?:acquired|merged|combined)\b"
 )
 # The firm closed, or gave up auditing public companies at all. That says nothing about this company.
 STOPPED = re.compile(
@@ -334,7 +372,7 @@ def understand(filing) -> dict | None:
     if row:
         return json.loads(row[0])
     try:
-        text = plain(filing.html() or "")
+        text = plain(page_of(filing))
         if len(text) < 300:
             raise ValueError("the filing is empty")
     except Exception:

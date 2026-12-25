@@ -1,6 +1,6 @@
 #!/bin/sh
 # Starts the download on this Mac as a new user would: no uv, an empty home folder, and none of your own data.
-# Run it before a release, after `bun run build` and a commit. It takes a few minutes and downloads about 300 MB.
+# Run it before a release, after `bun run build` and a commit. It takes a few minutes and downloads about 130 MB.
 set -e
 cd "$(dirname "$0")/.."
 ./.github/make-download.sh

@@ -5,6 +5,7 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter, HashRouter, Link, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { Loading } from "./components/Bits";
 import { TopLine } from "./components/Clocks";
+import { NewVersion } from "./components/NewVersion";
 import { SetupNote } from "./components/SetupNote";
 import { Sidebar } from "./components/Sidebar";
 import { WatchProvider } from "./lib/watch";
@@ -33,6 +34,7 @@ const Practice = site ? GetApp : lazy(() => import("./pages/Practice").then((m) 
 const Rules = site ? GetApp : lazy(() => import("./pages/Rules").then((m) => ({ default: m.Rules })));
 const Status = site ? GetApp : lazy(() => import("./pages/Status").then((m) => ({ default: m.Status })));
 const Tester = site ? GetApp : lazy(() => import("./pages/Tester").then((m) => ({ default: m.Tester })));
+const Year = site ? GetApp : lazy(() => import("./pages/Year").then((m) => ({ default: m.Year })));
 const Watchlist = site ? GetApp : lazy(() => import("./pages/Watchlist").then((m) => ({ default: m.Watchlist })));
 
 // A static host cannot answer addresses like /company/AAPL, so the website keeps the page after a #.
@@ -86,7 +88,10 @@ function App() {
               Real company accounts, no share prices. <Link to="/get">Get the live app, free</Link>
             </p>
           ) : (
-            <SetupNote />
+            <>
+              <NewVersion />
+              <SetupNote />
+            </>
           )}
           <TopLine />
           <main id="main" tabIndex={-1}>
@@ -97,6 +102,7 @@ function App() {
                 <Route path="/watchlist" element={<Watchlist />} />
                 <Route path="/alerts" element={<Alerts />} />
                 <Route path="/portfolio" element={<Portfolio />} />
+                <Route path="/portfolio/year" element={<Year />} />
                 <Route path="/practice" element={<Practice />} />
                 <Route path="/practice/rules" element={<Rules />} />
                 <Route path="/practice/test" element={<Tester />} />

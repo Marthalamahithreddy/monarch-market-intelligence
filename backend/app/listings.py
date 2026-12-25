@@ -5,6 +5,8 @@ A company that sells its first shares files a final prospectus (424B4 or 424B1) 
 traded before. So are funds, and shell companies with no business, which exist only to buy one.
 """
 
+import gzip
+import io
 import json
 import logging
 import re
@@ -17,7 +19,7 @@ import yfinance as yf
 from . import feeds, market
 from .cache import ttl_cache
 from .config import sec_identity
-from .filed import plain
+from .filed import page_of, plain
 from .financials import filing_url
 
 log = logging.getLogger(__name__)
@@ -77,14 +79,46 @@ def candidates(table: pd.DataFrame, since: date) -> list[dict]:
     ]
 
 
-def _filings(since: date, until: date) -> pd.DataFrame:
-    import edgar
+def read_index(packed: bytes, forms: tuple[str, ...]) -> pd.DataFrame:
+    """The filings of these forms from the SEC's list of a whole quarter.
 
-    quarters = pd.period_range(since, until, freq="Q")
-    forms = [*PROSPECTUS, "8-A12B"]
-    # One quarter at a time: edgartools cannot join two with the current version of pyarrow.
-    found = [edgar.get_filings(year=q.year, quarter=q.quarter, form=forms, amendments=False) for q in quarters]
-    parts = [f.data.to_pandas() for f in found if f is not None and len(f)]
+    The list has about 300,000 lines, so it is unpacked one line at a time and only the wanted ones are kept.
+    """
+    starts = tuple(f"{f} ".encode() for f in forms)
+    rows = []
+    with gzip.open(io.BytesIO(packed)) as lines:
+        for line in lines:
+            if line.startswith(starts):
+                try:
+                    text = line.decode()
+                except UnicodeDecodeError:
+                    text = line.decode("latin-1")
+                # A company's name can hold wide gaps itself. The three columns after it cannot.
+                form, *name, cik, day, path = re.split(" {2,}", text.strip())
+                rows.append((form, " ".join(name), int(cik), day, path[-24:-4]))
+    return pd.DataFrame(rows, columns=["form", "company", "cik", "filing_date", "accession_number"])
+
+
+def _quarter(year: int, quarter: int) -> pd.DataFrame:
+    import edgar
+    from edgar.httprequests import get_with_retry, inspect_response
+
+    forms = (*PROSPECTUS, "8-A12B")
+    try:
+        answer = get_with_retry(f"https://www.sec.gov/Archives/edgar/full-index/{year}/QTR{quarter}/form.gz")
+        inspect_response(answer)
+        found = read_index(answer.content, forms)
+        if len(found):
+            return found
+    except Exception:
+        log.warning("The SEC's list for %s Q%s could not be read directly", year, quarter, exc_info=True)
+    # edgartools takes far more memory, but knows what to do when a quarter has just begun or its list is empty.
+    filings = edgar.get_filings(year=year, quarter=quarter, form=list(forms), amendments=False)
+    return filings.data.to_pandas() if filings is not None and len(filings) else read_index(gzip.compress(b""), forms)
+
+
+def _filings(since: date, until: date) -> pd.DataFrame:
+    parts = [p for q in pd.period_range(since, until, freq="Q") if len(p := _quarter(q.year, q.quarter))]
     if not parts:
         raise market.DataUnavailable("the SEC's list of filings is empty")
     return pd.concat(parts)
@@ -106,7 +140,7 @@ def _judge(c: dict) -> dict:
     if any(f.form in REPORTS and str(f.filing_date) < before for f in listed):
         return out | {"kind": "traded"}
     filing = next(f for f in listed if f.accession_no == c["id"])
-    return out | read(plain(filing.html() or ""))
+    return out | read(plain(page_of(filing)))
 
 
 def _fetch(known: dict) -> dict:

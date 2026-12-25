@@ -3,6 +3,7 @@
 import logging
 import math
 import re
+from concurrent.futures import ThreadPoolExecutor
 
 import pandas as pd
 
@@ -117,7 +118,9 @@ def build_others(rows: list[dict], quotes: dict[str, dict], listed: pd.DataFrame
 def add_rsi(rows: list[dict], close: pd.DataFrame, quotes: dict[str, dict]) -> None:
     """Fill in the RSI from daily closes that end with the latest quote."""
     latest = market.with_latest_quotes({"Close": close}, quotes)["Close"].ffill(limit=3)
-    values = rsi(latest).iloc[-1]
+    values = {}
+    for start in range(0, latest.shape[1], 500):  # a few at a time, because each needs many tables of this size
+        values |= rsi(latest.iloc[:, start : start + 500]).iloc[-1].to_dict()
     for row in rows:
         symbol = row["symbol"]
         if symbol in close.columns and not _split_since(close[symbol].dropna(), quotes.get(symbol, {})):
@@ -140,8 +143,10 @@ def _percent(share: float | None) -> float | None:
 @ttl_cache(5 * 60)
 def snapshot() -> dict:
     """`rows` are the S&P 500, which comparisons elsewhere rely on. `others` are the rest of the market."""
-    latest = market.quotes()
-    hist = market.with_latest_quotes(market.history(), latest)
+    with ThreadPoolExecutor(1) as pool:  # both can wait for the internet
+        coming = pool.submit(market.history)
+        latest = market.quotes()
+        hist = market.with_latest_quotes(coming.result(), latest)
     rows = build_rows(market.members(), hist, latest)
     try:
         others = build_others(rows, latest, market.directory())

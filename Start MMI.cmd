@@ -16,7 +16,7 @@ if not exist "%UV%" (
   goto failed
 )
 :ready
-echo   Setting up. The first time downloads about 300 MB, so it can take a few minutes.
+echo   Setting up. The first time downloads about 130 MB, so it can take a few minutes.
 cd backend
 "%UV%" sync --locked --no-dev
 if errorlevel 1 (

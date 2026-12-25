@@ -3,7 +3,7 @@ import { percent } from "../lib/format";
 import { Help } from "./Help";
 import { dollars } from "./Owned";
 
-const GROUPS: Record<Group, string> = {
+export const GROUPS: Record<Group, string> = {
   stock: "Stocks",
   fund: "Funds",
   cash: "Cash",

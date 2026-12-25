@@ -1,11 +1,13 @@
 import { type CSSProperties, useEffect, useState } from "react";
-import { NavLink, useSearchParams } from "react-router-dom";
+import { Link, NavLink, useSearchParams } from "react-router-dom";
 import { type Into, ManageAccounts, Parts, PickAccount, ShowAccounts, Ticker, TODAY } from "../components/Accounts";
 import { Failed } from "../components/Bits";
 import { EditThings, Things } from "../components/Things";
+import { FundCosts } from "../components/FundCosts";
 import { Falls } from "../components/Falls";
 import { ImportFile } from "../components/ImportFile";
 import { Income } from "../components/Income";
+import { NewMoney } from "../components/NewMoney";
 import { Curve, dollars, Gain, Holdings, Spread, Trades } from "../components/Owned";
 import { ReallyOwned } from "../components/ReallyOwned";
 import { Reason } from "../components/Reason";
@@ -161,16 +163,17 @@ function AddTrade({ done, accounts, into, setInto }: { done: () => void } & Into
   );
 }
 
-const VIEWS = { overview: "Overview", risk: "Risk", dividends: "Dividends", selling: "Selling", trades: "Trades" };
+const VIEWS = { overview: "Overview", risk: "Risk", dividends: "Dividends", buying: "Buying", selling: "Selling", trades: "Trades" };
 type View = keyof typeof VIEWS;
 
 function Views({ view, link }: { view: View; link: (view: View) => string }) {
   const keys = Object.keys(VIEWS) as View[];
+  const at = keys.indexOf(view);
   return (
     <nav
       className="segments views"
       aria-label="Parts of your portfolio"
-      style={{ "--n": keys.length, "--i": keys.indexOf(view) } as CSSProperties}
+      style={{ "--n": keys.length, "--i": at, "--col": at % 3, "--row": Math.floor(at / 3) } as CSSProperties}
     >
       {keys.map((k) => (
         <NavLink key={k} to={link(k)} aria-current={k === view ? "page" : undefined}>
@@ -271,6 +274,13 @@ export function Portfolio() {
             }}
           />
           <Curve curve={data.curve} name={data.market?.name} />
+          {!untraded && (
+            <p>
+              <Link to={shown === "all" ? "/portfolio/year" : `/portfolio/year?in=${encodeURIComponent(shown)}`}>
+                Your year on one page, to read or print
+              </Link>
+            </p>
+          )}
           <Whole data={data} />
           <Parts data={data} link={(of) => link("overview", of)} />
           <Holdings rows={data.holdings} />
@@ -291,10 +301,12 @@ export function Portfolio() {
         <>
           <Falls holdings={data.holdings} scope={shown} />
           <ReallyOwned path={`/portfolio/inside?in=${encodeURIComponent(shown)}`} holdings={data.holdings} of="your investments" />
+          <FundCosts holdings={data.holdings} scope={shown} />
           <Spread data={data} warnings={data.large.map(warning)} />
         </>
       )}
       {on("dividends") && <Income holdings={data.holdings} scope={shown} />}
+      {on("buying") && !empty && <NewMoney key={shown} scope={shown} />}
       {on("selling") && data.holdings.length > 0 && (
         <>
           <SellCheck key={shown} holdings={data.holdings} scope={shown} />
@@ -310,7 +322,7 @@ export function Portfolio() {
           </section>
         </>
       )}
-      {!empty && !data.holdings.length && view !== "overview" && view !== "trades" && (
+      {!empty && !data.holdings.length && view !== "overview" && view !== "buying" && view !== "trades" && (
         <p>This is about shares and other things with a price, and you own none now.</p>
       )}
       {on("trades") && (

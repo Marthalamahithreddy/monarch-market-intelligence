@@ -9,7 +9,7 @@ See what moves a stock, what it could return and why that may be wrong, what a c
 ## Get the live app
 
 1. Download [**MMI.zip**](https://github.com/Marthalamahithreddy/monarch-market-intelligence/releases/latest/download/MMI.zip) for a Mac with an Apple chip (M1 or newer) or for Windows, and unzip it.
-2. Double-click **Start MMI**. The first time, it downloads about 300 MB and takes a few minutes. Then it opens in your browser.
+2. Double-click **Start MMI**. The first time, it downloads about 130 MB and takes a few minutes. Then it opens in your browser.
 3. Add your name and email when the app asks. The SEC wants a contact from every program that reads its filings, and it is the only one to receive them.
 
 There is no account to create and no key to buy. Your trades and notes stay on your computer, outside the downloaded folder, so a newer copy finds them again.
@@ -22,7 +22,7 @@ There is no account to create and no key to buy. Your trades and notes stay on y
 |---|---|---|
 | **Real** | Prices, company accounts, filings and your own trades | No mark. Accounts link to their filing |
 | **Your own figure** | Cash, bonds, a home and other things you type in | Its date, and "old" after three months |
-| **Estimate** | Outlook, What if it falls, What you really own, coming dividends and dates | A dashed mark: estimate or expected |
+| **Estimate** | Outlook, What if it falls, What you really own, what fund fees add up to, coming dividends and dates | A dashed mark: estimate or expected |
 | **Pretend money** | The Practice page only, at real prices | "Pretend money" beside its title |
 
 ![Market map of the largest US-listed companies, coloured by today's change](docs/mmi-market.png)
@@ -111,6 +111,18 @@ The market map borrows the monarch's wing: cells of colour that shrink to small 
 
 ![An example portfolio in the 2020 crash](docs/mmi-falls.png)
 
+**What your funds cost.** The yearly fee of each fund you own in dollars, and how much less you may have after 10 or 20 years because of it. It also names funds you own that hold mostly the same companies.
+
+![The fees of three example funds, and which of them are almost the same](docs/mmi-costs.png)
+
+**Where should new money go?** Choose how you want your money divided, such as 60% funds and 30% stocks, and type an amount. MMI shows how to split it to come closer to that mix without selling anything. The mix is your own choice, and MMI never suggests one.
+
+![New money divided to come closer to a chosen mix](docs/mmi-buying.png)
+
+**Your year.** One page for each calendar year: what you gained, which holdings it came from, your dividends, and your sales split by how long you held the shares. Beside it stands what the same money would have gained in an S&P 500 fund. It prints on paper or as a PDF.
+
+![An example year on one page](docs/mmi-year.png)
+
 **Dividend calendar.** What your shares should pay you over the next year, month by month, with announced payments told apart from expected ones.
 
 **Sell check.** Before you sell: your gain, which shares are held for over a year, the dates coming up, and the reason you wrote when you bought. It never says whether to sell.
@@ -157,6 +169,10 @@ You need [uv](https://docs.astral.sh/uv/) and [Bun](https://bun.sh).
 
 Add your SEC contact in Settings, or copy `.env.example` to `.env` and put it there. Without one, the app uses Yahoo Finance's shorter history and says so. A copy made with git keeps its trades and notes in its own `data` folder. A downloaded one keeps them in `~/Library/Application Support/MMI` on a Mac and `%LOCALAPPDATA%\MMI` on Windows.
 
+### Updates
+
+Once a day, MMI asks GitHub for the number of the newest version, and a note at the top says when there is one. Nothing about you is sent, and nothing is installed by itself. You can turn it off in Settings, under Updates.
+
 ### Alerts when the browser is closed
 
 Copy `.env.example` to `.env`, in the app's folder or in the folder with your trades, and add the Telegram or email settings. While the app is running, it checks prices you set every 3 minutes and everything else every 15. To get alerts when it is not:
@@ -202,7 +218,7 @@ flowchart LR
     FIN[financials.py]
     M[market.py + about.py]
     SC[screener.py]
-    ST[strategy.py + vectorbt]
+    ST[strategy.py]
     WL[watchlist.py + events.py]
     CH[changes.py]
     IN[insiders.py]
@@ -214,10 +230,10 @@ flowchart LR
     NW[news.py]
     PF[portfolio.py + journal.py]
     PR[practice.py]
-    FU[funds.py]
+    FU[funds.py + costs.py]
     NO[normal.py + dividends.py]
     OU[outlook.py + drivers.py]
-    PL[falls.py + income.py + selling.py]
+    PL[falls.py + income.py + selling.py + year.py + mix.py]
     AL[alerts.py + pricealerts.py + notices.py]
     DB[(SQLite: screens, watchlist, trades, practice, notes)]
     P[(Parquet: price history)]
@@ -304,6 +320,18 @@ A quarterly report gives cash flow only from the start of the year, so `financia
 
 `funds.py` reads the full list of holdings that each fund files with the SEC. A list can be months old, so each weight is moved by what the share price has done since. Companies are matched by security code, not by name, and a fund inside a fund is opened too.
 
+### What a fee and an overlap really mean
+
+`costs.py` compares two versions of the same money: one that grows by 6% a year, and one that does so after the fee is taken each year. The gap is what the fee costs, including the growth it would have earned. Two funds overlap by the smaller of their two weights in each company, added up, and only funds whose full list is known are compared.
+
+### A year that adds up
+
+`year.py` starts each year at the last close of the year before, so the gains of all years add up to the total on the portfolio page. A test checks this with random trades. A sale uses up the oldest shares first, in each account by itself, and sales in retirement accounts are counted apart.
+
+### Opening quickly
+
+While the US market is closed, prices cannot change, so MMI shows the ones it saved after the close. Yahoo keeps correcting its averages overnight, so a copy over an hour old is renewed in the background. When the market is open, prices are always asked for again.
+
 ### Purchases that really were purchases
 
 Most insider filings are share awards, tax withholding or gifts. `insiders.py` lists only trades filed as purchases of ordinary shares by executives and directors.
@@ -354,7 +382,7 @@ A filing or headline is matched to a move by the exact time it was published. Ne
 
 That is for the rules that trade in and out. The two that save every month have no settings to choose: both get the same money on the same days, a fall is measured to the day before, and what the other sizes of fall would have done is marked as hindsight.
 
-The tests check this. They change future prices and confirm past results stay the same, they compare vectorbt with a separate simulator across every combination of settings, and they confirm that no strategy finds an edge in random prices.
+The tests check this. They change future prices and confirm past results stay the same, they compare the tester with a separate simulator across every combination of settings, and they confirm that no strategy finds an edge in random prices.
 
 ## Limits
 
@@ -362,6 +390,8 @@ The tests check this. They change future prices and confirm past results stay th
 - The outlook is an estimate from a few numbers. It knows nothing about a new product, a lawsuit or a war.
 - What if it falls uses past falls. The next one will be different. A share that was not listed yet is assumed to follow the S&P 500.
 - Price alerts need MMI or its background check to be running. A price reached while both are off is reported at the next start.
+- Your year is worked out from the trades you entered. It is not a tax form: a broker can count a dividend in another year or use another cost for your shares.
+- Fund fees come from Yahoo Finance. What they add up to assumes 6% growth a year, which no fund promises.
 - Sell check uses general US tax rules. It is not tax advice.
 - The screener covers companies listed in the US and worth over $50 million, without funds and preferred shares. About 70 newer ones have no sector yet and are under Other. The strategy tester runs on one stock at a time, so choosing a stock you already know did well flatters the result.
 - A stop loss or target is checked from the day after a trade opens, because daily prices do not show what happened first within a day.
@@ -379,10 +409,10 @@ The tests check this. They change future prices and confirm past results stay th
 
 ## Built with
 
-[edgartools](https://github.com/dgunning/edgartools), [yfinance](https://github.com/ranaroussi/yfinance), [FinanceDatabase](https://github.com/JerBouma/FinanceDatabase), [vectorbt](https://github.com/polakowo/vectorbt) (free to use, but its licence does not allow selling it), [Lightweight Charts](https://github.com/tradingview/lightweight-charts) by TradingView, D3, FastAPI and React.
+[edgartools](https://github.com/dgunning/edgartools), [yfinance](https://github.com/ranaroussi/yfinance), [FinanceDatabase](https://github.com/JerBouma/FinanceDatabase), [Lightweight Charts](https://github.com/tradingview/lightweight-charts) by TradingView, D3, FastAPI and React.
 
 ## Licence
 
-MMI's own code is under the [MIT licence](LICENSE): use it, change it and share it, as long as the copyright notice stays. The projects it is built with keep their own licences. One matters if you want to charge for something: vectorbt, which runs the strategy tester, may not be sold.
+MMI's own code is under the [MIT licence](LICENSE): use it, change it and share it, as long as the copyright notice stays. The projects it is built with keep their own licences.
 
 The licence covers the code, not the data. Prices from Yahoo Finance are for personal use.

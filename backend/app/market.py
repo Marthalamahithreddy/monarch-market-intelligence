@@ -1,12 +1,15 @@
 """Which companies there are, and their prices and quotes."""
 
 import io
+import json
 import logging
 import re
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime, timedelta
 from functools import lru_cache
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pandas as pd
@@ -24,6 +27,7 @@ from pandas.tseries.holiday import (
     nearest_workday,
     sunday_to_monday,
 )
+from yfinance.cache import get_cookie_cache, get_tz_cache
 from yfinance.data import YfData
 
 from . import about, feeds
@@ -63,10 +67,17 @@ class DataUnavailable(Exception):
     """A provider returned nothing usable for a request."""
 
 
-@ttl_cache(24 * 3600)
+def is_recent(path: Path, hours: float = 12) -> bool:
+    """Whether a saved list is young enough to use without asking for it again."""
+    return path.exists() and 0 <= time.time() - path.stat().st_mtime < hours * 3600
+
+
+@ttl_cache(12 * 3600)
 def members() -> pd.DataFrame:
     """Current S&P 500 companies. Falls back to the last saved copy if the source is down."""
     path = DATA / "sp500.parquet"
+    if is_recent(path):
+        return pd.read_parquet(path)
     try:
         html = requests.get(MEMBERS_URL, headers={"User-Agent": "monarch-market-intelligence/1.2"}, timeout=20)
         html.raise_for_status()
@@ -96,6 +107,18 @@ def members() -> pd.DataFrame:
 @ttl_cache(5 * 60)
 def quotes() -> dict[str, dict]:
     """Latest quote for every US-listed company worth over $50m. If Yahoo is down, the last ones saved."""
+    path = feeds.SAVED / "quotes.json"
+    if is_quiet_since(path):
+        saved = json.loads(path.read_text())
+        times = [q.get("regularMarketTime") for q in list(saved.values())[:100]]  # the largest, which always trade
+        if times and all(t and price_day(t).date() == last_session(datetime.now(NY)) for t in times):
+            if not is_recent(path, 1):  # the prices are final, but Yahoo works on its averages through the night
+                threading.Thread(target=_renew_quotes, daemon=True).start()
+            return saved
+    return _renew_quotes()
+
+
+def _renew_quotes() -> dict[str, dict]:
     return feeds.with_copy(f"{YAHOO}: quotes", "quotes", _fetch_quotes)
 
 
@@ -176,6 +199,39 @@ def next_open(now: datetime) -> datetime:
     while not (hours := session(day)) or hours[0] <= now:
         day += timedelta(days=1)
     return hours[0]
+
+
+def last_session(now: datetime) -> date:
+    """The day of the last session that has ended."""
+    day = now.astimezone(NY).date()
+    while not (hours := session(day)) or hours[1] > now:
+        day -= timedelta(days=1)
+    return day
+
+
+def is_quiet(saved: datetime, now: datetime) -> bool:
+    """Whether US prices could not have changed between the two times, so that a saved copy is as good as a new one.
+
+    A trading day counts from 4 AM, when splits and dividends are applied, until five hours after the close, when
+    the last corrections and the prices of mutual funds are in. Never for longer than 12 hours.
+    """
+    if not timedelta(0) <= now - saved < timedelta(hours=12):
+        return False
+    day, last = saved.astimezone(NY).date(), now.astimezone(NY).date()
+    while day <= last:
+        hours = session(day)
+        if hours and saved < hours[1] + timedelta(hours=5) and now >= hours[0].replace(hour=4, minute=0):
+            return False
+        day += timedelta(days=1)
+    return True
+
+
+# Only US shares and funds keep these hours. Gold, currencies and coins have other names, such as GC=F or BTC-USD.
+US_SYMBOL = re.compile(r"[A-Z]+(-[A-Z])?")
+
+
+def is_quiet_since(path: Path) -> bool:
+    return path.exists() and is_quiet(datetime.fromtimestamp(path.stat().st_mtime, NY), datetime.now(NY))
 
 
 def last_close_time(now: datetime) -> datetime:
@@ -290,6 +346,10 @@ def with_latest_quotes(hist: dict[str, pd.DataFrame], latest: dict[str, dict]) -
 def daily(symbol: str, years: int, adjusted: bool) -> pd.DataFrame:
     """Daily OHLCV for one stock. `adjusted` also folds in dividends; splits are always applied."""
     path = feeds.SAVED / f"daily_{symbol}_{years}_{'adjusted' if adjusted else 'plain'}.parquet"
+    if US_SYMBOL.fullmatch(symbol) and is_quiet_since(path):
+        saved = pd.read_parquet(path)
+        if len(saved) and saved.index[-1].date() == last_session(datetime.now(NY)):
+            return saved
     try:
         df = yf.Ticker(symbol).history(period=f"{years}y", auto_adjust=adjusted)
         df = df.dropna(subset=["Open", "High", "Low", "Close"]) if not df.empty else df
@@ -406,6 +466,12 @@ def freshest(quote: dict | None, symbol: str) -> dict:
     return {**quote, "old": is_behind(quote["price_time"], closes=2)}
 
 
+def open_notes() -> None:
+    """Make the small files that yfinance keeps for itself. Several threads doing it at once can lock each other out."""
+    for notes in (get_tz_cache(), get_cookie_cache()):
+        notes.initialise()
+
+
 # Yahoo's codes. Nasdaq has three tiers, which nobody outside it needs to tell apart.
 EXCHANGES = {
     "NMS": "Nasdaq",
@@ -438,6 +504,26 @@ def profile(symbol: str) -> dict:
     return freshest({**saved, "about": described}, symbol)
 
 
+def sort_of(symbol: str) -> dict:
+    """The sector, whether it is a fund, and its yearly fee in percent. A profile from this week is enough for these."""
+    path = feeds.SAVED / f"profile_{symbol}.json"
+    found = json.loads(path.read_text()) if is_recent(path, 7 * 24) else profile(symbol)
+    if found.get("fund") and "fee" not in found:  # saved before v1.9
+        found = profile(symbol)
+    return {k: found.get(k) for k in ("sector", "fund", "fee")}
+
+
+def priced(symbol: str) -> dict:
+    """The profile for its price alone: while the market is closed, the saved one has the same price."""
+    path = feeds.SAVED / f"profile_{symbol}.json"
+    if US_SYMBOL.fullmatch(symbol) and is_quiet_since(path):
+        saved = json.loads(path.read_text())
+        at = saved.get("price_time")
+        if at and price_day(at).date() == last_session(datetime.now(NY)):
+            return freshest(saved, symbol)
+    return profile(symbol)
+
+
 def _fetch_profile(symbol: str) -> dict:
     ticker = yf.Ticker(symbol)
     info = ticker.info or {}
@@ -467,6 +553,7 @@ def _fetch_profile(symbol: str) -> dict:
         "industry": info.get("industry"),
         "summary": info.get("longBusinessSummary"),
         "fund": info.get("quoteType") in ("ETF", "MUTUALFUND"),
+        "fee": fee if isinstance(fee := info.get("netExpenseRatio"), int | float) and 0 <= fee < 20 else None,
         "place": ", ".join(filter(None, (info.get("city"), info.get("state") or info.get("country")))) or None,
         "employees": info.get("fullTimeEmployees"),
         "website": site if (site := info.get("website") or "").startswith(("https://", "http://")) else None,
@@ -522,14 +609,21 @@ def directory() -> pd.DataFrame:
     return out
 
 
-def _fetch_directory() -> pd.DataFrame:
-    import financedatabase as fd
+COMPANIES = "https://raw.githubusercontent.com/JerBouma/FinanceDatabase/main/compression/"
 
+
+def _fetch_directory() -> pd.DataFrame:
     parts = []
-    for listed, fund in ((fd.Equities(), False), (fd.ETFs(), True)):
-        df = listed.select()
+    for file, fund in (("equities", False), ("etfs", True)):
+        answer = requests.get(f"{COMPANIES}{file}.parquet", timeout=60)
+        answer.raise_for_status()
+        wanted = ["symbol", "name", "exchange", "delisted"] + ([] if fund else ["sector", "industry"])
+        df = pd.read_parquet(io.BytesIO(answer.content), columns=wanted)
         df = df[df["exchange"].isin([*US_EXCHANGES, "PCX"] if fund else US_EXCHANGES) & df["name"].notna()]
-        rows = {"symbol": df.index.astype(str), "name": df["name"].astype(str).values, "fund": fund}
+        df = df[~df["delisted"].fillna(False).astype(bool)]
+        if df.empty:
+            raise DataUnavailable("the list of companies is empty")
+        rows = {"symbol": df["symbol"].astype(str).values, "name": df["name"].astype(str).values, "fund": fund}
         rows |= {k: None if fund else df[k].astype(object).values for k in ("sector", "industry")}
         parts.append(pd.DataFrame(rows))
     return pd.concat(parts).drop_duplicates("symbol").reset_index(drop=True)
@@ -560,9 +654,12 @@ def tickers() -> pd.DataFrame:
     """The list of companies and funds, with what was listed since it was made. Without the newer list, it is enough."""
     path = DATA / "listed.parquet"
     try:
-        new = _fetch_listed()
-        new.to_parquet(path)
-        feeds.worked("Newly listed companies (Nasdaq)")
+        if is_recent(path):
+            new = pd.read_parquet(path)
+        else:
+            new = _fetch_listed()
+            new.to_parquet(path)
+            feeds.worked("Newly listed companies (Nasdaq)")
     except Exception as exc:
         feeds.failed("Newly listed companies (Nasdaq)", exc)
         log.warning("The list of new companies did not load", exc_info=True)

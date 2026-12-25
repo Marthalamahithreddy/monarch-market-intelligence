@@ -1,4 +1,6 @@
+import io
 import os
+import time
 from datetime import datetime
 from types import SimpleNamespace
 
@@ -202,6 +204,10 @@ def test_screens_report_what_entered_and_left(rows, monkeypatch, tmp_path):
     assert screens.delete(after["id"]) and not screens.delete(after["id"])
 
 
+def at(text):
+    return datetime.strptime(text, "%Y-%m-%d %H:%M").replace(tzinfo=market.NY)
+
+
 @pytest.mark.parametrize(
     "now,expected",
     [
@@ -211,9 +217,6 @@ def test_screens_report_what_entered_and_left(rows, monkeypatch, tmp_path):
     ],
 )
 def test_last_close_time(now, expected):
-    def at(text):
-        return datetime.strptime(text, "%Y-%m-%d %H:%M").replace(tzinfo=market.NY)
-
     assert market.last_close_time(at(now)) == at(expected)
 
 
@@ -242,3 +245,180 @@ def test_profile_names_the_exchange(monkeypatch, code, full, shown):
 
     monkeypatch.setattr(market.yf, "Ticker", lambda symbol: Ticker)
     assert market._fetch_profile("AAA")["exchange"] == shown
+
+
+def test_the_list_of_companies_leaves_out_what_is_gone_or_not_american(tmp_path, monkeypatch):
+    def table(**columns):
+        return pd.DataFrame(columns | {"summary": "Long words that are not read"})
+
+    files = {
+        "equities": table(
+            symbol=["AAPL", "GONE", "SAP.DE", "BLNK", "NA", "TWICE"],
+            name=["Apple Inc.", "Gone Inc.", "SAP SE", None, "Nano Labs", "Twice Inc."],
+            exchange=["NMS", "NYQ", "GER", "NMS", "NGM", "NYQ"],
+            delisted=[False, True, False, False, None, False],
+            sector=["Information Technology", "Energy", "Information Technology", None, None, "Energy"],
+            industry=["Hardware", "Oil", "Software", None, None, "Oil"],
+        ),
+        "etfs": table(
+            symbol=["VOO", "OLD", "TWICE"],
+            name=["Vanguard S&P 500 ETF", "Old ETF", "Twice ETF"],
+            exchange=["PCX", "PCX", "PCX"],
+            delisted=[False, True, False],
+        ),
+    }
+
+    class Answer:
+        def __init__(self, url, **_):
+            out = io.BytesIO()
+            files[url.rsplit("/", 1)[1].removesuffix(".parquet")].to_parquet(out)
+            self.content = out.getvalue()
+
+        def raise_for_status(self):
+            pass
+
+    monkeypatch.setattr(market, "DATA", tmp_path)
+    monkeypatch.setattr(market.requests, "get", Answer)
+    market.directory.clear()
+    found = market.directory().set_index("symbol")
+    assert found.index.tolist() == ["AAPL", "NA", "TWICE", "VOO"]
+    assert found["fund"].tolist() == [False, False, False, True]
+    assert found.loc["AAPL", ["sector", "industry"]].tolist() == ["Information Technology", "Hardware"]
+    assert (tmp_path / "directory.parquet").exists()
+
+    # An empty list is a fault, so the older copy stays in use.
+    pd.DataFrame({"symbol": ["AAPL"], "name": ["Apple"], "fund": [False]}).to_parquet(tmp_path / "directory.parquet")
+    files["equities"] = files["equities"].iloc[:0]
+    market.directory.clear()
+    assert market.directory()["symbol"].tolist() == ["AAPL"]
+    market.directory.clear()
+
+
+@pytest.mark.parametrize(
+    "saved, now, same",
+    [
+        ("2026-12-22 21:30", "2026-12-23 03:59", True),  # the night after the last corrections
+        ("2026-12-22 21:30", "2026-12-23 04:00", False),  # a new trading day, with its splits and dividends
+        ("2026-12-22 20:59", "2026-12-22 23:00", False),  # too soon after the close
+        ("2026-12-22 11:00", "2026-12-22 11:01", False),  # open
+        ("2026-12-22 03:00", "2026-12-22 03:30", True),
+        ("2026-12-24 18:00", "2026-12-25 05:00", True),  # closed at 1 PM, then Christmas
+        ("2026-12-24 17:59", "2026-12-25 05:00", False),
+        ("2026-12-26 10:00", "2026-12-26 21:59", True),
+        ("2026-12-26 10:00", "2026-12-26 22:00", False),  # never longer than 12 hours
+        ("2026-12-26 10:00", "2026-12-26 09:00", False),  # a clock that was set back
+    ],
+)
+def test_when_a_saved_price_is_as_good_as_a_new_one(saved, now, same):
+    assert market.is_quiet(at(saved), at(now)) is same
+
+
+@pytest.mark.parametrize(
+    "now, day",
+    [
+        ("2026-12-23 12:00", "2026-12-22"),
+        ("2026-12-23 16:00", "2026-12-23"),
+        ("2026-12-24 13:00", "2026-12-24"),
+        ("2026-12-27 12:00", "2026-12-24"),
+    ],
+)
+def test_last_session(now, day):
+    assert str(market.last_session(at(now))) == day
+
+
+@pytest.fixture
+def shut(monkeypatch):
+    """The market is closed, and Tuesday 22 December was its last session."""
+    monkeypatch.setattr(market, "is_quiet_since", lambda path: path.exists())
+    monkeypatch.setattr(market, "last_session", lambda now: datetime(2026, 12, 22).date())
+    cached = (market.daily, market.quotes, market.profile)
+    for f in cached:
+        f.clear()
+    yield
+    for f in cached:
+        f.clear()
+
+
+def test_history_is_not_asked_for_again_while_the_market_is_closed(shut, monkeypatch):
+    asked = []
+
+    class Ticker:
+        def __init__(self, symbol):
+            self.symbol = symbol
+
+        def history(self, **_):
+            asked.append(self.symbol)
+            days = pd.bdate_range(end="2026-12-22", periods=5, tz="America/New_York")
+            return pd.DataFrame({k: 10.0 for k in ("Open", "High", "Low", "Close", "Volume")}, index=days)
+
+    monkeypatch.setattr(market.yf, "Ticker", Ticker)
+    for symbol in ("AAA", "GC=F", "BTC-USD"):
+        first = market.daily(symbol, 5, False)
+        market.daily.clear()
+        pd.testing.assert_frame_equal(market.daily(symbol, 5, False), first, check_freq=False)
+        market.daily.clear()
+    assert asked == ["AAA", "GC=F", "GC=F", "BTC-USD", "BTC-USD"]  # gold and coins trade at other hours
+
+    monkeypatch.setattr(market, "last_session", lambda now: datetime(2026, 12, 23).date())
+    market.daily("AAA", 5, False)
+    assert asked[-1] == "AAA"  # the copy lacks the newest day
+
+
+def test_quotes_are_not_asked_for_again_while_the_market_is_closed(shut, monkeypatch, market_data):
+    asked = []
+    monkeypatch.setattr(market, "_fetch_quotes", lambda: asked.append(1) or market_data[2])
+    first = market.quotes()
+    market.quotes.clear()
+    assert market.quotes() == first and len(asked) == 1
+    market.quotes.clear()
+
+    # After an hour the copy is still shown at once, and a new one is fetched behind it.
+    path = market.feeds.SAVED / "quotes.json"
+    os.utime(path, (time.time() - 4000,) * 2)
+    assert market.quotes() == first
+    until = time.time() + 5
+    while not market.is_recent(path, 1) and time.time() < until:
+        time.sleep(0.01)
+    assert len(asked) == 2 and market.is_recent(path, 1)
+    market.quotes.clear()
+    monkeypatch.setattr(market, "last_session", lambda now: datetime(2026, 12, 23).date())
+    assert market.quotes() == first and len(asked) == 3  # prices from an earlier session
+
+
+def test_a_saved_profile_gives_the_sector_and_the_closing_price(shut, monkeypatch):
+    asked = []
+
+    def fetch(symbol):
+        asked.append(symbol)
+        price = {"price": 10.0, "price_time": at("2026-12-22 16:00").timestamp(), "change_pct": 1.0}
+        return {"symbol": symbol, "name": "A Fund", "sector": None, "fund": True, "fee": 0.1, "news": [], **price}
+
+    monkeypatch.setattr(market, "_fetch_profile", fetch)
+    monkeypatch.setattr(market, "is_behind", lambda *_, **__: False)
+    first = market.priced("AAA")
+    market.profile.clear()
+    again = market.priced("AAA")
+    assert {k: again[k] for k in ("name", "price", "price_time", "change_pct", "old")} == {
+        k: first[k] for k in ("name", "price", "price_time", "change_pct", "old")
+    }
+    assert market.sort_of("AAA") == {"sector": None, "fund": True, "fee": 0.1} and asked == ["AAA"]
+    os.utime(market.feeds.SAVED / "profile_AAA.json", (0, 0))
+    market.sort_of("AAA")
+    assert asked == ["AAA", "AAA"]  # a sector is looked up again after a week
+
+
+def test_saved_lists_are_used_for_half_a_day(tmp_path, monkeypatch):
+    asked = []
+    monkeypatch.setattr(market, "DATA", tmp_path)
+    listed = pd.DataFrame({"symbol": ["NEW"], "name": ["New Company"], "fund": [False]})
+    monkeypatch.setattr(market, "_fetch_listed", lambda: asked.append(1) or listed)
+    monkeypatch.setattr(market, "directory", lambda: listed.assign(symbol="OLD"))
+    for _ in range(2):
+        market.tickers.clear()
+        assert list(market.tickers()["symbol"]) == ["OLD", "NEW"]
+    assert len(asked) == 1
+    os.utime(tmp_path / "listed.parquet", (0, 0))
+    market.tickers.clear()
+    market.tickers()
+    market.tickers.clear()
+    assert len(asked) == 2

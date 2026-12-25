@@ -4,7 +4,7 @@
  * Whoever adds or changes a feature changes its entry here. backend/tests/test_guide.py fails if a page or section of
  * the app is missing from `covers`, or if the version below is not the app's.
  */
-export const GUIDE_VERSION = "1.8.0";
+export const GUIDE_VERSION = "1.9.0";
 
 /** Where the figures of a feature come from. The page Real, estimated and pretend explains each. */
 export type Kind = "real" | "estimate" | "practice";
@@ -657,6 +657,21 @@ export const CHAPTERS: Chapter[] = [
         open: { to: "/portfolio?view=risk", label: "Open it" },
       },
       {
+        id: "fund-costs",
+        title: "What your funds cost",
+        short: "The yearly fee of each fund you own, in dollars, and how much less you may have after 10 or 20 years because of it.",
+        why: "No bill ever comes for a fund's fee, so few people know what they pay. Small differences grow large over the years.",
+        read: [
+          "A fee of 0.1% takes $1 a year from every $1,000. It is already in the fund's price, so your gain is what is left after it.",
+          "The figures for 10 and 20 years assume that the fund grows by 6% a year before the fee, and that you add nothing.",
+          "It also names two funds you own that hold mostly the same companies. This needs the full lists that funds file with the SEC.",
+          "Selling a fund to buy a cheaper one can cost tax. Sell check shows the gain first.",
+        ],
+        kind: "estimate",
+        words: ["expense ratio", "fund fee", "overlap between funds", "index fund cost", "TER"],
+        open: { to: "/portfolio?view=risk", label: "See your funds" },
+      },
+      {
         id: "spread",
         title: "How spread out it is",
         short: "Your largest holding, and how your money is divided between kinds of business.",
@@ -680,6 +695,25 @@ export const CHAPTERS: Chapter[] = [
         open: { to: "/portfolio?view=dividends", label: "See your calendar" },
       },
       {
+        id: "new-money",
+        title: "Where should new money go?",
+        short: "Choose how you want your money divided, type an amount, and see how to split it to come closer, without selling.",
+        why: "Prices push a portfolio away from its plan. Adding where you are short brings it back without a sale, which can cost tax.",
+        how: [
+          "Open Portfolio, then Buying. Give each kind a percentage until they add up to 100, and save.",
+          "Type how much you want to add.",
+        ],
+        read: [
+          "The kinds are funds, stocks, bonds, cash, gold and crypto. A home and other things are left out.",
+          "The kind that is furthest short gets the most. Cash you typed in counts as money you have, not as new money.",
+          "MMI does not know what mix suits you, so it never suggests one. This is arithmetic, not advice.",
+        ],
+        kind: "real",
+        words: ["rebalance", "rebalancing", "asset allocation", "target mix", "how to invest new money"],
+        covers: ["buying"],
+        open: { to: "/portfolio?view=buying", label: "Divide new money" },
+      },
+      {
         id: "sell-check",
         title: "Sell check",
         short: "What to know before you sell: your gain, how long you held the shares, the dates coming up, and why you bought them.",
@@ -696,6 +730,21 @@ export const CHAPTERS: Chapter[] = [
         words: ["selling", "tax", "wash sale", "long-term gain", "cost basis"],
         covers: ["selling"],
         open: { to: "/portfolio?view=selling", label: "Check a sale" },
+      },
+      {
+        id: "your-year",
+        title: "Your year",
+        short: "One calendar year on one page: what you gained, what it came from, your dividends and what you sold.",
+        how: ["Open Portfolio and choose Your year on one page. Pick a year at the top.", "Choose Print or save as PDF to keep it."],
+        read: [
+          "The gain counts price moves, dividends and fees, on shares you kept and on shares you sold. The years add up to your total gain.",
+          "Sales are split into shares held over a year and a year or less, because US tax treats them differently.",
+          "It is not a tax form. A broker can count a dividend in another year or use another cost. For a tax return, use the forms your broker sends.",
+        ],
+        kind: "real",
+        words: ["annual summary", "print", "PDF", "realised gain", "capital gains", "yearly report", "tax"],
+        covers: ["Your year"],
+        open: { to: "/portfolio/year", label: "See your year" },
       },
     ],
   },
@@ -899,13 +948,14 @@ export const CHAPTERS: Chapter[] = [
         how: [
           "Keep the small window that opens. Closing it stops MMI.",
           "Once, add your name and email under Settings, then SEC filings. The SEC asks every program for them, and gives its filings for free.",
-          "To update, download the newest copy and start that one. Your trades and notes are kept outside the folder, so they stay.",
+          "A note at the top says when a new version is out. To update, download it and start that copy. Your trades and notes are kept outside the folder, so they stay.",
         ],
         read: [
+          "Once a day, MMI asks GitHub for the number of the newest version. It sends nothing about you and installs nothing. You can turn this off in Settings, under Updates.",
           "Prices are read while MMI runs. Alerts need it running too, unless you set up the background check described in the README.",
         ],
-        words: ["install", "update", "download", "start", "stop", "SEC contact", "setup"],
-        covers: ["SEC filings", "Get the live app"],
+        words: ["install", "update", "new version", "download", "start", "stop", "SEC contact", "setup"],
+        covers: ["SEC filings", "Get the live app", "Updates"],
       },
       {
         id: "sources",
@@ -938,6 +988,19 @@ export const CHAPTERS: Chapter[] = [
         ],
         words: ["restore", "undo", "copy", "USB", "new computer", "lost trades"],
         covers: ["Backups"],
+        open: { to: "/settings", label: "Open Settings" },
+      },
+      {
+        id: "disk-space",
+        title: "Disk space",
+        short: "MMI keeps copies of the SEC files it has read, so that pages open faster. They take 300 MB at most.",
+        how: ["Open Settings, then Disk space, to see how much they take. Clear deletes them."],
+        read: [
+          "The oldest are deleted by themselves when there are too many.",
+          "Clearing never touches your trades, notes, settings or backups. MMI downloads a file again when it needs it, so some pages open more slowly the next time.",
+        ],
+        words: ["storage", "cache", "full disk", "clear", "delete files"],
+        covers: ["Disk space"],
         open: { to: "/settings", label: "Open Settings" },
       },
       {

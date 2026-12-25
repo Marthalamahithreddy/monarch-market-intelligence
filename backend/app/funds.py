@@ -237,7 +237,7 @@ def of_portfolio(holdings: list[dict]) -> dict | None:
 
     def is_fund(symbol: str) -> bool:
         try:
-            return bool(market.profile(symbol).get("fund"))
+            return bool(market.sort_of(symbol)["fund"])
         except Exception:
             return False
 

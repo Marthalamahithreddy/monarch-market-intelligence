@@ -19,6 +19,7 @@ from . import (
     backup,
     changes,
     config,
+    costs,
     dividends,
     drivers,
     earnings,
@@ -33,6 +34,8 @@ from . import (
     journal,
     listings,
     market,
+    mix,
+    newer,
     news,
     normal,
     notices,
@@ -48,12 +51,14 @@ from . import (
     screens,
     selling,
     signs,
+    space,
     strategy,
     tables,
     trend,
     tryit,
     upcoming,
     watchlist,
+    year,
 )
 from .cache import clear_all, ttl_cache
 
@@ -84,6 +89,14 @@ async def every_15_minutes():
         except Exception:
             log.warning("Coming results could not be checked; trying again in 15 minutes", exc_info=True)
         await asyncio.sleep(15 * 60)
+
+
+async def load_names():
+    """The search box needs the list of companies, which can take a few seconds to arrive."""
+    try:
+        await asyncio.to_thread(market.tickers)
+    except Exception:
+        log.warning("The list of companies did not load; trying again when it is needed", exc_info=True)
 
 
 async def watch_prices():
@@ -137,9 +150,27 @@ async def back_up_daily():
         await asyncio.sleep(60 * 60)
 
 
+async def look_for_newer():
+    while True:
+        try:
+            await asyncio.to_thread(newer.check)
+        except Exception as exc:
+            log.info("Could not ask whether a newer MMI is out: %s", exc)
+        await asyncio.sleep(60 * 60)
+
+
+async def save_space():
+    while True:
+        try:
+            await asyncio.to_thread(space.trim)
+        except Exception:
+            log.warning("Old SEC files could not be deleted; trying again in an hour", exc_info=True)
+        await asyncio.sleep(60 * 60)
+
+
 def protect() -> None:
-    """Before anything else touches the user's data."""
-    for step in (config.keep_private, backup.on_start):
+    """Before anything else touches the user's data or asks for prices."""
+    for step in (config.keep_private, backup.on_start, market.open_notes):
         try:
             step()
         except Exception:
@@ -149,7 +180,8 @@ def protect() -> None:
 @contextlib.asynccontextmanager
 async def lifespan(_: FastAPI):
     await asyncio.to_thread(protect)
-    tasks = [asyncio.create_task(job()) for job in (every_15_minutes, watch_prices, keep_reports_ready, back_up_daily)]
+    jobs = (load_names, every_15_minutes, watch_prices, keep_reports_ready, back_up_daily, save_space, look_for_newer)
+    tasks = [asyncio.create_task(job()) for job in jobs]
     yield
     for task in tasks:
         task.cancel()
@@ -295,6 +327,14 @@ class Correction(BaseModel):
     target: int
 
 
+class Mix(BaseModel):
+    mix: dict[str, Annotated[float, Field(ge=0, le=100, allow_inf_nan=False)]]
+
+
+class Asking(BaseModel):
+    ask: bool
+
+
 class Start(BaseModel):
     cash: float = Field(allow_inf_nan=False)
 
@@ -331,7 +371,7 @@ class Note(BaseModel):
 
 @app.get("/api/market")
 def get_market():
-    return screener.snapshot()
+    return JSONResponse(screener.snapshot())  # plain values already, and too many to look through again
 
 
 @app.post("/api/screen")
@@ -488,6 +528,33 @@ def portfolio_falls(scope: Scope = "all"):
 @app.get("/api/portfolio/income")
 def portfolio_income(scope: Scope = "all"):
     return income.of_portfolio([h for h in _held(scope) if h["kind"] == "share"])
+
+
+@app.get("/api/portfolio/costs")
+def portfolio_costs(scope: Scope = "all"):
+    return costs.of_portfolio(_held(scope))
+
+
+@app.get("/api/portfolio/new-money")
+def new_money(amount: Annotated[float, Query(ge=0, le=1e12, allow_inf_nan=False)] = 0, scope: Scope = "all"):
+    split = accounts.whole(scope)
+    if split is None:
+        raise HTTPException(503, "A price is missing, so your mix cannot be worked out right now.")
+    return mix.plan(split, amount)
+
+
+@app.put("/api/portfolio/mix", status_code=204)
+def save_mix(body: Mix):
+    mix.save(body.mix)
+
+
+@app.get("/api/portfolio/year")
+def portfolio_year(
+    of: Annotated[int | None, Query(ge=1980, le=2200)] = None,
+    scope: Scope = "all",
+    against: Literal["sp500", "nasdaq", "dow"] = "sp500",
+):
+    return year.view(of, scope, against)
 
 
 def _held(scope: str) -> list[dict]:
@@ -784,6 +851,26 @@ def status():
         "sec": bool(config.sec_identity()),
         "contact": config.contact_from(),
     }
+
+
+@app.get("/api/newer")
+def newer_version():
+    return newer.view()
+
+
+@app.put("/api/newer", status_code=204)
+def ask_for_newer(body: Asking):
+    newer.set_asking(body.ask)
+
+
+@app.get("/api/space")
+def saved_files():
+    return {"used": space.used(), "limit": space.LIMIT}
+
+
+@app.delete("/api/space")
+def clear_saved_files():
+    return {"freed": space.trim(0)}
 
 
 @app.get("/api/backups")

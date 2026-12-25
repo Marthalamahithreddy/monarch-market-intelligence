@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from app import backup, events, fed, feeds, filed, insiders, portfolio, practice, screens, watchlist
+from app import backup, events, fed, feeds, filed, insiders, newer, portfolio, practice, screens, space, watchlist
 
 
 @pytest.fixture(autouse=True)
@@ -12,6 +12,8 @@ def never_the_real_data(tmp_path, monkeypatch):
         monkeypatch.setattr(module, "DB", tmp_path / module.DB.name)
     monkeypatch.setattr(backup, "FOLDER", tmp_path / "backups")
     monkeypatch.setattr(feeds, "SAVED", tmp_path / "saved")
+    monkeypatch.setattr(newer, "FILE", tmp_path / "newer.json")
+    monkeypatch.setattr(space, "FOLDER", tmp_path / "sec")
 
 
 @pytest.fixture(autouse=True)

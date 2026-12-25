@@ -82,6 +82,7 @@ def connect() -> sqlite3.Connection:
         """CREATE TABLE IF NOT EXISTS own (id INTEGER PRIMARY KEY, account INTEGER NOT NULL, kind TEXT NOT NULL,
            name TEXT NOT NULL, value REAL NOT NULL, day TEXT NOT NULL)"""
     )
+    con.execute("CREATE TABLE IF NOT EXISTS mix (kind TEXT PRIMARY KEY, percent REAL NOT NULL)")
     _bring_up_to_date(con)
     return con
 
@@ -638,7 +639,8 @@ def _one(symbol: str, trades: list[dict], quote_of: Callable[[str], dict], spun_
                 )
     before = held.shift(1, fill_value=0.0)  # a dividend goes to whoever held the day before
     paid = history["dividends"] * before.reindex(history["dividends"].index).fillna(0)
-    flows += [(d.date(), float(a)) for d, a in paid.items() if a > 0]
+    payments = [(d.date(), float(a)) for d, a in paid.items() if a > 0]
+    flows += payments
     first = date.fromisoformat(trades[0]["day"])
     for at, ratio in history["spun"].items():
         day, owned = at.date(), before.get(at, 0)
@@ -686,6 +688,7 @@ def _one(symbol: str, trades: list[dict], quote_of: Callable[[str], dict], spun_
         },
         "day_change": day_change,
         "flows": flows,
+        "paid": payments,
         "daily": held * close,
         "notes": notes,
     }
@@ -696,11 +699,11 @@ def _sector(symbol: str) -> tuple[str, str]:
     if symbol in OTHERS:
         return kind(symbol).capitalize(), kind(symbol)
     try:
-        found = market.profile(symbol)
+        found = market.sort_of(symbol)
     except Exception:
         log.warning("No sector for %s", symbol, exc_info=True)
         return "Unknown", "unknown"
-    group = "fund" if found.get("fund") else "stock" if found["sector"] or found.get("fund") is False else "unknown"
+    group = "fund" if found["fund"] else "stock" if found["sector"] or found["fund"] is False else "unknown"
     return found["sector"] or "Funds and other", group
 
 
@@ -781,8 +784,10 @@ def view(trades: list[dict] | None = None, against: str = "sp500") -> dict:
     out |= {"total": None, "market": None}
     if not trades:
         return out
-    found = work_out(trades)
-    out |= overview(found)
+    with ThreadPoolExecutor(1) as pool:
+        pool.submit(watchlist.latest_quote, AGAINST[against][0])  # needed below, and kept once it has arrived
+        found = work_out(trades)
+        out |= overview(found)
     if not out.pop("complete"):
         return out
     flows = [x for f in found.values() for x in f["flows"]]

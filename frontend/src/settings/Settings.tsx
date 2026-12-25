@@ -12,6 +12,8 @@ import { PrivacySettings } from "./PrivacySettings";
 import { ReminderSettings } from "./ReminderSettings";
 import { SecSettings } from "./SecSettings";
 import { Setting } from "./Setting";
+import { SpaceSettings } from "./SpaceSettings";
+import { UpdateSettings } from "./UpdateSettings";
 
 export function Settings() {
   const { kept } = useTheme();
@@ -46,6 +48,8 @@ export function Settings() {
       {!SITE && <ReminderSettings />}
       {!SITE && !first && <SecSettings />}
       {!SITE && <BackupSettings />}
+      {!SITE && <SpaceSettings />}
+      {!SITE && <UpdateSettings />}
       {!SITE && <PrivacySettings />}
       <section>
         <Setting title="Reset every setting" hint={SITE ? "Your saved themes stay." : "Your saved themes, watchlist, portfolio and reminders stay."}>

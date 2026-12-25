@@ -31,7 +31,7 @@ def test_future_prices_cannot_change_past_results(bars, name):
 
 
 def reference(prep, start, stop, combo, fee):
-    """A plain loop that applies the same trading rules, written without vectorbt."""
+    """A plain loop that applies the same trading rules, one combination at a time."""
     n, stop_atr, target_atr = combo
     df = prep["df"].iloc[start:stop]
     entries, exits = prep["entries"][n].iloc[start:stop], prep["exits"][n].iloc[start:stop]
@@ -60,10 +60,9 @@ def reference(prep, start, stop, combo, fee):
 
 
 @pytest.mark.parametrize("name", STRATEGIES)
-def test_vectorbt_matches_an_independent_simulator(bars, name):
+def test_the_tester_matches_an_independent_simulator(bars, name):
     prep = strategy.prepare(bars, name)
-    pf = strategy.simulate(prep, WARMUP, len(bars), prep["combos"], FEE)
-    ours = pf.value().to_numpy() / 10_000
+    ours = strategy.simulate(prep, WARMUP, len(bars), prep["combos"], FEE).value.to_numpy() / strategy.CASH
     for column, combo in enumerate(prep["combos"]):
         np.testing.assert_allclose(
             ours[:, column], reference(prep, WARMUP, len(bars), combo, FEE), rtol=1e-6, err_msg=str(combo)

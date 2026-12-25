@@ -1,4 +1,4 @@
-"""Strategy tester with walk-forward validation, built on vectorbt.
+"""Strategy tester with walk-forward validation.
 
 Rules that keep the result honest:
   * A signal on day t uses prices up to the close of day t and is filled at the next day's open.
@@ -7,15 +7,16 @@ Rules that keep the result honest:
 """
 
 import itertools
+from dataclasses import dataclass
 
 import numpy as np
 import pandas as pd
-import vectorbt as vbt
 
 from .indicators import atr, rsi, sma
 from .screener import clean
 
 TRAIN_DAYS, TEST_DAYS, WARMUP = 756, 126, 200
+CASH = 10_000.0
 STOPS = [1.5, 2.5, 4.0]
 TARGETS = [3.0, 6.0, None]
 STRATEGIES = {
@@ -73,42 +74,68 @@ def prepare(df: pd.DataFrame, strategy: str) -> dict:
     }
 
 
-def simulate(prep: dict, start: int, stop: int, combos: list[tuple], fee: float) -> vbt.Portfolio:
-    """Trade bars [start, stop) from cash, closing any position on the last bar."""
+@dataclass
+class Simulation:
+    """Daily values and trades. Every combination of settings has its own column and its own money."""
+
+    value: pd.DataFrame
+    trades: list[dict]
+
+    def returns(self) -> pd.DataFrame:
+        before = self.value.shift().fillna(CASH)
+        return self.value / before - 1
+
+
+def simulate(prep: dict, start: int, stop: int, combos: list[tuple], fee: float) -> Simulation:
+    """Trade bars [start, stop) from cash, closing any position on the last bar.
+
+    A held share is sold at its stop, else at its target, else when the rule says so. A price that opens beyond the
+    stop or the target gets the opening price. A share is never bought and sold, or sold and bought, on the same day.
+    """
     df = prep["df"].iloc[start:stop]
-    columns = pd.MultiIndex.from_tuples([(n, s, t or 0.0) for n, s, t in combos], names=["setting", "stop", "target"])
     names = [c[0] for c in combos]
     entries = prep["entries"].iloc[start:stop][names].to_numpy(copy=True)
     exits = prep["exits"].iloc[start:stop][names].to_numpy(copy=True)
     entries[-1], exits[-1] = False, True
-    price = df["Open"].to_numpy(copy=True)
-    price[-1] = df["Close"].iloc[-1]
+    opened, high, low, close = (df[k].to_numpy(dtype=float) for k in ("Open", "High", "Low", "Close"))
+    price = opened.copy()
+    price[-1] = close[-1]
 
     risk = prep["atr_pct"].iloc[start:stop].to_numpy()[:, None]
-    stops = np.clip(risk * np.array([c[1] for c in combos]), None, 0.95)
+    # How far away the stop and the target are, as a part of the price paid. No target is NaN, which nothing reaches.
+    stops = np.minimum(risk * np.array([c[1] for c in combos]), 0.95)
     targets = risk * np.array([c[2] or np.nan for c in combos])
 
-    def wide(values):
-        return pd.DataFrame(np.broadcast_to(values, entries.shape).copy(), index=df.index, columns=columns)
-
-    def repeat(series):
-        return wide(np.asarray(series)[:, None])
-
-    return vbt.Portfolio.from_signals(
-        close=repeat(df["Close"]),
-        entries=wide(entries),
-        exits=wide(exits),
-        price=repeat(price),
-        open=repeat(df["Open"]),
-        high=repeat(df["High"]),
-        low=repeat(df["Low"]),
-        sl_stop=wide(stops),
-        tp_stop=wide(targets),
-        stop_entry_price="fillprice",
-        fees=fee,
-        init_cash=10_000.0,
-        freq="1D",
-    )
+    count = len(combos)
+    cash, shares, paid = np.full(count, CASH), np.zeros(count), np.zeros(count)
+    floor, goal, since = np.full(count, np.nan), np.full(count, np.nan), np.zeros(count, dtype=int)
+    value, trades = np.empty(entries.shape), []
+    for i in range(len(df)):
+        held = shares > 0
+        fill = np.where(exits[i] & ~entries[i], price[i], np.nan)
+        fill = np.where(high[i] >= goal, np.maximum(opened[i], goal), fill)
+        fill = np.where(low[i] <= floor, np.minimum(opened[i], floor), fill)
+        for j in np.flatnonzero(held & ~np.isnan(fill)):
+            cash[j] = shares[j] * fill[j] * (1 - fee)
+            trades.append(
+                {
+                    "column": int(j),
+                    "entry": int(since[j]),
+                    "exit": i,
+                    "entry_price": paid[j],
+                    "exit_price": fill[j],
+                    "return": cash[j] / (shares[j] * paid[j]) - 1 - fee,
+                }
+            )
+            shares[j], floor[j], goal[j] = 0, np.nan, np.nan
+        if price[i] > 0:
+            for j in np.flatnonzero(~held & entries[i] & ~exits[i]):
+                shares[j], cash[j] = cash[j] / (price[i] * (1 + fee)), 0
+                paid[j], since[j] = price[i], i
+                floor[j], goal[j] = price[i] * (1 - stops[i, j]), price[i] * (1 + targets[i, j])
+        value[i] = cash + shares * close[i]
+    columns = pd.MultiIndex.from_tuples([(n, s, t or 0.0) for n, s, t in combos], names=["setting", "stop", "target"])
+    return Simulation(pd.DataFrame(value, index=df.index, columns=columns), trades)
 
 
 def sharpe(returns):
@@ -130,18 +157,17 @@ def stats(equity: pd.Series) -> dict:
     }
 
 
-def trades_of(pf: vbt.Portfolio) -> list[dict]:
-    trades = pf.trades.records
-    index = pf.wrapper.index
+def trades_of(sim: Simulation) -> list[dict]:
+    index = sim.value.index
     return [
         {
-            "entry_date": index[int(t.entry_idx)].date().isoformat(),
-            "exit_date": index[int(t.exit_idx)].date().isoformat(),
-            "entry": clean(float(t.entry_price)),
-            "exit": clean(float(t.exit_price)),
-            "return_pct": clean(float(t.return_pct) * 100),
+            "entry_date": index[t["entry"]].date().isoformat(),
+            "exit_date": index[t["exit"]].date().isoformat(),
+            "entry": clean(float(t["entry_price"])),
+            "exit": clean(float(t["exit_price"])),
+            "return_pct": clean(float(t["return"]) * 100),
         }
-        for t in trades.rename(columns={"return": "return_pct"}).itertuples()
+        for t in sim.trades
     ]
 
 

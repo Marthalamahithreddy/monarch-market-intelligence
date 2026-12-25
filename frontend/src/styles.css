@@ -2284,10 +2284,57 @@ button.help:is(:hover, [aria-expanded="true"]) {
 .guide-cover {
   display: none;
 }
+.mix-form {
+  grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr));
+  max-width: 34rem;
+  margin-top: 1rem;
+}
+/* Its parts are spaced like those of any other page. */
+.year-paper {
+  display: contents;
+}
+.year-facts {
+  margin-top: 1.25rem;
+}
+.scroll + .marks,
+.fine + .actions,
+.fine + form .mix-form {
+  margin-top: 1rem;
+}
+.ledger tfoot :is(th, td) {
+  border-top: 1.5px solid var(--ink);
+  font-weight: 600;
+}
 @page {
   margin: 16mm;
 }
 @media print {
+  /* On paper everything is dark on white, whatever theme is on screen. */
+  :root:has(.year-paper) {
+    --sky: #fff !important;
+    --band: #fff !important;
+    --ink: #000 !important;
+    --muted: #444 !important;
+    --rule: #ccc !important;
+    --up-text: #000 !important;
+    --down-text: #000 !important;
+  }
+  .year-paper :is(.year-tools, .help) {
+    display: none !important;
+  }
+  .year-paper .scroll {
+    overflow: visible;
+  }
+  .year-paper .ledger {
+    max-width: none;
+    font-size: 0.8125rem;
+  }
+  .year-paper .ledger :is(th, td) {
+    padding: 0.3rem 0.5rem;
+  }
+  .year-paper tr {
+    break-inside: avoid;
+  }
   .guide-cover {
     display: block;
     margin-bottom: 1.5rem;
@@ -2301,7 +2348,9 @@ button.help:is(:hover, [aria-expanded="true"]) {
   /* A page printed while it is still fading in would come out blank. */
   * {
     animation: none !important;
+    transition: none !important;
   }
+  .setup-note,
   .rail,
   .topline,
   .guide-tools,
@@ -3583,9 +3632,16 @@ a.sure:hover {
   .views {
     width: 100%;
   }
+  /* Two rows of three */
+  .segments.views {
+    --n: 3 !important;
+  }
+  .segments.views::before {
+    height: calc(50% - 3px);
+    transform: translate(calc(var(--col) * 100%), calc(var(--row) * 100%));
+  }
   .segments.views a {
     padding-inline: 0;
-    font-size: 0.875rem;
   }
   /* The drawing shrinks to half its size here, and its words with it. */
   .payments text {

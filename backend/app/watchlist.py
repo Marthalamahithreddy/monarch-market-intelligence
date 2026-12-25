@@ -69,7 +69,7 @@ def latest_quote(symbol: str) -> dict:
             "price_source": market.YAHOO,
         }
         return market.freshest(quote, symbol)
-    return market.profile(symbol)
+    return market.priced(symbol)
 
 
 def big_moves(close: pd.Series, day: pd.Timestamp, price: float, change: float | None, threshold: float) -> list[dict]:

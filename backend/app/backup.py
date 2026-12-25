@@ -26,7 +26,7 @@ KEEP = 10  # of each group
 BIGGEST = 50_000_000  # bytes, for one file inside a copy
 NAME = re.compile(r"mmi-backup-\d{4}-\d\d-\d\d-\d{9}-(daily|change|manual)\.zip")
 TABLES = {
-    "portfolio.db": {"trades", "notes", "conditions", "accounts", "moves", "own"},
+    "portfolio.db": {"trades", "notes", "conditions", "accounts", "moves", "own", "mix"},
     "practice.db": {"account", "orders", "rules", "rule_orders"},
     "watchlist.db": {"stocks", "settings", "sent", "coming", "reminders", "fed_reminder", "price_alerts", "notices"},
     "screens.db": {"screens"},
@@ -231,6 +231,7 @@ CREATE TABLE trades (id, symbol, day, side, shares, price, fee, account);
 CREATE TABLE accounts (id, name, owner, retirement);
 CREATE TABLE moves (id, symbol, day, shares, source, target);
 CREATE TABLE own (id, account, kind, name, value, day);
+CREATE TABLE mix (kind, percent);
 CREATE TABLE notes (symbol, text, written);
 CREATE TABLE conditions (id, symbol, kind, value, met_since, known);
 CREATE TABLE account (id, cash, started, fund_price);

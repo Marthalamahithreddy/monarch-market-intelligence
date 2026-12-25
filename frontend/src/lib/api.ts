@@ -260,6 +260,59 @@ export type Fed = {
   checked: string;
   old: boolean;
 };
+/** `newer` is the version to get, or null when this is the newest or the check is off. */
+export type Newer = { version: string; ask: boolean; newer: string | null };
+export type FundCosts = {
+  funds: { symbol: string; name: string; value: number; fee: number; yearly: number; later: number[] }[];
+  yearly: number;
+  /** In percent. null when no fee is known. */
+  fee: number | null;
+  later: { years: number; amount: number }[];
+  growth: number;
+  unknown: string[];
+  alike: { funds: [string, string]; same: number }[];
+};
+export type MixKind = "fund" | "stock" | "bond" | "cash" | "gold" | "crypto";
+export type NewMoney = {
+  amount: number;
+  /** False until a mix has been saved. */
+  chosen: boolean;
+  rows: { kind: MixKind; value: number; now: number; wanted: number; add: number; after: number }[];
+  /** New money that would reach the mix. null when only a sale could. */
+  exact: number | null;
+  left_out: number;
+};
+export type YearReport =
+  | { years: []; year: number }
+  | {
+      years: number[];
+      year: number;
+      until: string;
+      over: boolean;
+      start: number;
+      end: number;
+      bought: number;
+      sold: number;
+      fees: number;
+      dividends: number;
+      gain: number;
+      market: { name: string; gain: number | null } | null;
+      holdings: { symbol: string; name: string; start: number; end: number; dividends: number; gain: number }[];
+      sales: {
+        symbol: string;
+        name: string;
+        day: string;
+        account: string;
+        shares: number;
+        value: number;
+        gain: number;
+        long: number;
+        short: number;
+      }[];
+      /** Outside retirement accounts */
+      realised: { long: number; short: number };
+      retirement: number | null;
+    };
 export type Reminders = { remind: boolean; reason: boolean; fed: boolean; channels: string[] };
 export type Earnings = {
   reports: {
