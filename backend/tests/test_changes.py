@@ -1,6 +1,9 @@
+import json
+from pathlib import Path
+
 import pytest
 
-from app import changes, market
+from app import changes, market, reading
 
 RISK = "Our suppliers may raise prices or stop making the parts that we need for our products."
 OUTAGE = "A long outage at our main data center could interrupt sales and harm our reputation with customers."
@@ -159,7 +162,7 @@ class Note:
 
 
 class Filing:
-    form, accession_no = "10-K", "1"
+    form, accession_no, cik, company, filing_date = "10-K", "1", 1, "Co", "2026-02-01"
 
     def __init__(self, section, notes):
         self.section, self.notes = section, notes
@@ -171,10 +174,18 @@ class Filing:
         return self.section
 
 
+@pytest.fixture
+def reports(monkeypatch):
+    """Reports that are at hand. The helper cannot start, so MMI does its work."""
+    monkeypatch.setattr(reading, "page_of", lambda filing: "")
+    monkeypatch.setattr(reading, "_notes", lambda filing: filing.notes)
+    monkeypatch.setattr(reading.sys, "executable", "/no/such/program")
+
+
 POINTER = "See Note 14, Contingencies, in the financial statements."
 
 
-def test_a_legal_section_that_points_to_a_note_is_read_from_the_note():
+def test_a_legal_section_that_points_to_a_note_is_read_from_the_note(reports):
     # As at Microsoft, the note's position in the data is not the number the report gives it.
     notes = [
         Note(14, "Leases", "Leases " * 200),
@@ -182,14 +193,79 @@ def test_a_legal_section_that_points_to_a_note_is_read_from_the_note():
         Note(17, "CONTINGENCIES", "NOTE 14 - CONTINGENCIES " * 40),
     ]
     old = Filing("Item 3. We settled one small case last year.", [Note(9, "Legal matters", "Older note " * 40)])
-    texts, from_note = changes._read([Filing(POINTER, notes), old], changes.LEGAL)
+    (now, before), from_note = reading.read([Filing(POINTER, notes), old])
     assert from_note
-    assert texts[0].startswith("NOTE 14") and texts[1].startswith("Older note")
+    assert now[reading.LEGAL].startswith("NOTE 14") and before[reading.LEGAL].startswith("Older note")
+    assert now[reading.RISKS] == POINTER  # the other sections stay as they were
 
 
-def test_an_ambiguous_note_is_not_guessed():
+def test_an_ambiguous_note_is_not_guessed(reports):
     notes = [Note(3, "Legal costs", "a " * 400), Note(4, "Contingencies", "b " * 400)]
-    assert changes._read([Filing(POINTER, notes)], changes.LEGAL) == ([POINTER], False)
+    (now,), from_note = reading.read([Filing(POINTER, notes)])
+    assert (now[reading.LEGAL], from_note) == (POINTER, False)
+
+
+def test_the_helper_sends_back_what_it_read(monkeypatch):
+    # Stands in for the helper, so that nothing is downloaded.
+    def helper(command, **_):
+        paper, job, *rest = command[3:]
+        asked = json.loads(Path(paper).read_text())
+        assert (asked["cik"], asked["accession_no"], asked["form"]) == ("1", "1", "10-K")
+        Path(paper).write_text(json.dumps({name: "Résumé “text”" for name in reading.SECTIONS["10-K"].values()}))
+
+    monkeypatch.setattr(reading.subprocess, "run", helper)
+    (now,), from_note = reading.read([Filing("", [])])
+    assert (now[reading.RISKS], from_note) == ("Résumé “text”", False)
+
+
+class Found(list):
+    def head(self, n):
+        return self[:n]
+
+
+class Lists:
+    """A company with so many filings that they are in several lists, the newest first."""
+
+    def __init__(self, *lists):
+        self.data, self.lists, self.broken = self, lists, False
+        self._files, self._loaded_all_filings, self.read = list(range(len(lists))), False, []
+
+    def _load_older_filings(self):
+        if self.broken:
+            raise ConnectionError
+        self.read += self._files
+
+    def get_filings(self, trigger_full_load=True, **_):
+        if trigger_full_load:
+            self.read += self._files
+        found = [f for i in self.read for f in self.lists[i]]
+        return Found(found)
+
+
+def test_older_lists_are_read_only_as_far_back_as_needed():
+    company = Lists([], ["2026"], ["2025"], ["2024"], ["2023"])
+    assert changes._latest(company, "10-K") == ["2026", "2025"]
+    assert (company.read, company._files) == ([0, 1, 2], [3, 4])
+    young = Lists(["2026"], [])
+    assert changes._latest(young, "10-K") == ["2026"]
+
+
+def test_an_older_list_that_could_not_be_read_is_not_forgotten():
+    company = Lists(["2026"], ["2025"])
+    company.broken = True
+    with pytest.raises(ConnectionError):
+        changes._latest(company, "10-K")
+    company.broken = False
+    assert changes._latest(company, "10-K") == ["2026", "2025"]
+
+
+def test_equally_close_sentences_give_the_same_answer_every_time():
+    words = "alpha bravo cedar delta ember frost grove haven".split()
+    text = "\n\n".join(f"The {' '.join(words[i:] + words[:i])} plan number {chr(97 + i)} is ready." for i in range(8))
+    base = changes.Baseline([text])
+    assert {base.closest("The alpha bravo cedar delta ember frost grove haven plan is almost ready.")[1]} == {
+        "The alpha bravo cedar delta ember frost grove haven plan number a is ready."
+    }
 
 
 def test_a_fund_is_told_it_has_no_reports_and_missing_figures_do_not_hide_the_text(monkeypatch):

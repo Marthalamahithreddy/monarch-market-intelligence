@@ -11,7 +11,7 @@ from datetime import date, datetime
 
 import pandas as pd
 
-from . import market, own, portfolio
+from . import inflation, market, own, portfolio
 from .portfolio import BadTrade, connect
 
 log = logging.getLogger(__name__)
@@ -67,6 +67,7 @@ def delete(account: int) -> bool:
         raise BadTrade("This account still has cash or other things. Delete them first.")
     with closing(connect()) as con, con:
         con.execute("DELETE FROM accounts WHERE id=?", (account,))
+        con.execute("DELETE FROM regular WHERE account=?", (account,))
     return True
 
 
@@ -136,6 +137,7 @@ def correct(symbol: str, source: int, target: int) -> int:
     portfolio.check_sales(symbol, after)
     with closing(connect()) as con, con:
         con.executemany("UPDATE trades SET account=? WHERE id=?", [(target, i) for i in wrong])
+        con.execute("UPDATE regular SET account=? WHERE symbol=? AND account=?", (target, symbol, source))
     return len(wrong)
 
 
@@ -170,13 +172,16 @@ def trades(scope: str = "all") -> list[dict]:
     return [t for t in _all_trades() if t["account"] in ids]
 
 
-def _summary(accounts: list[dict]) -> list[dict]:
+def _summary(accounts: list[dict], real: bool = False) -> list[dict]:
     """The value and gain of each account. They add up to the whole."""
     every = _all_trades()
+    prices = inflation.try_money_of(datetime.now(market.NY).date()) if real else None
     out = []
     for a in accounts:
         mine = [t for t in every if t["account"] == a["id"]]
         found = portfolio.work_out(mine)
+        if prices:
+            found = {s: f and portfolio.after_inflation(f, prices[0]) for s, f in found.items()}
         known = all(found.values())
         rows = [f["row"] for f in found.values() if f]
         out.append(
@@ -227,9 +232,9 @@ def whole(scope: str) -> list[dict] | None:
     return split(out["holdings"], own.saved(within(scope))) if out["complete"] else None
 
 
-def view(scope: str = "all", against: str = "sp500") -> dict:
+def view(scope: str = "all", against: str = "sp500", real: bool = False) -> dict:
     ids, accounts = within(scope), saved()
-    out = portfolio.view(trades(scope), against)
+    out = portfolio.view(trades(scope), against, real)
     entered = [t for t in portfolio.saved() if t["account"] in ids]
     shown = [a for a in accounts if a["id"] in ids]
     things = own.saved(ids)
@@ -245,12 +250,13 @@ def view(scope: str = "all", against: str = "sp500") -> dict:
         "moves": [m for m in portfolio.moves() if {m["source"], m["target"]} & ids][::-1],
         "accounts": accounts,
         "scope": scope,
-        "parts": _summary(shown) if len(shown) > 1 else [],
+        "parts": _summary(shown, out["inflation"] is not None) if len(shown) > 1 else [],
     }
 
 
 def holding(symbol: str, scope: str) -> list[dict]:
-    """The accounts in a scope that have traded a stock, with their trades in it."""
+    """The accounts in a scope that have traded a stock, with their trades in it, and `every` trade."""
     every, ids = _all_trades(), within(scope)
-    out = [{**a, "trades": [t for t in every if (t["account"], t["symbol"]) == (a["id"], symbol)]} for a in saved()]
+    out = [{**a, "every": [t for t in every if t["account"] == a["id"]]} for a in saved()]
+    out = [{**a, "trades": [t for t in a["every"] if t["symbol"] == symbol]} for a in out]
     return [a for a in out if a["trades"] and a["id"] in ids]

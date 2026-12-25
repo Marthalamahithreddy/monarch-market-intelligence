@@ -85,7 +85,7 @@ export function Parts({ data, link }: { data: Portfolio; link: (scope: string) =
               <th scope="col">Account</th>
               <th scope="col">{things ? "Investments" : "Value"}</th>
               <th scope="col">Last day</th>
-              <th scope="col">Total gain</th>
+              <th scope="col">{data.inflation ? "Gain after inflation" : "Total gain"}</th>
               {things && <th scope="col">Cash and other</th>}
             </tr>
           </thead>

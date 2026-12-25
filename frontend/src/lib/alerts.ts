@@ -5,7 +5,7 @@ import { tell, useWatchlist } from "./watch";
 export type Notice = {
   id: string;
   at: string;
-  kind: "news" | "price" | "rule";
+  kind: "news" | "price" | "rule" | "month";
   symbol: string | null;
   title: string;
   text: string;

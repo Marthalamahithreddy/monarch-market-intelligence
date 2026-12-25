@@ -1,7 +1,40 @@
 import { useState } from "react";
 import { Failed } from "../components/Bits";
-import { type Reminders, request, useApi } from "../lib/api";
+import { type MonthMessage, type Reminders, request, useApi } from "../lib/api";
 import { Switch } from "./Setting";
+
+/** What the message says, so that nobody has to wait for the next month, or send it unseen. */
+function LastMonth() {
+  const [shown, setShown] = useState<{ busy?: boolean; message?: MonthMessage; problem?: string }>({});
+  return (
+    <>
+      <p className="actions">
+        <button
+          type="button"
+          className="link"
+          disabled={shown.busy}
+          onClick={() => {
+            setShown({ busy: true });
+            request<MonthMessage>("/reminders/month")
+              .then((message) => setShown({ message }))
+              .catch((e: Error) => setShown({ problem: e.message }));
+          }}
+        >
+          {shown.busy ? "Adding up last month" : "Show me last month's"}
+        </button>
+      </p>
+      <div role="status">
+        {shown.problem && <p className="notice">{shown.problem}</p>}
+        {shown.message && (
+          <p className="notice lines last-month">
+            <strong>{shown.message.title}</strong>
+            {`\n${shown.message.text}`}
+          </p>
+        )}
+      </div>
+    </>
+  );
+}
 
 /** Saved in the app's database, not in the browser, because messages are also sent when no page is open. */
 export function ReminderSettings() {
@@ -12,8 +45,8 @@ export function ReminderSettings() {
     if (!data) return;
     setBusy(true);
     try {
-      const { remind, reason, fed } = { ...data, ...next };
-      await request("/reminders", { method: "PUT", body: JSON.stringify({ remind, reason, fed }) });
+      const { remind, reason, fed, month, month_sent } = { ...data, ...next };
+      await request("/reminders", { method: "PUT", body: JSON.stringify({ remind, reason, fed, month, month_sent }) });
       setProblem(null);
     } catch (e) {
       setProblem((e as Error).message);
@@ -54,6 +87,25 @@ export function ReminderSettings() {
             disabled={busy}
             onChange={(fed) => save({ fed })}
           />
+          <Switch
+            title="My month in one message"
+            hint="On the first day of each month, your notifications say what you gained, how an S&P 500 fund did, and how your goals stand."
+            on={data.month}
+            disabled={busy}
+            onChange={(month) => save({ month, month_sent: month && data.month_sent })}
+          />
+          <Switch
+            title={`Send my month by ${by || "Telegram or email"} too`}
+            hint={
+              by
+                ? "The amounts and the names of your goals then leave this computer, through Telegram or your email provider."
+                : "Telegram or email is not set up yet, so the message stays in your notifications."
+            }
+            on={data.month_sent}
+            disabled={busy || !data.month || (!by && !data.month_sent)}
+            onChange={(month_sent) => save({ month_sent })}
+          />
+          <LastMonth />
           <p className="fine">These choices are kept with the app on this computer, not in this browser.</p>
         </>
       )}

@@ -17,10 +17,11 @@ from datetime import date, datetime, timedelta
 
 import pandas as pd
 
-from . import market, tables, watchlist
+from . import inflation, market, tables, watchlist
 from .config import DATA
-from .financials import is_split, split_factor, undo_spin_offs
+from .financials import split_factor, undo_spin_offs
 from .screener import clean
+from .spun import divide
 
 log = logging.getLogger(__name__)
 DB = DATA / "portfolio.db"
@@ -36,6 +37,8 @@ COINS = {"BTC": "BTC-USD", "ETH": "ETH-USD"}
 # The tickers of US money-market funds end in XX. A share is always $1, and Yahoo has no long history.
 MONEY_MARKET = re.compile(r"[A-Z]{3}XX")
 FIELDS = ("symbol", "day", "side", "shares", "price", "fee")
+# For shares received in a spin-off: the company they came from, and the part of its cost that went with them.
+RECEIVED = ("source", "part")
 
 
 class BadTrade(Exception):
@@ -83,27 +86,43 @@ def connect() -> sqlite3.Connection:
            name TEXT NOT NULL, value REAL NOT NULL, day TEXT NOT NULL)"""
     )
     con.execute("CREATE TABLE IF NOT EXISTS mix (kind TEXT PRIMARY KEY, percent REAL NOT NULL)")
+    con.execute(
+        """CREATE TABLE IF NOT EXISTS goals (id INTEGER PRIMARY KEY, name TEXT NOT NULL, amount REAL NOT NULL,
+           until TEXT NOT NULL, monthly REAL NOT NULL, stocks REAL NOT NULL, counts TEXT NOT NULL,
+           saved REAL NOT NULL, noted TEXT, began TEXT, first REAL)"""
+    )
+    con.execute(
+        """CREATE TABLE IF NOT EXISTS regular (id INTEGER PRIMARY KEY, symbol TEXT NOT NULL, account INTEGER NOT NULL,
+           amount REAL NOT NULL, every TEXT NOT NULL, since TEXT NOT NULL, done TEXT NOT NULL)"""
+    )
     _bring_up_to_date(con)
     return con
 
 
 def _bring_up_to_date(con: sqlite3.Connection) -> None:
-    """Trades from before there were accounts all go into the first one."""
-    if "account" not in {c[1] for c in con.execute("PRAGMA table_info(trades)")}:
-        try:
-            con.execute("ALTER TABLE trades ADD COLUMN account INTEGER NOT NULL DEFAULT 1")
-        except sqlite3.OperationalError as exc:
-            if "duplicate column" not in str(exc):  # the background alert check did it at the same moment
-                raise
+    """Trades from before there were accounts all go into the first one. The first goals had no starting point."""
+    newer = {"trades": {"account": "INTEGER NOT NULL DEFAULT 1", "source": "TEXT", "part": "REAL"}}
+    newer["goals"] = {"noted": "TEXT", "began": "TEXT", "first": "REAL"}
+    for table, columns in newer.items():
+        there = {c[1] for c in con.execute(f"PRAGMA table_info({table})")}
+        for name, kind in columns.items():
+            if name in there:
+                continue
+            try:
+                con.execute(f"ALTER TABLE {table} ADD COLUMN {name} {kind}")
+            except sqlite3.OperationalError as exc:
+                if "duplicate column" not in str(exc):  # the background alert check did it at the same moment
+                    raise
     if not con.execute("SELECT 1 FROM accounts").fetchone():
         with con:
             con.execute("INSERT OR IGNORE INTO accounts VALUES (1, 'My account', '', 0)")
 
 
 def saved() -> list[dict]:
+    names = ("id", *FIELDS, *RECEIVED, "account")
     with closing(connect()) as con:
-        rows = con.execute(f"SELECT id, {', '.join(FIELDS)}, account FROM trades ORDER BY day, side, id").fetchall()
-    return [dict(zip(("id", *FIELDS, "account"), r, strict=True)) for r in rows]
+        rows = con.execute(f"SELECT {', '.join(names)} FROM trades ORDER BY day, side, id").fetchall()
+    return [dict(zip(names, r, strict=True)) for r in rows]
 
 
 def moves() -> list[dict]:
@@ -139,24 +158,34 @@ def tidy(trade: dict) -> dict:
     shares, price, fee = (float(trade[k] or 0) for k in ("shares", "price", "fee"))
     if not (math.isfinite(shares + price + fee) and shares > 0 and price > 0 and fee >= 0):
         raise BadTrade("Shares and price must be above zero.")
+    source, part = (
+        str(trade.get("source") or "").strip().upper().replace(".", "-") or None,
+        float(trade.get("part") or 0),
+    )
+    if source and not (SYMBOL.fullmatch(source) and source != symbol and trade["side"] == "buy" and 0 < part < 1):
+        raise BadTrade("What these shares were split off from cannot be right.")
     return {"symbol": symbol, "day": day.isoformat(), "side": trade["side"], "shares": shares, "price": price} | {
-        "fee": fee
+        "fee": fee,
+        "source": source,
+        "part": part if source else None,
     }
 
 
-def add(new: list[dict], account: int | None = None) -> None:
+def add(new: list[dict], account: int | None = None, instead_of: int | None = None) -> None:
     """Save trades, unless together with the saved ones they would sell shares that the account never had."""
     known = names()
     account = next(iter(known)) if account is None else account
     if account not in known:
         raise BadTrade("That account no longer exists.")
-    before, new = saved(), [{**t, "account": account} for t in new]
+    before = [t for t in saved() if t["id"] != instead_of]
+    new = [{"source": None, "part": None, **t, "account": account} for t in new]
     if len(before) + len(new) > LIMIT:
         raise BadTrade(f"A portfolio holds up to {LIMIT} trades.")
     for symbol in {t["symbol"] for t in new}:
         check_sales(symbol, [t for t in [*before, *new] if t["symbol"] == symbol])
-    fields = (*FIELDS, "account")
+    fields = (*FIELDS, *RECEIVED, "account")
     with closing(connect()) as con, con:
+        con.execute("DELETE FROM trades WHERE id=?", (instead_of,))
         con.executemany(f"INSERT INTO trades ({', '.join(fields)}) VALUES (:{', :'.join(fields)})", new)
 
 
@@ -181,6 +210,40 @@ def delete_all(accounts: set[int] | None = None) -> None:
     with closing(connect()) as con, con:
         con.executemany("DELETE FROM trades WHERE account=?", [(a,) for a in going])
         con.executemany("DELETE FROM moves WHERE source=? AND target=?", [(a, b) for a in going for b in going])
+        con.executemany("DELETE FROM regular WHERE account=?", [(a,) for a in going])
+
+
+def delete_stock(symbol: str, accounts: set[int]) -> bool:
+    """Every trade in one stock, as if it had never been there, and the shares received for holding it."""
+    trades = saved()
+    moved = [m for m in moves() if m["symbol"] == symbol]
+    if any((m["source"] in accounts) != (m["target"] in accounts) for m in moved):
+        raise BadTrade(
+            f"Some {called(symbol)} was moved between accounts. Under Show, choose Everything together, then remove it."
+        )
+    gone = {t["id"] for t in trades if t["symbol"] == symbol and t["account"] in accounts}
+    if not gone:
+        return False
+    alone, news = {symbol}, True  # what these accounts no longer have at all
+    while news:
+        received = [t for t in trades if t.get("source") in alone and t["account"] in accounts and t["id"] not in gone]
+        gone |= {t["id"] for t in received}
+        left = {t["symbol"] for t in trades if t["id"] not in gone and t["account"] in accounts}
+        news = {t["symbol"] for t in received} - left - alone
+        alone |= news
+    stay = [t for t in trades if t["id"] not in gone]
+    for other in {t["symbol"] for t in trades if t["id"] in gone} - {symbol}:
+        try:
+            check_sales(other, [t for t in stay if t["symbol"] == other])
+        except BadTrade:
+            raise BadTrade(
+                f"You sold or moved {called(other)} that came from {called(symbol)}. Remove {called(other)} first."
+            ) from None
+    with closing(connect()) as con, con:
+        con.executemany("DELETE FROM trades WHERE id=?", [(i,) for i in gone])
+        con.executemany("DELETE FROM moves WHERE id=?", [(m["id"],) for m in moved if m["source"] in accounts])
+        con.executemany("DELETE FROM regular WHERE symbol=? AND account=?", [(symbol, a) for a in accounts])
+    return True
 
 
 # --- Reading a broker's file ----------------------------------------------------------------------
@@ -196,6 +259,9 @@ COLUMNS = {
     "fee": {"fee", "fees", "commission", "fees & comm", "commission/fees", "commissions"}
     | {"commission fees", "commissions and fees", "comm/fee"},
     "currency": {"currency", "currencyprimary"},
+    # Only in a copy that MMI made.
+    "source": {"split off from"},
+    "part": {"part of cost"},
 }
 
 
@@ -281,6 +347,7 @@ def read_rows(lines: list[list[str]]) -> tuple[list[dict], list[str]]:
                 raise BadTrade("it has no price.")
             fee = sum(abs(_amount(row[i])) for i in where["fee"] if i < len(row))
             trade = {"symbol": cell(row, "symbol"), "side": side, "shares": abs(shares), "fee": fee}
+            trade |= {"source": cell(row, "source") or None, "part": _amount(cell(row, "part"))}
             trade |= {"day": _day(cell(row, "day"), day_first), "price": _amount(cell(row, "price"))}
             trades.append(tidy(trade) | {"line": n})
         except ValueError:
@@ -304,8 +371,11 @@ def as_csv(trades: list[dict]) -> str:
     """Trades in a form that look() takes back."""
     out = io.StringIO()
     write = csv.writer(out, lineterminator="\n")
-    write.writerow(["date", "symbol", "side", "shares", "price", "fee"])
-    write.writerows([t["day"], t["symbol"], t["side"], t["shares"], t["price"], t["fee"]] for t in trades)
+    names, more = ["date", "symbol", "side", "shares", "price", "fee"], ()
+    if any(t["source"] for t in trades):
+        names, more = [*names, "split off from", "part of cost"], RECEIVED
+    write.writerow(names)
+    write.writerows([t[k] for k in (*("day", *(f for f in FIELDS if f != "day")), *more)] for t in trades)
     return out.getvalue()
 
 
@@ -449,9 +519,7 @@ def history(symbol: str, years: int) -> dict:
     frame = market.daily(symbol, years, False)
     none = pd.Series(0.0, index=frame.index)
     splits = frame.get("Stock Splits", none)
-    splits = splits[splits > 0]
-    real = splits[[is_split(r) for r in splits]]
-    spun = splits.drop(real.index)
+    real, spun = divide(symbol, splits)
     after = undo_spin_offs(spun, frame.index)
     return {
         "close": frame["Close"] * after,
@@ -544,7 +612,10 @@ def by_account(symbol: str, trades: list[dict], moved: list[dict], splits: pd.Se
             continue
         for account, n in parts.items():
             part = n / whole
-            out.append({**t, "account": account, "shares": t["shares"] * part, "fee": t["fee"] * part})
+            out.append(
+                {**t, "account": account, "shares": t["shares"] * part, "fee": t["fee"] * part}
+                | ({"part": t["part"] * part} if t.get("source") else {})
+            )
     return _in_order(out)
 
 
@@ -610,12 +681,69 @@ def same_money_in(close: pd.Series, flows: list[tuple[date, float]]) -> pd.Serie
     return None if (units < -1e-6).any() else units * close
 
 
-def _one(symbol: str, trades: list[dict], quote_of: Callable[[str], dict], spun_in_cash: bool) -> dict:
+def given_away(symbol: str, trades: list[dict]) -> list[dict]:
+    """The shares of other companies that were received for holding this one."""
+    return [t for t in trades if t.get("source") == symbol]
+
+
+def _share(received: dict, before: list[dict], splits: pd.Series) -> float:
+    """The part of a company's cost that went to shares received. Each account gives from its own shares."""
+    held: Counter = Counter()
+    for t in (in_todays_shares(t, splits) for t in before):
+        held[t.get("account")] += t["shares"] if t["side"] == "buy" else -t["shares"]
+    whole = sum(held.values())
+    return received["part"] * max(0.0, held[received.get("account")]) / whole if whole > 0 else 0.0
+
+
+def cost_left(symbol: str, grouped: dict[str, list[dict]], until: str = "9999") -> float:
+    """What the shares held before a day cost, as a plain average. A spin-off takes a part of it along."""
+    trades = [t for t in grouped.get(symbol, []) if t["day"] < until]
+    if not trades:
+        return 0.0
+    splits = _history(symbol, date.fromisoformat(trades[0]["day"]))["splits"]
+    gave = given_away(symbol, [t for ts in grouped.values() for t in ts if t["day"] < until])
+    cost = shares = start = 0.0
+    last = ""
+    for day, own, t in sorted(
+        [(t["day"], 0, t) for t in gave] + [(t["day"], 1, t) for t in trades], key=lambda s: s[:2]
+    ):
+        if day != last:
+            last, start = day, cost  # two companies split off on one day each take their part of the same cost
+        if not own:
+            cost -= start * _share(t, [x for x in trades if x["day"] < day], splits)
+            continue
+        n = in_todays_shares(t, splits)["shares"]
+        if t["side"] == "sell":
+            cost *= max(0.0, 1 - n / shares) if shares else 0.0
+            shares = max(0.0, shares - n)
+            continue
+        shares += n
+        paid = t["shares"] * t["price"] + t["fee"]
+        if t.get("source") in grouped:
+            old = [x for x in grouped[t["source"]] if x["day"] < day]
+            theirs = _history(t["source"], date.fromisoformat(old[0]["day"]))["splits"] if old else None
+            paid = cost_left(t["source"], grouped, day) * _share(t, old, theirs) if old else paid
+        cost += paid
+    return cost
+
+
+def _one(
+    symbol: str,
+    trades: list[dict],
+    quote_of: Callable[[str], dict],
+    spun_in_cash: bool,
+    grouped: dict[str, list[dict]] | None = None,
+) -> dict:
     """Everything about one stock: its cash flows, its daily value and where it stands now."""
     history = _history(symbol, date.fromisoformat(trades[0]["day"]))
     trades = [in_todays_shares(t, history["splits"]) for t in trades]
     quote = quote_of(symbol)
     close = market.closes_to_now(history["close"], quote["price"], quote["price_time"])
+    grouped = grouped or {symbol: trades}
+    gave = given_away(symbol, [t for ts in grouped.values() for t in ts])
+    if trades[0].get("source") and close.index[0] > pd.Timestamp(trades[0]["day"]):
+        # Yahoo can lack the first days of a new company.
+        close = pd.concat([pd.Series([trades[0]["price"]], index=[pd.Timestamp(trades[0]["day"])]), close])
     held = pd.Series(0.0, index=close.index)
     flows, notes = [], []
     shares = cost = 0.0  # the average cost of the shares still held
@@ -625,18 +753,24 @@ def _one(symbol: str, trades: list[dict], quote_of: Callable[[str], dict], spun_
         amount = t["shares"] * t["price"]
         if t["side"] == "buy":
             cost += amount + t["fee"]
-            flows.append((date.fromisoformat(t["day"]), -amount - t["fee"]))
+            # Shares received are paid for with what the old company lost in value. Where that one is not
+            # among these trades, because it was moved to another account, they simply arrived.
+            if not t.get("source") or t["source"] in grouped:
+                flows.append((date.fromisoformat(t["day"]), -amount - t["fee"]))
         else:
             cost *= after / shares if shares else 0
             flows.append((date.fromisoformat(t["day"]), amount - t["fee"]))
         shares = after
-        if at < len(history["low"]) and close.index[at].date().isoformat() == t["day"]:
-            low, high = history["low"].iloc[at], history["high"].iloc[at]
+        if pd.Timestamp(t["day"]) in history["low"].index and not t.get("source"):
+            low, high = (history[k][pd.Timestamp(t["day"])] for k in ("low", "high"))
             if not 0.8 * low <= t["price"] <= 1.2 * high:
                 notes.append(
                     f"Check your {called(symbol)} trade on {_plain(t['day'])}: "
                     "its price is far from the market price that day."
                 )
+    flows += [(date.fromisoformat(t["day"]), t["shares"] * t["price"]) for t in gave]
+    if gave or any(t.get("source") for t in trades):
+        cost = cost_left(symbol, grouped)
     before = held.shift(1, fill_value=0.0)  # a dividend goes to whoever held the day before
     paid = history["dividends"] * before.reindex(history["dividends"].index).fillna(0)
     payments = [(d.date(), float(a)) for d, a in paid.items() if a > 0]
@@ -644,7 +778,7 @@ def _one(symbol: str, trades: list[dict], quote_of: Callable[[str], dict], spun_
     first = date.fromisoformat(trades[0]["day"])
     for at, ratio in history["spun"].items():
         day, owned = at.date(), before.get(at, 0)
-        if day <= first or owned <= 0:
+        if day <= first or owned <= 0 or day.isoformat() in {t["day"] for t in gave}:
             continue
         if spun_in_cash:
             worth = float(owned * close[close.index < at].iloc[-1] * (1 - 1 / ratio))
@@ -653,10 +787,10 @@ def _one(symbol: str, trades: list[dict], quote_of: Callable[[str], dict], spun_
                 f"{symbol} spun off part of its business on {_plain(day)}. You were paid ${worth:,.2f} in cash "
                 "for the shares you would have received."
             )
-        else:
+        elif ratio <= 1:  # a real one takes value away, so something else happened on the same day
             notes.append(
-                f"{symbol} spun off part of its business on {_plain(day)}. Shares you received in the new "
-                "company are not counted unless you add them."
+                f"{symbol} changed its shares on {_plain(day)} in a way MMI does not know. Check your number of shares "
+                "with your broker."
             )
     spent = -sum(a for _, a in flows if a < 0)
     value = shares * quote["price"]
@@ -684,7 +818,7 @@ def _one(symbol: str, trades: list[dict], quote_of: Callable[[str], dict], spun_
             "value": value,
             "dividends": float(paid.sum()),
             "gain": gain,
-            "gain_pct": 100 * gain / spent,
+            "gain_pct": 100 * gain / spent if spent else None,
         },
         "day_change": day_change,
         "flows": flows,
@@ -707,7 +841,9 @@ def _sector(symbol: str) -> tuple[str, str]:
     return found["sector"] or "Funds and other", group
 
 
-def _against_market(flows: list[tuple[date, float]], today: date, against: str) -> dict:
+def _against_market(
+    flows: list[tuple[date, float]], today: date, against: str, worth: inflation.Price | None = None
+) -> dict:
     """The same payments through a fund. Without a value, `why` says what stops the comparison."""
     fund, name = AGAINST[against]
     out = {"name": name, "value": None, "yearly": None, "why": None, "daily": None}
@@ -722,6 +858,8 @@ def _against_market(flows: list[tuple[date, float]], today: date, against: str) 
     if series is None:
         return out | {"why": "taken"}
     value = float(series.iloc[-1])
+    if worth:
+        flows, series = restate(flows, worth), series * [worth(d.date()) for d in series.index]
     return out | {"value": value, "yearly": yearly_return(flows, value, today), "daily": series}
 
 
@@ -735,7 +873,7 @@ def work_out(
 
     def one(symbol: str) -> dict | None:
         try:
-            return _one(symbol, grouped[symbol], quote_of or watchlist.latest_quote, spun_in_cash)
+            return _one(symbol, grouped[symbol], quote_of or watchlist.latest_quote, spun_in_cash, grouped)
         except Exception:
             log.warning("Could not value %s", symbol, exc_info=True)
             return None
@@ -774,24 +912,46 @@ def overview(found: dict[str, dict | None], cash: float = 0.0) -> dict:
     }
 
 
+def restate(flows: list[tuple[date, float]], worth: inflation.Price) -> list[tuple[date, float]]:
+    return [(day, amount * worth(day)) for day, amount in flows]
+
+
+def after_inflation(one: dict, worth: inflation.Price) -> dict:
+    """What `_one` found, with every payment in the money that `worth` turns into. What it is worth now stays."""
+    flows, paid = restate(one["flows"], worth), restate(one["paid"], worth)
+    gain = one["row"]["value"] + sum(a for _, a in flows)
+    spent = -sum(a for _, a in flows if a < 0)
+    row = {"dividends": sum(a for _, a in paid), "gain": gain, "gain_pct": 100 * gain / spent if spent else None}
+    daily = one["daily"] * [worth(d.date()) for d in one["daily"].index]
+    return {**one, "row": one["row"] | row, "flows": flows, "paid": paid, "daily": daily}
+
+
 def daily_value(found: dict[str, dict | None]) -> pd.Series:
     return pd.concat([f["daily"] for f in found.values()], axis=1).sort_index().ffill().fillna(0).sum(axis=1)
 
 
-def view(trades: list[dict] | None = None, against: str = "sp500") -> dict:
+def view(trades: list[dict] | None = None, against: str = "sp500", real: bool = False) -> dict:
+    """`real` gives every gain in today's money. `inflation` then says what was taken off, and is null otherwise."""
     trades = _in_order(saved()) if trades is None else trades
     out = {"trades": trades[::-1], "holdings": [], "sold": [], "sectors": [], "curve": [], "notes": []}
-    out |= {"total": None, "market": None}
+    out |= {"total": None, "market": None, "inflation": None}
     if not trades:
         return out
+    today = datetime.now(market.NY).date()
     with ThreadPoolExecutor(1) as pool:
         pool.submit(watchlist.latest_quote, AGAINST[against][0])  # needed below, and kept once it has arrived
         found = work_out(trades)
+        plain = [x for f in found.values() if f for x in f["flows"]]
+        prices = inflation.try_money_of(today) if real else None
+        worth = prices and prices[0]
+        if worth:
+            found = {s: f and after_inflation(f, worth) for s, f in found.items()}
         out |= overview(found)
+    if real and not prices:
+        out["notes"].insert(0, inflation.MISSING)
     if not out.pop("complete"):
         return out
     flows = [x for f in found.values() for x in f["flows"]]
-    today = datetime.now(market.NY).date()
     value = sum(r["value"] for r in out["holdings"])
     out["total"] = {
         "value": value,
@@ -801,11 +961,17 @@ def view(trades: list[dict] | None = None, against: str = "sp500") -> dict:
         "yearly": yearly_return(flows, value, today),
         "since": trades[0]["day"],
     }
+    if worth:
+        out["inflation"] = {
+            "rose": 100 * (worth(date.fromisoformat(trades[0]["day"])) - 1),
+            "cost": sum(a for _, a in plain) - sum(a for _, a in flows),
+            "until": prices[1],
+        }
     mine = daily_value(found)
     mine = mine[mine.index >= pd.Timestamp(trades[0]["day"])]
     fund = None
     try:
-        out["market"] = _against_market(flows, today, against)
+        out["market"] = _against_market(plain, today, against, worth)
         fund = out["market"].pop("daily")
     except Exception:
         log.warning("No index to compare with", exc_info=True)

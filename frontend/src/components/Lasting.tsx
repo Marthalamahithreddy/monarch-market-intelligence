@@ -1,0 +1,181 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useLocation } from "react-router-dom";
+import { type Goals, type Lasting as Data, useApi } from "../lib/api";
+import { monthName, percent, span } from "../lib/format";
+import { Failed, Loading } from "./Bits";
+import { FEW, starts, whole } from "./GoalCheck";
+import { Help } from "./Help";
+import { LineChart, type Series } from "./LineChart";
+import { count, dollars } from "./Owned";
+
+const KEY = "mmi-lasting"; // kept in this browser only
+const YEARS = 40;
+type Typed = { counts: string; saved: string; stocks: string; spend: string; years: string };
+
+function last(): Typed | null {
+  try {
+    return JSON.parse(localStorage.getItem(KEY) ?? "null");
+  } catch {
+    return null;
+  }
+}
+
+function Outcome({ data }: { data: Data }) {
+  const { years, safe } = data;
+  const reached = (100 * data.lasted) / data.starts;
+  const series = useMemo<Series[]>(() => {
+    const now = new Date();
+    const at = (months: number) => {
+      const d = new Date(Date.UTC(now.getFullYear(), now.getMonth() + months, 1));
+      return d.toISOString().slice(0, 10);
+    };
+    const line = (key: "poor" | "middle" | "good") => data.curve.map((p) => ({ date: at(p.month), value: p[key] }));
+    return [
+      { name: "Good start", color: "--second", points: line("good") },
+      { name: "Middle", color: "--main-line", points: line("middle") },
+      { name: "Poor start", color: "--second", points: line("poor") },
+    ];
+  }, [data]);
+  const facts: [string, number][] = [
+    ["Left after a poor start", data.poor],
+    ["Left after a middle one", data.middle],
+    ["Left after a good one", data.good],
+    ["To take out in all", data.spending * 12 * years],
+  ];
+  const gone = (months: number) => (months ? `after ${span(months)}` : "in the first month");
+  return (
+    <>
+      <p className="prose" role="status">
+        <strong>
+          {data.lasted ? `It lasted ${span(12 * years)} from ${starts(reached)}.` : `It never lasted ${span(12 * years)}.`}
+        </strong>{" "}
+        {data.worst.months < 12 * years
+          ? `The hardest start was ${monthName(data.worst.start)}: the money was gone ${gone(data.worst.months)}.`
+          : `It even lasted from the hardest start, ${monthName(data.worst.start)}.`}
+        {data.poor_months != null && data.poor_months !== data.worst.months && ` From 1 start in 10, it was gone ${gone(data.poor_months)} or sooner.`}
+      </p>
+      <p className="prose">
+        MMI took {whole(data.now)}, with {percent(data.stocks, 0)} in stocks, and {dollars(data.spending)} a month out of it, through the{" "}
+        {years === 1 ? "year" : `${years} years`} after each of {count(data.starts)} months since {monthName(data.first)}. That is{" "}
+        {percent(data.rate, 1)} of the money in the first year.
+      </p>
+      <dl className="facts year-facts">
+        {facts.map(([name, value]) => (
+          <div key={name}>
+            <dt>{name}</dt>
+            <dd>{whole(value)}</dd>
+          </div>
+        ))}
+      </dl>
+      <LineChart label="What is left" series={series} format={whole} height={260} />
+      {data.spending > data.spend ? (
+        <>
+          <p className="prose">
+            To last {span(12 * years)} from {safe}% of the starts, one of these would have done it:
+          </p>
+          <ul className="marks">
+            <li>
+              Take out <strong>{whole(data.spend)}</strong> a month.
+            </li>
+            <li>
+              Begin with <strong>{whole(data.have)}</strong>.
+            </li>
+          </ul>
+        </>
+      ) : (
+        <p className="prose">
+          Up to <strong>{whole(data.spend)}</strong> a month would have lasted from {safe}% of the starts.
+        </p>
+      )}
+      <p className="prose">From every start there was, {whole(data.always)} a month lasted.</p>
+      {data.separate < FEW && (
+        <p className="notice">
+          The past holds only {data.separate} separate {data.separate === 1 ? "stretch" : "stretches"} this long. Take this as a rough guide.
+        </p>
+      )}
+    </>
+  );
+}
+
+/** The other side of a goal: living from the money, taken through every stretch of the past since 1926. */
+export function Lasting({ sources }: { sources: Goals["sources"] }) {
+  const [typed, setTyped] = useState(last);
+  const known = typed && (typed.counts === "typed" || sources.some((s) => s.counts === typed.counts)) ? typed : null;
+  const [counts, setCounts] = useState(known?.counts ?? (sources[0].value ? "all" : "typed"));
+  const source = sources.find((s) => s.counts === counts);
+  const stocks = known?.counts === counts ? known.stocks : source?.stocks == null ? undefined : Math.round(source.stocks);
+  const path = known ? `/portfolio/lasting?${new URLSearchParams(known)}` : null;
+  const { data: fresh, error, reload } = useApi<Data>(path);
+  const [before, setBefore] = useState<Data>();
+  if (fresh && fresh !== before) setBefore(fresh); // the last answer stays up while a new one is worked out
+  const data = error ? undefined : (fresh ?? before);
+  const box = useRef<HTMLElement>(null);
+  const { hash } = useLocation();
+  useEffect(() => {
+    if (hash === "#lasting") box.current?.scrollIntoView(); // it was not there yet when the page opened
+  }, [hash]);
+  return (
+    <section id="lasting" className="lasting" ref={box}>
+      <h2>
+        Will your money last? <span className="sure not">estimate</span> <Help id="lasting" />
+      </h2>
+      <p className="prose">
+        For living from what you saved. Type what you take out each month, on top of a pension or Social Security. It rises with prices, so it
+        always buys the same.
+      </p>
+      <form
+        className="filters trade-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const f = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>;
+          const next: Typed = { counts: f.counts, saved: f.saved || "0", stocks: f.stocks, spend: f.spend, years: f.years };
+          setTyped(next);
+          try {
+            localStorage.setItem(KEY, JSON.stringify(next));
+          } catch {
+            // It still counts until the page is closed.
+          }
+        }}
+      >
+        <label>
+          What you live from
+          <select name="counts" value={counts} onChange={(e) => setCounts(e.target.value)}>
+            {sources.map((s) => (
+              <option key={s.counts} value={s.counts}>
+                {s.name}
+                {s.value != null && `: ${whole(s.value)}`}
+              </option>
+            ))}
+            <option value="typed">An amount I type</option>
+          </select>
+        </label>
+        {counts === "typed" && (
+          <label>
+            You have, $
+            <input name="saved" type="number" required min="1" step="any" defaultValue={known?.counts === "typed" ? known.saved : undefined} />
+          </label>
+        )}
+        <label>
+          Of it in stocks, %
+          <input key={counts} name="stocks" type="number" required min="0" max="100" step="any" defaultValue={stocks} />
+        </label>
+        <label>
+          You take out each month, $
+          <input name="spend" type="number" required min="1" step="any" defaultValue={known?.spend} />
+        </label>
+        <label>
+          For how many years
+          <input name="years" type="number" required min="1" max={YEARS} step="1" defaultValue={known?.years ?? 30} />
+        </label>
+        <button className="primary">See if it lasts</button>
+      </form>
+      {path && !data && !error && <Loading>Living through the past.</Loading>}
+      {error && <Failed message={error} retry={reload} />}
+      {data && known && <Outcome data={data} />}
+      <p className="fine">
+        All results are in today's money. The part that is not in stocks counts as cash. Taxes and fund fees are left out, and they make money
+        last less long. What you typed here stays in this browser.
+      </p>
+    </section>
+  );
+}

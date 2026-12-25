@@ -238,3 +238,18 @@ def test_the_web_routes(two):
     assert client.get("/api/portfolio?in=person:Nobody").status_code == 404
     assert client.post("/api/accounts", json={"name": "Roth", "retirement": True}).status_code == 201
     assert client.put("/api/accounts/99", json={"name": "X"}).status_code == 404
+
+
+def test_removing_a_stock_leaves_the_others_and_other_accounts(two):
+    mine, hers = two
+    portfolio.add([trade(), trade(day="2025-03-03", side="sell", shares=4), trade(symbol="BBB")], mine)
+    portfolio.add([trade()], hers)
+    assert client.delete(f"/api/portfolio/stocks/aaa?in={mine}").status_code == 204
+    assert [(t["symbol"], t["account"]) for t in portfolio.saved()] == [("BBB", mine), ("AAA", hers)]
+    assert client.delete(f"/api/portfolio/stocks/AAA?in={mine}").status_code == 404
+    accounts.move("AAA", date(2025, 9, 1), 4, hers, mine)
+    for one in two:  # its shares are in both accounts, so neither can forget them alone
+        answer = client.delete(f"/api/portfolio/stocks/AAA?in={one}")
+        assert answer.status_code == 422 and "Everything together" in answer.json()["detail"]
+    assert client.delete("/api/portfolio/stocks/AAA").status_code == 204
+    assert [t["symbol"] for t in portfolio.saved()] == ["BBB"] and portfolio.moves() == []

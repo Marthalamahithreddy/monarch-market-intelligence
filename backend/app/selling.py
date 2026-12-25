@@ -26,6 +26,13 @@ def lots(trades: list[dict], least: float = portfolio.DUST) -> list[dict]:
     """The purchases of one stock that are still held, oldest first. Earlier sales used up the oldest shares."""
     left: list[dict] = []
     for t in trades:
+        if t["side"] == "spin":
+            for lot in left:
+                lot["each"] *= 1 - t["part"]
+            continue
+        if t.get("lots"):
+            left += [dict(lot) for lot in t["lots"]]
+            continue
         if t["side"] == "buy":
             each = (t["shares"] * t["price"] + t["fee"]) / t["shares"]
             left.append({"day": date.fromisoformat(t["day"]), "shares": t["shares"], "each": each})
@@ -38,6 +45,34 @@ def lots(trades: list[dict], least: float = portfolio.DUST) -> list[dict]:
             if left[0]["shares"] < least:
                 left.pop(0)
     return left
+
+
+def steps(symbol: str, every: list[dict], until: str = "9999") -> list[dict]:
+    """The trades of one stock in an account, in today's shares, ready for `lots`. `every` is all the account's trades.
+
+    Shares received in a spin-off keep the day and a part of the cost of the shares they came from, as US tax does.
+    """
+    mine = [t for t in every if t["symbol"] == symbol and t["day"] < until]
+    if not mine:
+        return []
+    splits = portfolio._history(symbol, date.fromisoformat(mine[0]["day"]))["splits"]
+    parts: dict[str, float] = {}
+    for t in portfolio.given_away(symbol, every):
+        if t["day"] < until:
+            parts[t["day"]] = parts.get(t["day"], 0.0) + t["part"]
+    out = [(day, 0, {"side": "spin", "day": day, "part": part}) for day, part in parts.items()]
+    for t in mine:
+        now = portfolio.in_todays_shares(t, splits) | {"then": t["shares"]}
+        if t.get("source"):
+            old = lots(steps(t["source"], every, t["day"]), portfolio.dust(t["source"]))
+            whole = sum(lot["shares"] for lot in old)
+            now["lots"] = [
+                {"day": lot["day"], "shares": n, "each": lot["each"] * lot["shares"] * t["part"] / n}
+                for lot in old
+                if (n := now["shares"] * lot["shares"] / whole)
+            ]
+        out.append((t["day"], 1, now))
+    return [t for *_, t in sorted(out, key=lambda s: s[:2])]
 
 
 def sale(held: list[dict], shares: float, price: float, today: date, least: float = portfolio.DUST) -> dict:
@@ -98,7 +133,7 @@ def _held(symbol: str, scope: str) -> tuple[list[dict], dict]:
     history = portfolio._history(symbol, date.fromisoformat(trades[0]["day"]))
     out = []
     for a in accounts.holding(symbol, scope):
-        left = lots([portfolio.in_todays_shares(t, history["splits"]) for t in a["trades"]], portfolio.dust(symbol))
+        left = lots(steps(symbol, a["every"]), portfolio.dust(symbol))
         owned = sum(lot["shares"] for lot in left)
         if owned >= portfolio.dust(symbol):
             out.append({**{k: a[k] for k in ("id", "name", "retirement")}, "shares": owned, "lots": left})
@@ -141,6 +176,7 @@ def check(symbol: str, shares: float | None, scope: str = "all") -> dict:
         "retirement": seller["retirement"],
         "accounts": [{k: a[k] for k in ("id", "name", "shares")} for a in owners],
         "spun_off": spun[-1].isoformat() if spun else None,
+        "divided": any(t.get("source") and symbol in (t["source"], t["symbol"]) for t in portfolio.saved()),
         "reason": next(iter(journal.view(symbol)), None),
         "coming": _coming(symbol, today) if kind == "share" else [],
     }

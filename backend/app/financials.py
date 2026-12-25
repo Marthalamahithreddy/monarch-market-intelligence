@@ -9,7 +9,6 @@ SEC XBRL facts need three corrections before they line up across ten years:
 
 import logging
 from datetime import date, timedelta
-from fractions import Fraction
 
 import pandas as pd
 import yfinance as yf
@@ -19,6 +18,7 @@ from .cache import ttl_cache
 from .config import sec_identity
 from .filed import events_of, filing_url
 from .screener import clean
+from .spun import divide
 
 log = logging.getLogger(__name__)
 
@@ -89,29 +89,18 @@ YAHOO = {
 
 
 # Standard names for the numbered sections of an 8-K, in plain words.
-def is_split(ratio: float) -> bool:
-    """Whether a ratio is a real split, such as 4:1 or 3:2.
-
-    Yahoo also records a spin-off as a "split" with an odd ratio, such as 1281:1000. That moves the
-    price but does not change how many shares anyone owns.
-    """
-    ratio = max(ratio, 1 / ratio)
-    return abs(float(Fraction(ratio).limit_denominator(20)) - ratio) < 1e-4
-
-
-def undo_spin_offs(spun: pd.Series, index: pd.DatetimeIndex) -> pd.Series:
+def undo_spin_offs(parts: pd.Series, index: pd.DatetimeIndex) -> pd.Series:
     """What to multiply Yahoo's past prices by, because it lowers those from before a spin-off."""
     after = pd.Series(1.0, index=index)
-    for day, ratio in spun.items():
+    for day, ratio in parts.items():
         after[after.index < day] *= ratio
     return after
 
 
-def as_traded(frame: pd.DataFrame) -> pd.Series:
+def as_traded(frame: pd.DataFrame, symbol: str = "") -> pd.Series:
     """Closing prices as they were, in today's shares. Profit per share from before a spin-off needs these."""
     splits = frame.get("Stock Splits", pd.Series(dtype=float))
-    spun = splits[[r > 0 and not is_split(r) for r in splits]] if len(splits) else splits
-    return frame["Close"] * undo_spin_offs(spun, frame.index)
+    return frame["Close"] * undo_spin_offs(divide(symbol, splits)[1], frame.index)
 
 
 def split_factor(splits: pd.Series, after: date) -> float:
@@ -491,7 +480,7 @@ def _sec(symbol: str) -> dict:
     facts = list(company.get_facts() or [])
     splits = yf.Ticker(symbol).splits
     if len(splits):
-        splits = splits[[is_split(r) for r in splits]]  # a spin-off does not change anyone's number of shares
+        splits = divide(symbol, splits)[0]  # a spin-off does not change anyone's number of shares
     rows = annual_from_facts(facts, company.cik, splits)
     if not rows:
         raise market.DataUnavailable("no annual 10-K data")
@@ -545,7 +534,7 @@ def financials(symbol: str) -> dict:
     trailing = result.pop("trailing", [])
     # Figures in another currency cannot be set against a price in dollars.
     foreign = result["source"] == "yahoo" and market.profile(symbol)["currency"] not in (None, "USD")
-    close = as_traded(market.daily(symbol, 5, False))
+    close = as_traded(market.daily(symbol, 5, False), symbol)
     result["valuation"] = [] if foreign else valuation(result["annual"], close, trailing)
     result["note"] = note
     return result

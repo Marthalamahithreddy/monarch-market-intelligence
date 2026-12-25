@@ -1,5 +1,24 @@
 # Changelog
 
+## v2.0.0
+
+This version is about one question: are you on track? If you have v1.9 or older, download MMI.zip once more and start the new copy. It finds your trades and notes by itself.
+
+- **Goals:** under Portfolio, then Goals, type an amount, a month and what you add. MMI takes that plan through every month of US markets and prices since 1926 and shows a poor, a middle and a good result, the worst one, and what adding more or waiting longer would change.
+- **Will your money last?** Under Goals, type what you want to live on each month and for how many years. MMI takes it through every month of US markets and prices since 1926, and shows how often the money lasted, when it ran out from the hardest start, and what amount lasted from 90% of the starts and from all of them.
+- **Your month in one message:** on the first day of each month, the bell says what your investments gained, what the same money in an S&P 500 fund would have done, your dividends and how your goals stand. It stays on your computer unless you choose, in Settings, to get it by Telegram or email too.
+- **Goal check:** one line on Portfolio and Your year says whether each goal is ahead, on track or behind, and whether you have more or less than your plan expected by now.
+- **After inflation:** a switch on Portfolio and Your year takes rising prices off your gains, so you see how much more you can really buy. The figures come from the US government, and are only asked for when you use it.
+- **Spin-off help:** when a company you own split off a part of itself, such as GE Vernova from GE, MMI tells you which shares you should have received and adds them with one press. Your gain is right again, and the cost and the day of purchase go along for the sell check.
+- **Fixed:** the number of shares was wrong for companies that merged their shares on the day of a spin-off, such as Honeywell in 2026.
+- **Portfolio in eight clear parts:** Overview, Goals, Your year, Risk, Dividends, Buying, Selling and Trades. You see all of them from the start, and an empty part says what it will show and what it needs.
+- **Regular purchases:** if you put the same amount into something every week or month, type it once. MMI fills in each purchase at that day's real closing price, leaves out the ones you already have, and asks you when the next one is due. It is under Portfolio, then Trades.
+- **Sell or remove a stock:** a link beside each stock on the Overview. Write down a sale, with your shares and today's price filled in, or remove a stock you added by mistake. A backup is made first.
+- **Less memory for What changed:** comparing the reports of a large bank took up to 1.3 GB, and MMI kept most of it afterwards. Now a helper reads one report at a time and gives its memory back, so MMI itself grows by less than 100 MB. The answer also comes in about half the time.
+- **Fixed:** every part of Portfolio was marked as the chosen one, which also misled screen readers.
+- **Fixed:** the count of reworded sentences could differ by one from one start of MMI to the next.
+- **Update with one press:** when a new version is out, press Update. MMI backs up your data, checks the download, tries the new version on a copy of your data, and only then switches. If it does not start, MMI goes back by itself. This works from this version on, so download this one by hand once more. On Windows, it has only been tested on GitHub's computers.
+
 ## v1.9.0
 
 - **What your funds cost:** under Portfolio, then Risk, see the yearly fee of each fund you own in dollars, what it could add up to over 10 and 20 years, and which of your funds hold mostly the same companies.

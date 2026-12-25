@@ -2,10 +2,12 @@ const SENT: [string, string][] = [
   ["Yahoo Finance", "Tickers you look at, follow or own, to get prices. Never how much you have."],
   ["The SEC", "Which companies' and investors' filings to read, and the name and email you gave under SEC filings."],
   ["The Federal Reserve", "Requests for its calendar and its statements. Nothing about you."],
+  ["The Bureau of Labor Statistics", "Only if you choose After inflation or open Goals: a request for the US inflation figures. Nothing about you."],
+  ["Dartmouth College", "Only if you open Goals: a request for a file of US returns since 1926. Nothing about you or your goals."],
   ["Wikipedia, GitHub and Nasdaq", "Requests for the lists of US companies and funds. Nothing about you."],
-  ["GitHub, once a day", "A request for the number of the newest MMI, unless you turn it off under Updates. Nothing about you."],
+  ["GitHub, once a day", "A request for the number of the newest MMI, unless you turn it off under Updates. If you press Update, the new version is downloaded from there. Nothing about you."],
   ["Alpha Vantage", "Only if you added its key: the key, and a ticker when Yahoo's price is late."],
-  ["Telegram or your email provider", "Only if you set up alerts: the messages. They name companies you follow or own, conditions and prices you set, and what your practice rules say."],
+  ["Telegram or your email provider", "Only if you set up alerts: the messages. They name companies you follow or own, conditions and prices you set, and what your practice rules say. If you also turn on sending your month, they hold what you gained, what it is worth and how your goals stand."],
 ];
 
 /** Whoever adds a source of data adds it here. */

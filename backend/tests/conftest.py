@@ -2,7 +2,22 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from app import backup, events, fed, feeds, filed, insiders, newer, portfolio, practice, screens, space, watchlist
+from app import (
+    backup,
+    events,
+    fed,
+    feeds,
+    filed,
+    inflation,
+    insiders,
+    newer,
+    past,
+    portfolio,
+    practice,
+    screens,
+    space,
+    watchlist,
+)
 
 
 @pytest.fixture(autouse=True)
@@ -25,6 +40,19 @@ def no_fed(monkeypatch):
 
     monkeypatch.setattr(fed, "_get", down)
     monkeypatch.setattr(fed, "_kept", {})
+
+
+@pytest.fixture(autouse=True)
+def no_inflation(monkeypatch):
+    """Inflation figures are never asked for either."""
+
+    def down(*_):
+        raise OSError("no network in tests")
+
+    monkeypatch.setattr(inflation, "_get", down)
+    monkeypatch.setattr(past, "_get", down)
+    for saved in (inflation.months, past.returns, past.past):
+        saved.clear()
 
 
 @pytest.fixture(scope="session")

@@ -63,3 +63,21 @@ jobs:
       - if: runner.os == 'Windows'
         run: call "Monarch Market Intelligence\Start MMI.cmd" --check
         shell: cmd
+  # A downloaded copy updates itself from a pretend GitHub, to good versions and to bad ones.
+  update:
+    needs: frontend
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v8
+        with:
+          name: download
+      - run: uv run --no-project python .github/try-update.py MMI.zip

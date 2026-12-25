@@ -9,7 +9,20 @@ from datetime import date
 import pytest
 from fastapi.testclient import TestClient
 
-from app import alerts, backup, config, journal, notices, portfolio, practice, pricealerts, screens, upcoming, watchlist
+from app import (
+    alerts,
+    backup,
+    config,
+    journal,
+    monthly,
+    notices,
+    portfolio,
+    practice,
+    pricealerts,
+    screens,
+    upcoming,
+    watchlist,
+)
 from app.main import app
 
 client = TestClient(app)
@@ -259,7 +272,7 @@ def test_the_list_of_tables_matches_what_the_app_writes():
     """A table added later must be added to the backup too."""
     for connect in (portfolio.connect, journal._connect, practice._connect, watchlist._connect, alerts._connect):
         connect().close()
-    for connect in (upcoming._connect, screens._connect, pricealerts._connect, notices._connect):
+    for connect in (upcoming._connect, screens._connect, pricealerts._connect, notices._connect, monthly._connect):
         connect().close()
     with closing(sqlite3.connect(":memory:")) as shape:
         shape.executescript(backup.SHAPE)

@@ -14,18 +14,13 @@ from difflib import SequenceMatcher
 from . import feeds, market
 from .cache import ttl_cache
 from .config import DATA, sec_identity
-from .filed import let_go
 from .financials import filing_url, financials
+from .reading import LEGAL, SECTIONS, read
 
 log = logging.getLogger(__name__)
 SAVED = DATA / "changes"
 VERSION = 4  # raise this when the comparison changes, so saved results are worked out again
 
-RISKS, LEGAL, RESULTS = "Risk factors", "Legal proceedings", "Management's discussion"
-SECTIONS = {
-    "10-K": {"Item 1A": RISKS, "Item 3": LEGAL, "Item 7": RESULTS},
-    "10-Q": {"Part II, Item 1A": RISKS, "Part II, Item 1": LEGAL, "Part I, Item 2": RESULTS},
-}
 SAME_SENTENCE = 0.6  # share of words two sentences have in common to count as one reworded
 CONTAINED = 0.85  # or the share of the new sentence found in a single old one
 SHORT = 1500  # characters. Below this, a section only points to another part of the report
@@ -49,7 +44,6 @@ TOPICS = {
 TOPICS = {name: re.compile(rf"\b(?:{words})\b", re.I) for name, words in TOPICS.items()}
 MONTH = "January|February|March|April|May|June|July|August|September|October|November|December"
 SPECIFIC = re.compile(rf"\$\s?\d|\b(?:{MONTH})(?: \d{{1,2}},)? 20\d\d\b")  # an amount or a date
-LEGAL_NOTE = re.compile(r"litigat|contingenc|legal", re.I)
 
 PAGE_FURNITURE = re.compile(r"^(\W*\d{1,3}\W*|table of contents|part i{1,2}|.{0,60}\|\s*\d{1,3})$", re.I)
 PAGE_FOOTER = re.compile(r"[A-Z][\w'’.&]* Corporation (?:19|20)\d\d Annual Report \d{1,3}\b")
@@ -122,7 +116,8 @@ class Baseline:
             for i in self.index.get(w, ()):
                 shared[i] += 1
         best, found = 0.0, None
-        for i in sorted(shared, key=shared.get, reverse=True)[:40]:
+        # Equal ones keep their order in the text, so the same reports always give the same answer.
+        for i in sorted(shared, key=lambda i: (-shared[i], i))[:40]:
             both = len(words & self.words[i])
             score = both / len(words | self.words[i])
             if len(words) >= 8 and both / len(words) >= CONTAINED:
@@ -253,49 +248,10 @@ def _report(filing, cik: int) -> dict:
     return {
         "form": filing.form,
         "filed": str(filing.filing_date),
-        "period_end": str(filing.period_of_report or "") or None,
+        # The SEC's list has the date. Asking the filing itself downloads everything sent with it.
+        "period_end": str(getattr(filing, "report_date", None) or filing.period_of_report or "") or None,
         "url": filing_url(cik, filing.accession_no),
     }
-
-
-def _section(filing, key: str) -> str | None:
-    try:
-        return filing.obj()[key]
-    except (KeyError, AttributeError):  # edgartools' SectionNotFoundError is a KeyError
-        return None
-
-
-def _legal_note(filing, number: str) -> str | None:
-    """The note to the accounts that covers legal matters.
-
-    The title must be about legal matters, because the numbers cannot be relied on: Microsoft's
-    Note 14 is the seventeenth note in its data.
-    """
-    try:
-        notes = [n for n in filing.obj().notes or [] if LEGAL_NOTE.search(n.title or "")]
-        texts = [(str(n.number) == number, n.text or "") for n in notes]
-    except Exception:
-        log.warning("Notes unavailable for %s", filing.accession_no, exc_info=True)
-        return None
-    named = re.compile(rf"\s*note\s+{number}\b", re.I)
-    found = [t for same, t in texts if named.match(t)] or [t for same, t in texts if same]
-    found = found or ([texts[0][1]] if len(texts) == 1 else [])
-    return found[0] if found else None
-
-
-def _read(filings: list, name: str) -> tuple[list[str | None], bool]:
-    """One section from each report, and whether they came from the notes to the accounts.
-
-    Many legal sections only point to a note. If the first report's does, every report's note is
-    read, so that a note is never compared with a different kind of text.
-    """
-    texts = [_section(f, next(k for k, n in SECTIONS[f.form].items() if n == name)) for f in filings]
-    points_to = re.search(r"\bNotes?\s(\d{1,2})", texts[0] or "") if name == LEGAL else None
-    if points_to:
-        note = _legal_note(filings[0], points_to[1])
-        if note and len(note) > 3 * len(texts[0]):
-            return [note, *[_legal_note(f, points_to[1]) for f in filings[1:]]], True
-    return texts, False
 
 
 def _latest(company, form: str) -> list:
@@ -303,9 +259,31 @@ def _latest(company, form: str) -> list:
     recent = company.get_filings(form=form, amendments=False, trigger_full_load=False)
     found = list(recent.head(2)) if recent else []
     if len(found) < 2:  # Banks file so much that last year's report is outside the recent list.
+        found = _older(company, form) or found
+    if len(found) < 2:
         full = company.get_filings(form=form, amendments=False)
         found = list(full.head(2)) if full else []
     return found
+
+
+def _older(company, form: str) -> list:
+    """The same from the older lists, going back only as far as needed. JPMorgan has 73 of them, the newest first."""
+    try:
+        data = company.data
+        while data._files and not data._loaded_all_filings:
+            waiting = data._files
+            data._files = waiting[:1]
+            try:
+                data._load_older_filings()
+                waiting = waiting[1:]
+            finally:
+                data._files = waiting
+            found = company.get_filings(form=form, amendments=False, trigger_full_load=False)
+            if found and len(found) > 1:
+                return list(found.head(2))
+    except AttributeError:  # edgartools does this itself in a slower way
+        log.warning("The older lists could not be read one by one", exc_info=True)
+    return []
 
 
 def _compare(company, form: str, now, before, extra: list) -> dict:
@@ -313,12 +291,14 @@ def _compare(company, form: str, now, before, extra: list) -> dict:
     path = SAVED / f"v{VERSION}_{ids}.json"
     if path.exists():
         return json.loads(path.read_text())
+    filings = [f for f in (now, before, *extra) if f]
+    reports, noted = read(filings)
     sections = []
     for name in SECTIONS[form].values():
-        texts, from_note = _read([f for f in (now, before, *extra) if f], name)
+        texts = [r[name] for r in reports]
         older = texts[1 + bool(before) :]
         parts = (texts[0], texts[1] if before else None, [t for t in older if t])
-        sections.append({**compare_section(name, *parts, annual=form == "10-K"), "from_note": from_note})
+        sections.append({**compare_section(name, *parts, annual=form == "10-K"), "from_note": name == LEGAL and noted})
     result = {
         "now": _report(now, company.cik),
         "before": _report(before, company.cik) if before else None,
@@ -326,7 +306,6 @@ def _compare(company, form: str, now, before, extra: list) -> dict:
     }
     SAVED.mkdir(exist_ok=True)
     path.write_text(json.dumps(result))
-    let_go()
     return result
 
 

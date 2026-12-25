@@ -125,25 +125,32 @@ export function Spread({ data, warnings }: { data: Pick<Data, "holdings" | "sect
 export function Holdings({
   rows,
   sold,
+  real,
   trade,
+  leave,
 }: {
   rows: Holding[];
   sold?: boolean;
+  /** Gains and dividends are after inflation. */
+  real?: boolean;
   /** Adds buttons to trade each one, in place of its dividends, so the table still fits. */
   trade?: (symbol: string, side: Trade["side"]) => void;
+  /** Adds a button to sell or remove each one. */
+  leave?: (of: Holding) => void;
 }) {
   if (!rows.length) return null;
   return (
     <section>
       <h2>{sold ? "Sold completely" : "What you own"}</h2>
+      {real && <p className="fine">Gains and dividends are after inflation.</p>}
       <div className="scroll" tabIndex={0} role="region" aria-label={sold ? "Sold stocks" : "Stocks you own"}>
-        <table className={sold ? "ledger narrow" : "ledger"}>
+        <table className={sold ? "ledger narrow" : leave ? "ledger full-row" : "ledger"}>
           <thead>
             <tr>
               <th scope="col">Name</th>
-              {trade && (
+              {(trade || leave) && (
                 <th scope="col">
-                  <span className="hidden">Trade</span>
+                  <span className="hidden">{trade ? "Trade" : sold ? "Remove" : "Sell or remove"}</span>
                 </th>
               )}
               {!sold && (
@@ -186,6 +193,18 @@ export function Holdings({
                         {side === "buy" ? "Buy" : "Sell"}
                       </button>
                     ))}
+                  </td>
+                )}
+                {leave && (
+                  <td className="deals">
+                    <button
+                      type="button"
+                      className="link quiet"
+                      aria-label={`${sold ? "Remove" : "Sell or remove"} ${called(h.symbol)}`}
+                      onClick={() => leave(h)}
+                    >
+                      {sold ? "Remove" : "Sell or remove"}
+                    </button>
                   </td>
                 )}
                 {!sold && (
@@ -254,7 +273,8 @@ export function Trades({
             <tr key={t.id ?? i}>
               <th scope="row">{day(t.day)}</th>
               <td>
-                {t.side === "buy" ? "Bought" : "Sold"} <strong>{called(t.symbol)}</strong>
+                {t.source ? "Received" : t.side === "buy" ? "Bought" : "Sold"} <strong>{called(t.symbol)}</strong>
+                {t.source && ` from ${t.source}`}
               </td>
               <td>{count(t.shares)}</td>
               <td>{money(t.price)}</td>

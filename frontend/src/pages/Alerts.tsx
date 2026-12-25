@@ -112,9 +112,11 @@ function List({ items }: { items: Notice[] }) {
             <strong>{n.title}</strong> {!n.seen && <span className="tag alert">New</span>}{" "}
             <span className="fine">{moment(n.at)}</span>
             <br />
-            {n.text}{" "}
+            <span className="lines">{n.text}</span>{" "}
             {n.kind === "rule" ? (
               <Link to="/practice/rules">Answer it</Link>
+            ) : n.kind === "month" ? (
+              <Link to="/portfolio">Open Portfolio</Link>
             ) : (
               n.symbol && <Link to={`/company/${n.symbol}`}>Open {n.symbol}</Link>
             )}
@@ -185,7 +187,7 @@ export function Alerts() {
             <NotifyButton failed={setProblem} />
             <span className="fine">
               {data.channels.length
-                ? `Also sent by ${data.channels.join(" and ")}, while MMI or its background check runs.`
+                ? `Also sent by ${data.channels.join(" and ")}, while MMI or its background check runs. Your month is only sent if you choose that in Settings.`
                 : "MMI must be running to notice them. The README shows how to get them by Telegram too."}
             </span>
           </p>
@@ -193,7 +195,7 @@ export function Alerts() {
             <List items={data.items} />
           ) : (
             <p className="notice">
-              Nothing yet. Your price alerts, your practice rules and news about companies you follow or own will be listed here.
+              Nothing yet. Your price alerts, your practice rules, your month in one message and news about companies you follow or own will be listed here.
             </p>
           )}
         </section>

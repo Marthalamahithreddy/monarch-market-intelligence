@@ -16,7 +16,7 @@ from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path
 
-from . import alerts, journal, notices, portfolio, practice, pricealerts, screens, upcoming, watchlist
+from . import alerts, journal, monthly, notices, portfolio, practice, pricealerts, screens, upcoming, watchlist
 from .cache import clear_all
 from .config import DATA, ROOT
 
@@ -26,15 +26,27 @@ KEEP = 10  # of each group
 BIGGEST = 50_000_000  # bytes, for one file inside a copy
 NAME = re.compile(r"mmi-backup-\d{4}-\d\d-\d\d-\d{9}-(daily|change|manual)\.zip")
 TABLES = {
-    "portfolio.db": {"trades", "notes", "conditions", "accounts", "moves", "own", "mix"},
+    "portfolio.db": {"trades", "notes", "conditions", "accounts", "moves", "own", "mix", "goals", "regular"},
     "practice.db": {"account", "orders", "rules", "rule_orders"},
-    "watchlist.db": {"stocks", "settings", "sent", "coming", "reminders", "fed_reminder", "price_alerts", "notices"},
+    "watchlist.db": {
+        "stocks",
+        "settings",
+        "sent",
+        "coming",
+        "reminders",
+        "fed_reminder",
+        "price_alerts",
+        "notices",
+        "monthly",
+    },
     "screens.db": {"screens"},
 }
 COUNTS = {"trades": "portfolio.db", "notes": "portfolio.db", "orders": "practice.db", "stocks": "watchlist.db"}
 COUNTS |= {"screens": "screens.db", "own": "portfolio.db", "rules": "practice.db"}
-COUNTS |= {"price_alerts": "watchlist.db"}
-NEWER = {("trades", "account")}  # columns that copies from before v1.6 lack. The app adds them
+COUNTS |= {"price_alerts": "watchlist.db", "goals": "portfolio.db"}
+# Columns that older copies lack: from before v1.6 and v2.0, and from the first days of goals. The app adds them.
+NEWER = {("trades", "account"), ("trades", "source"), ("trades", "part")}
+NEWER |= {("goals", "noted"), ("goals", "began"), ("goals", "first")}
 _lock = threading.RLock()
 
 
@@ -62,7 +74,7 @@ def version() -> str:
 # --- Reading and writing the databases --------------------------------------------------------------
 
 
-def _snapshot() -> dict[str, bytes]:
+def snapshot() -> dict[str, bytes]:
     """Every database as it is at this moment, even while another part of the app writes to it."""
     out = {}
     for name, path in _files().items():
@@ -136,7 +148,7 @@ def make(group: str, why: str) -> str | None:
     """The new copy's name, or None if there is nothing to copy or the newest copy already holds the same."""
     with _lock:
         try:
-            files = _snapshot()
+            files = snapshot()
             counts = _count(files)
             if not any(counts.values()):
                 return None
@@ -227,11 +239,13 @@ def _check_columns(files: dict[str, bytes]) -> None:
 
 
 SHAPE = """
-CREATE TABLE trades (id, symbol, day, side, shares, price, fee, account);
+CREATE TABLE trades (id, symbol, day, side, shares, price, fee, account, source, part);
 CREATE TABLE accounts (id, name, owner, retirement);
 CREATE TABLE moves (id, symbol, day, shares, source, target);
 CREATE TABLE own (id, account, kind, name, value, day);
 CREATE TABLE mix (kind, percent);
+CREATE TABLE goals (id, name, amount, until, monthly, stocks, counts, saved, noted, began, first);
+CREATE TABLE regular (id, symbol, account, amount, every, since, done);
 CREATE TABLE notes (symbol, text, written);
 CREATE TABLE conditions (id, symbol, kind, value, met_since, known);
 CREATE TABLE account (id, cash, started, fund_price);
@@ -247,6 +261,7 @@ CREATE TABLE coming (symbol, name, fund, date, confirmed, time, checked, tried);
 CREATE TABLE reminders (id, remind, reason);
 CREATE TABLE fed_reminder (id, remind);
 CREATE TABLE price_alerts (id, symbol, price, rises, made, checked, hit_at, hit_price);
+CREATE TABLE monthly (id, tell, send, since);
 CREATE TABLE notices (id, at, kind, symbol, title, text, seen);
 CREATE TABLE screens (id, name, filters, matches, entered, departed, changed_at);
 """
@@ -275,13 +290,13 @@ def restore(data: bytes) -> dict:
     files = _read(data)
     with _lock:
         before("restoring a backup")
-        now, sent = _snapshot(), _sent()
+        now, sent = snapshot(), _sent()
         try:
             _write(files)
             # An alert that already went out must not go out again.
             with closing(alerts._connect()) as con, con:
                 con.executemany("INSERT OR IGNORE INTO sent VALUES (?, ?, ?)", sent)
-            parts = (portfolio, journal, practice, upcoming, screens, pricealerts, notices)
+            parts = (portfolio, journal, practice, upcoming, screens, pricealerts, notices, monthly)
             for part in parts:
                 (portfolio.connect if part is portfolio else part._connect)().close()
         except (OSError, sqlite3.Error) as exc:

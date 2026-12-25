@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { type Newer, useApi } from "../lib/api";
+import { UpdateButton } from "./UpdateButton";
 
 const KEY = "mmi-seen-version";
 const RELEASES = "https://github.com/Marthalamahithreddy/monarch-market-intelligence/releases/latest";
@@ -20,8 +21,9 @@ export function NewVersion() {
   return (
     <p className="setup-note">
       <span>
-        <strong>MMI {newer} is out.</strong> You have {data.version}. Your trades and notes stay when you update.
+        <strong>MMI {newer} is out.</strong> You have {data.version}. Your trades and notes stay.
       </span>
+      <UpdateButton from={data.version} to={newer} />
       <a href={RELEASES} target="_blank" rel="noreferrer">
         See what is new
       </a>

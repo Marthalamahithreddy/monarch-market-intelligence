@@ -4,7 +4,7 @@
  * Whoever adds or changes a feature changes its entry here. backend/tests/test_guide.py fails if a page or section of
  * the app is missing from `covers`, or if the version below is not the app's.
  */
-export const GUIDE_VERSION = "1.9.0";
+export const GUIDE_VERSION = "2.0.0";
 
 /** Where the figures of a feature come from. The page Real, estimated and pretend explains each. */
 export type Kind = "real" | "estimate" | "practice";
@@ -520,12 +520,32 @@ export const CHAPTERS: Chapter[] = [
         open: { to: "/alerts", label: "Set a price alert" },
       },
       {
+        id: "month-message",
+        title: "Your month in one message",
+        short: "On the first day of each month, the bell says what you gained, how an S&P 500 fund did, and how your goals stand.",
+        how: [
+          "There is nothing to set up. Add your trades, and the first message comes after the month has ended.",
+          "In Settings, under Reminders, press Show me last month's to read one now.",
+          "To get it by Telegram or email too, turn on Send my month there. It is off at first.",
+        ],
+        read: [
+          "The gain counts price moves, dividends and fees. Money you added or took out does not count as a gain.",
+          "The fund's figure is for the same money, put in and taken out on the same days as yours.",
+          "The message is made once and stays as it was. If you add an older trade later, Your year has the newer figures.",
+          "If your computer is off on the first, the message comes when MMI next runs, up to the 10th.",
+        ],
+        kind: "real",
+        words: ["monthly", "month", "summary", "report", "newsletter", "bell", "message"],
+        open: { to: "/settings", label: "Open Settings" },
+      },
+      {
         id: "alerts",
         title: "Alerts by Telegram or email",
         short: "The same messages as in your list of notifications, sent even when no page is open.",
         how: [
           "Set up Telegram or email as the README describes. This is done once, on the computer that runs MMI.",
           "In Settings, under Reminders, choose whether to be told on the last trading day before a company you own reports, or before the Fed decides on interest rates.",
+          "Your month in one message is only sent if you turn that on there too.",
         ],
         kind: "real",
         words: ["Telegram", "email", "reminder", "message"],
@@ -547,6 +567,7 @@ export const CHAPTERS: Chapter[] = [
           "Open Portfolio, then Trades.",
           "For a file: choose the account, look through the trades and untick any you do not want. Nothing is saved before you press Add.",
           "Trades you already have are not ticked, so you can import a newer file from the same broker again and again.",
+          "To take a stock out, press Sell or remove beside it on the Overview. A sale keeps your gain in the history. Removing deletes its trades, for one you added by mistake.",
           "Press Save a copy now and then. The file can be read back in.",
         ],
         read: [
@@ -557,9 +578,31 @@ export const CHAPTERS: Chapter[] = [
           "Gold is counted in ounces, at the price of its main US futures contract. A dealer pays a little less for coins and bars.",
         ],
         kind: "real",
-        words: ["import", "Excel", "xlsx", "duplicate", "CSV", "broker", "export", "backup", "save a copy"],
+        words: ["import", "Excel", "xlsx", "duplicate", "CSV", "broker", "export", "backup", "save a copy", "sell", "sold", "remove a stock", "delete a stock"],
         covers: ["trades"],
         open: { to: "/portfolio?view=trades", label: "Add trades" },
+      },
+      {
+        id: "regular",
+        title: "Regular purchases",
+        short: "For the same amount every week, every two weeks or every month. Type it once, and MMI fills in each purchase at that day's price.",
+        why: "Three years of monthly purchases are 36 trades. Typing them one by one takes an evening, and one slip changes your gain.",
+        how: [
+          "Open Portfolio, then Trades, then Add regular purchases.",
+          "Type what you buy, the amount, how often and the day of the first purchase. If you stopped, add the last day too.",
+          "Look through the list, untick what you did not buy, and press Add.",
+        ],
+        read: [
+          "Each purchase uses the closing price of its day. If the market was closed, the next trading day counts. A month without a 31st uses its last day.",
+          "Your broker bought at another moment of the day, so its shares and prices differ a little. For exact figures, use your broker's file.",
+          "Purchases you already have are not ticked: the same stock and account, within 4 days, for about the same amount.",
+          "Without a last day, MMI remembers it and asks on the Overview when the next ones are due. It never adds one by itself. Press Stop asking under Trades to end it.",
+          "Dividends count towards your gain, but shares bought with them are not filled in.",
+          "MMI only writes purchases down. It never buys anything at your broker.",
+        ],
+        kind: "real",
+        words: ["recurring", "automatic investment", "dollar-cost averaging", "DCA", "monthly", "weekly", "401k", "savings plan", "standing order"],
+        open: { to: "/portfolio?view=trades", label: "Add regular purchases" },
       },
       {
         id: "other-things",
@@ -602,6 +645,10 @@ export const CHAPTERS: Chapter[] = [
         title: "Portfolio overview",
         short: "What your shares are worth, what you gained, and what the same money would be worth in a fund that follows the market.",
         why: "It answers the question that brokers rarely do: was picking stocks worth it?",
+        how: [
+          "Overview is the first of eight parts. The others are Goals, Your year, Risk, Dividends, Buying, Selling and Trades.",
+          "Add your trades to fill them. Until then, each part says what it will show.",
+        ],
         read: [
           "Ahead or behind compares you with a fund that got the same payments on the same days.",
           "Under Compare with, choose the S&P 500 (500 large US companies), the NASDAQ (its 100 largest, mostly technology) or the Dow (30 well-known ones). The funds are SPY, QQQ and DIA.",
@@ -611,6 +658,23 @@ export const CHAPTERS: Chapter[] = [
         kind: "real",
         words: ["gain", "yearly return", "XIRR", "benchmark"],
         covers: ["overview", "Portfolio"],
+        open: { to: "/portfolio", label: "Open your portfolio" },
+      },
+      {
+        id: "inflation",
+        title: "After inflation",
+        short: "What you gained once rising prices are taken off. It shows how much more you can really buy.",
+        why: "$100 today buys less than $100 five years ago. A gain that only keeps up with prices has not made you richer.",
+        how: ["Open Portfolio or Your year.", "Beside Show gains, choose After inflation. MMI remembers the choice."],
+        read: [
+          "Every payment is turned into today's money before the gain is added up. If you paid $1,000 and prices then rose by 10%, you need $1,100 to be level.",
+          "The value now does not change, and neither does being ahead of or behind the fund. Only what you put in counts for more.",
+          "Your year uses the money of that year's last day. So the years do not add up to the total here.",
+          "Sales in Your year stay in plain dollars, because tax takes no notice of inflation.",
+          "The figures are the US government's consumer price index. Each month's comes out some weeks later, so the newest weeks count as flat. Your own costs may rise faster or slower.",
+        ],
+        kind: "real",
+        words: ["inflation", "real return", "CPI", "purchasing power", "today's money", "cost of living"],
         open: { to: "/portfolio", label: "Open your portfolio" },
       },
       {
@@ -732,10 +796,61 @@ export const CHAPTERS: Chapter[] = [
         open: { to: "/portfolio?view=selling", label: "Check a sale" },
       },
       {
+        id: "goals",
+        title: "Your goals",
+        short: "Type what you are saving for, by when and what you add each month. See how that plan would have ended in the past.",
+        why: "One promised number, such as 8% a year, hides how different the good and the bad times were. A range shows what to be ready for.",
+        how: [
+          "Open Portfolio, then Goals. Type the amount as if you were buying today, the month, and what you add.",
+          "Choose what counts towards it: everything you own, one account, or an amount you type.",
+          "Say how much of it is in stocks. For money linked to an account, the box starts with what you have now.",
+        ],
+        read: [
+          "MMI starts your plan in every month since July 1926 and lives through the market and the rising prices that followed. The 1930s, the 1970s and 2008 are all in it.",
+          "Middle is the result in the middle. From a poor start, 1 in 10 did worse. From a good one, 1 in 10 did better. The worst start of all is there too.",
+          "Ahead means that 80% of past starts or more got there from here. On track is 50% or more, and behind is less. The Portfolio page shows it in one line.",
+          "The check also says whether you have more or less than your plan expected by now. A plan can go as expected and still be too small for the goal.",
+          "The amount you typed rises with prices from that day. Changing the amount, month, payments or part in stocks starts the check afresh. A new name does not.",
+          "Below 80% of past starts, you see three ways to get there: adding more, waiting longer or aiming for less.",
+          "Results are in today's money. The dollars you add stay the same, so rising prices make later ones worth less.",
+          "It is not a forecast. In a test at past dates, with only what was known then, 3 to 5 years ahead went below the poor line about as often as it should. Ten years ahead, all in stocks, it did so 1 time in 5, twice as often as it should. So plan for worse than poor.",
+          "Money that is not in stocks counts as cash. Taxes and fees are left out. The US did better than most countries.",
+        ],
+        kind: "estimate",
+        words: ["goal", "saving", "house", "retirement", "college", "how much to save", "on track", "Monte Carlo", "target date"],
+        covers: ["goals", "Your goals"],
+        open: { to: "/portfolio?view=goals", label: "Set a goal" },
+      },
+      {
+        id: "lasting",
+        title: "Will your money last?",
+        short: "Type what you want to live on each month, and see how long your savings would have lasted from every month since 1926.",
+        why: "Bad years at the beginning do the most harm, because you sell while prices are low. An average return hides that.",
+        how: [
+          "Open Portfolio, then Goals, and go to Will your money last?",
+          "Choose what you live from: everything you own, one account, or an amount you type. A home is left out.",
+          "Type what you take out each month, on top of a pension or Social Security, and for how many years.",
+        ],
+        read: [
+          "What you take out rises with prices, so it always buys the same. All results are in today's money.",
+          "MMI starts in every month since July 1926 that has enough years after it, and lives through the market and the prices that followed.",
+          "The hardest start is the month from which the money was gone first, or came closest to it. For stocks it is often September 1929.",
+          "The amount MMI names lasted from 90% of the starts. That is stricter than for a goal, because running out is worse than being late.",
+          "Below it stands what lasted from every start. The future can still be worse than the worst of the past.",
+          "In a test at past dates, with only what was known then, the 90% amount ran out later in 2% to 16% of the cases, for 10, 20 and 30 years.",
+          "For 30 years, only starts at least 30 years ago can count, and they hold just three separate stretches. So take long spans as a rough guide.",
+          "Money that is not in stocks counts as cash. Taxes and fees are left out, and both make money last less long. It is not advice.",
+        ],
+        kind: "estimate",
+        words: ["retirement", "retire", "4% rule", "safe withdrawal rate", "withdraw", "pension", "run out of money", "living off savings", "FIRE"],
+        covers: ["Will your money last?"],
+        open: { to: "/portfolio?view=goals#lasting", label: "See if it lasts" },
+      },
+      {
         id: "your-year",
         title: "Your year",
         short: "One calendar year on one page: what you gained, what it came from, your dividends and what you sold.",
-        how: ["Open Portfolio and choose Your year on one page. Pick a year at the top.", "Choose Print or save as PDF to keep it."],
+        how: ["Open Portfolio, then Your year. Pick a year at the top.", "Choose Print or save as PDF to keep it."],
         read: [
           "The gain counts price moves, dividends and fees, on shares you kept and on shares you sold. The years add up to your total gain.",
           "Sales are split into shares held over a year and a year or less, because US tax treats them differently.",
@@ -743,7 +858,7 @@ export const CHAPTERS: Chapter[] = [
         ],
         kind: "real",
         words: ["annual summary", "print", "PDF", "realised gain", "capital gains", "yearly report", "tax"],
-        covers: ["Your year"],
+        covers: ["year", "Your year"],
         open: { to: "/portfolio/year", label: "See your year" },
       },
     ],
@@ -919,7 +1034,21 @@ export const CHAPTERS: Chapter[] = [
         title: "Stock split",
         short: "One share becomes several smaller ones. You own more shares, each worth less, and nothing else changes.",
         read: ["MMI restates old trades and prices for splits, so your gain stays right."],
-        words: ["reverse split", "spin-off"],
+        words: ["reverse split"],
+      },
+      {
+        id: "spin-off",
+        title: "Spin-off",
+        short: "A company turns a part of itself into a new company, and gives you shares of it for the ones you own.",
+        why: "The old share price falls by what the new company is worth. Without the new shares, it looks as if you lost money.",
+        read: [
+          "When a company you own did this, Portfolio asks whether you received the shares. Check the number with your broker, then press Add. Nothing is added by itself.",
+          "MMI knows most large US spin-offs. For another one, type the ticker and the shares from your broker's statement.",
+          "Many brokers pay cash for a part of a share. Leave the box ticked if yours did.",
+          "The new shares keep the day you bought the old ones, and take a part of their cost along. That is how US tax usually works. MMI divides the cost by the prices of that day, so your broker's figure can differ a little.",
+          "To undo it, delete the line that says Received under Trades.",
+        ],
+        words: ["split off", "spun off", "received shares"],
       },
     ],
   },
@@ -951,7 +1080,9 @@ export const CHAPTERS: Chapter[] = [
           "A note at the top says when a new version is out. To update, download it and start that copy. Your trades and notes are kept outside the folder, so they stay.",
         ],
         read: [
-          "Once a day, MMI asks GitHub for the number of the newest version. It sends nothing about you and installs nothing. You can turn this off in Settings, under Updates.",
+          "Once a day, MMI asks GitHub for the number of the newest version. It sends nothing about you. You can turn this off in Settings, under Updates.",
+          "When a new version is out, press Update. MMI backs up your data, checks the download, and tries the new version on a copy of your data before it switches. If the new version does not start, MMI goes back by itself. Nothing is installed unless you press it.",
+          "The page loads again by itself once the new version runs. The first time can take a few minutes, because the new version gets its own packages.",
           "Prices are read while MMI runs. Alerts need it running too, unless you set up the background check described in the README.",
         ],
         words: ["install", "update", "new version", "download", "start", "stop", "SEC contact", "setup"],

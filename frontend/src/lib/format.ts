@@ -31,6 +31,16 @@ export function money(value: number | null | undefined): string {
   return value == null ? DASH : `$${number(value)}`;
 }
 
+/** June 2032, from 2032-06 */
+export const monthName = (of: string) =>
+  new Date(`${of}-15T12:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", month: "long", year: "numeric" });
+
+/** 66 months, as 5 years and 6 months. */
+export const span = (months: number) => {
+  const [y, m] = [Math.floor(months / 12), months % 12];
+  return [y && `${y} ${y === 1 ? "year" : "years"}`, m && `${m} ${m === 1 ? "month" : "months"}`].filter(Boolean).join(" and ");
+};
+
 /** Reads YYYY-MM-DD as a calendar day, so time zones cannot move it. */
 export function day(date: string, style: "full" | "month" = "full"): string {
   return new Date(`${date.slice(0, 10)}T12:00:00Z`).toLocaleDateString("en-US", {

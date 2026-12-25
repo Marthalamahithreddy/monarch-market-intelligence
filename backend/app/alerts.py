@@ -18,6 +18,7 @@ from . import (
     insiders,
     journal,
     market,
+    monthly,
     notices,
     portfolio,
     pricealerts,
@@ -243,6 +244,15 @@ def _rules() -> list[dict]:
         return []
 
 
+def _month() -> list[dict]:
+    """The message about the month that ended. Only listed in the app, unless the user wants it sent too."""
+    try:
+        return monthly.messages()
+    except Exception:
+        log.warning("The monthly message could not be made", exc_info=True)
+        return []
+
+
 def pending() -> list[dict]:
     """Every alert from the last few days, sent or not: {id, title, text}."""
     watched = watchlist.view()
@@ -279,7 +289,7 @@ def pending() -> list[dict]:
                     "covered": f["id"] in covered,
                 }
             )
-    return out + _results() + _insider_buys(everyone, since) + _prices() + _rules()
+    return out + _results() + _insider_buys(everyone, since) + _prices() + _rules() + _month()
 
 
 def run() -> dict[str, str]:
@@ -300,6 +310,7 @@ def run_prices() -> dict[str, str]:
 
 def _send(waiting: list[dict]) -> dict[str, str]:
     ready, results = channels(), {}
+    waiting = [a for a in waiting if not a.get("stays")]
     for name, send in ready.items():
         mine = _claim(name, [a["id"] for a in waiting])
         # A filing already described under a move is not repeated.

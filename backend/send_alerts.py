@@ -15,7 +15,12 @@ import sys
 import time
 from pathlib import Path
 
-from app import alerts, feeds
+import versions
+
+if __name__ == "__main__":
+    versions.hand_over(__file__)  # after an update, its own copy of this script does the work
+
+from app import alerts, feeds  # noqa: E402
 
 LABEL = "com.monarch-market-intelligence.alerts"
 PLIST = Path.home() / "Library" / "LaunchAgents" / f"{LABEL}.plist"
@@ -24,10 +29,13 @@ SETUP = "No alert channel is set up. Add the Telegram or email settings from .en
 
 
 def job() -> dict:
+    # The copy that was downloaded, which hands over to an update. Updates come and go.
+    first = versions.HOME.resolve()
+    script, own = first / "backend" / "send_alerts.py", versions.python(first)
     return {
         "Label": LABEL,
-        "ProgramArguments": [sys.executable, str(Path(__file__).resolve()), "--background"],
-        "WorkingDirectory": str(Path(__file__).resolve().parent),
+        "ProgramArguments": [str(own) if own.exists() else sys.executable, str(script), "--background"],
+        "WorkingDirectory": str(script.parent),
         "StartInterval": 15 * 60,
         "RunAtLoad": True,
         "StandardOutPath": str(Path.home() / "Library" / "Logs" / "mmi-alerts.log"),

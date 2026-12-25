@@ -34,7 +34,6 @@ const Practice = site ? GetApp : lazy(() => import("./pages/Practice").then((m) 
 const Rules = site ? GetApp : lazy(() => import("./pages/Rules").then((m) => ({ default: m.Rules })));
 const Status = site ? GetApp : lazy(() => import("./pages/Status").then((m) => ({ default: m.Status })));
 const Tester = site ? GetApp : lazy(() => import("./pages/Tester").then((m) => ({ default: m.Tester })));
-const Year = site ? GetApp : lazy(() => import("./pages/Year").then((m) => ({ default: m.Year })));
 const Watchlist = site ? GetApp : lazy(() => import("./pages/Watchlist").then((m) => ({ default: m.Watchlist })));
 
 // A static host cannot answer addresses like /company/AAPL, so the website keeps the page after a #.
@@ -102,7 +101,7 @@ function App() {
                 <Route path="/watchlist" element={<Watchlist />} />
                 <Route path="/alerts" element={<Alerts />} />
                 <Route path="/portfolio" element={<Portfolio />} />
-                <Route path="/portfolio/year" element={<Year />} />
+                <Route path="/portfolio/year" element={<Portfolio />} />
                 <Route path="/practice" element={<Practice />} />
                 <Route path="/practice/rules" element={<Rules />} />
                 <Route path="/practice/test" element={<Tester />} />

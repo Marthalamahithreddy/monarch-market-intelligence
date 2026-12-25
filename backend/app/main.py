@@ -28,13 +28,16 @@ from . import (
     feeds,
     financials,
     funds,
+    goals,
     income,
     insiders,
     investors,
     journal,
+    lasting,
     listings,
     market,
     mix,
+    monthly,
     newer,
     news,
     normal,
@@ -45,6 +48,7 @@ from . import (
     practice,
     pricealerts,
     progress,
+    regular,
     rules,
     saving,
     screener,
@@ -52,11 +56,13 @@ from . import (
     selling,
     signs,
     space,
+    spinoffs,
     strategy,
     tables,
     trend,
     tryit,
     upcoming,
+    update,
     watchlist,
     year,
 )
@@ -205,6 +211,11 @@ async def backup_failed(_: Request, exc: backup.BackupFailed):
     return JSONResponse({"detail": str(exc)}, status_code=507)
 
 
+@app.exception_handler(update.CannotUpdate)
+async def cannot_update(_: Request, exc: update.CannotUpdate):
+    return JSONResponse({"detail": str(exc)}, status_code=409)
+
+
 @app.exception_handler(backup.BadBackup)
 async def bad_backup(_: Request, exc: backup.BadBackup):
     return JSONResponse({"detail": str(exc)}, status_code=422)
@@ -277,7 +288,9 @@ class Shown(BaseModel):
 class Reminders(BaseModel):
     remind: bool
     reason: bool
-    fed: bool | None = None  # left as it is when not given
+    fed: bool | None = None  # left as it is when not given, as are the next two
+    month: bool | None = None
+    month_sent: bool | None = None
 
 
 class Contact(BaseModel):
@@ -297,6 +310,8 @@ class Trade(BaseModel):
     price: float
     fee: float = 0
     account: int | None = None  # the first one
+    source: str | None = Field(None, max_length=20)  # for shares received in a spin-off
+    part: float | None = Field(None, allow_inf_nan=False)
 
 
 class Account(BaseModel):
@@ -311,6 +326,33 @@ class Thing(BaseModel):
     name: str = Field("", max_length=60)
     value: float = Field(allow_inf_nan=False)
     day: dt.date
+
+
+class Received(BaseModel):
+    source: str = Field(pattern=TICKER)
+    day: dt.date
+    account: int
+    symbol: str = Field(pattern=TICKER)
+    shares: float = Field(allow_inf_nan=False)
+    cash: bool = False  # the broker paid money for the part of a share
+
+
+class Regular(BaseModel):
+    symbol: str = Field(pattern=TICKER)
+    amount: float = Field(allow_inf_nan=False)
+    every: Literal["week", "fortnight", "month"]
+    since: dt.date
+    until: dt.date | None = None  # it still runs
+    account: int | None = None  # the first one
+
+
+class Regulars(Regular):
+    days: list[dt.date] = Field(max_length=portfolio.LIMIT)
+
+
+class Due(BaseModel):
+    until: dt.date
+    bought: bool
 
 
 class Move(BaseModel):
@@ -329,6 +371,16 @@ class Correction(BaseModel):
 
 class Mix(BaseModel):
     mix: dict[str, Annotated[float, Field(ge=0, le=100, allow_inf_nan=False)]]
+
+
+class Goal(BaseModel):
+    name: str = Field(max_length=60)
+    amount: float = Field(allow_inf_nan=False)
+    until: str = Field(pattern=r"^\d{4}-(0[1-9]|1[0-2])$")
+    monthly: float = Field(0, allow_inf_nan=False)
+    stocks: float = Field(allow_inf_nan=False)
+    counts: str = Field(max_length=20)
+    saved: float = Field(0, allow_inf_nan=False)
 
 
 class Asking(BaseModel):
@@ -443,12 +495,19 @@ def remove_price_alert(alert_id: int):
 
 @app.get("/api/reminders")
 def get_reminders():
-    return {**upcoming.reminders(), "channels": list(alerts.channels())}
+    return {**upcoming.reminders(), **monthly.choices(), "channels": list(alerts.channels())}
 
 
 @app.put("/api/reminders", status_code=204)
 def set_reminders(body: Reminders):
     upcoming.set_reminders(body.remind, body.reason, body.fed)
+    monthly.choose(body.month, body.month_sent)
+
+
+@app.get("/api/reminders/month")
+def get_last_month():
+    """The message about last month as it would be now. Nothing is kept or sent."""
+    return monthly.last()
 
 
 @app.put("/api/watchlist", status_code=204)
@@ -470,8 +529,8 @@ def unwatch(symbol: Ticker):
 
 
 @app.get("/api/portfolio")
-def get_portfolio(scope: Scope = "all", against: Literal["sp500", "nasdaq", "dow"] = "sp500"):
-    return accounts.view(scope, against)
+def get_portfolio(scope: Scope = "all", against: Literal["sp500", "nasdaq", "dow"] = "sp500", real: bool = False):
+    return accounts.view(scope, against, real)
 
 
 @app.delete("/api/portfolio", status_code=204)
@@ -491,6 +550,14 @@ def delete_trade(trade_id: int):
     backup.before("deleting a trade")
     if not portfolio.delete(trade_id):
         raise HTTPException(404, "That trade no longer exists.")
+
+
+@app.delete("/api/portfolio/stocks/{symbol}", status_code=204)
+def delete_stock(symbol: Ticker, scope: Scope = "all"):
+    going = accounts.within(scope)
+    backup.before("removing a stock")
+    if not portfolio.delete_stock(symbol.upper().replace(".", "-"), going):
+        raise HTTPException(404, "That is no longer in your portfolio.")
 
 
 @app.put("/api/portfolio/file")
@@ -548,13 +615,92 @@ def save_mix(body: Mix):
     mix.save(body.mix)
 
 
+@app.get("/api/portfolio/spin-offs")
+def get_spin_offs(scope: Scope = "all"):
+    return spinoffs.waiting(scope)
+
+
+@app.post("/api/portfolio/spin-offs", status_code=204)
+def add_spin_off(r: Received):
+    source, symbol = (s.upper().replace(".", "-") for s in (r.source, r.symbol))
+    spinoffs.add(source, r.day, r.account, symbol, r.shares, r.cash)
+
+
+@app.get("/api/portfolio/regular")
+def get_regular(scope: Scope = "all"):
+    return regular.view(scope)
+
+
+@app.post("/api/portfolio/regular/look")
+def look_at_regular(body: Regular):
+    """Every purchase of a plan. Nothing is saved."""
+    return regular.look(body.model_dump())
+
+
+@app.post("/api/portfolio/regular", status_code=204)
+def add_regular(body: Regulars):
+    regular.add(body.model_dump(exclude={"days"}), body.days)
+
+
+@app.put("/api/portfolio/regular/{number}", status_code=204)
+def answer_regular(number: int, body: Due):
+    if not regular.answer(number, body.until, body.bought):
+        raise HTTPException(404, "MMI no longer asks about that.")
+
+
+@app.delete("/api/portfolio/regular/{number}", status_code=204)
+def stop_regular(number: int):
+    if not regular.stop(number):
+        raise HTTPException(404, "MMI no longer asks about that.")
+
+
+@app.get("/api/portfolio/goals")
+def get_goals():
+    return goals.view()
+
+
+@app.get("/api/portfolio/goals/check")
+def check_goals():
+    return goals.check()
+
+
+@app.post("/api/portfolio/goals", status_code=201)
+def add_goal(body: Goal):
+    return {"id": goals.add(body.model_dump())}
+
+
+@app.put("/api/portfolio/goals/{goal}", status_code=204)
+def change_goal(goal: int, body: Goal):
+    if not goals.change(goal, body.model_dump()):
+        raise HTTPException(404, "That goal no longer exists.")
+
+
+@app.delete("/api/portfolio/goals/{goal}", status_code=204)
+def delete_goal(goal: int):
+    if not goals.delete(goal):
+        raise HTTPException(404, "That goal no longer exists.")
+
+
+@app.get("/api/portfolio/lasting")
+def will_it_last(
+    spend: Annotated[float, Query(allow_inf_nan=False)],
+    years: int,
+    stocks: Annotated[float, Query(allow_inf_nan=False)],
+    counts: Annotated[str, Query(max_length=20)] = goals.TYPED,
+    saved: Annotated[float, Query(allow_inf_nan=False)] = 0,
+):
+    """How long money would have lasted in the past. Nothing is saved."""
+    return lasting.view(counts, saved, spend, years, stocks)
+
+
 @app.get("/api/portfolio/year")
 def portfolio_year(
     of: Annotated[int | None, Query(ge=1980, le=2200)] = None,
     scope: Scope = "all",
     against: Literal["sp500", "nasdaq", "dow"] = "sp500",
+    real: bool = False,
 ):
-    return year.view(of, scope, against)
+    return year.view(of, scope, against, real)
 
 
 def _held(scope: str) -> list[dict]:
@@ -856,6 +1002,17 @@ def status():
 @app.get("/api/newer")
 def newer_version():
     return newer.view()
+
+
+@app.get("/api/update")
+def get_update():
+    return update.view()
+
+
+@app.post("/api/update", status_code=202)
+def start_update():
+    update.start()
+    return update.view()
 
 
 @app.put("/api/newer", status_code=204)

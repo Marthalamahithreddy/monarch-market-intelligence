@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Failed, Loading } from "../components/Bits";
+import { GoalCheck } from "../components/GoalCheck";
 import { Help } from "../components/Help";
+import { RealSwitch, TakenOff } from "../components/Inflation";
 import { count, dollars, Gain } from "../components/Owned";
 import { useApi, type YearReport as Data } from "../lib/api";
 import { isShare } from "../lib/assets";
@@ -10,7 +12,7 @@ import { day } from "../lib/format";
 type Full = Extract<Data, { gain: number }>;
 
 function Sales({ data }: { data: Full }) {
-  const { sales, realised, retirement } = data;
+  const { sales, realised, retirement, inflation } = data;
   if (!sales.length) return null;
   const several = new Set(sales.map((s) => s.account)).size > 1;
   return (
@@ -68,13 +70,13 @@ function Sales({ data }: { data: Full }) {
           </tbody>
         </table>
       </div>
-      <p className="fine">The oldest shares count as sold first, in each account by itself. Fees are taken off.</p>
+      <p className="fine">The oldest shares count as sold first, in each account by itself. Fees are taken off.{inflation && " Sales are in plain dollars, because tax takes no notice of inflation."}</p>
     </section>
   );
 }
 
-function Report({ data }: { data: Full }) {
-  const { market, year } = data;
+function Report({ data, goals }: { data: Full; goals: boolean }) {
+  const { market, year, inflation } = data;
   const when = data.over ? `in ${year}` : `so far in ${year}`;
   const facts: [string, number][] = [
     [`Value when ${year} began`, data.start],
@@ -88,14 +90,18 @@ function Report({ data }: { data: Full }) {
     <>
       <section>
         <h2 className="verdict">
-          You {data.gain < 0 ? "lost" : "gained"} {dollars(Math.abs(data.gain))} {when}.
+          {inflation ? "After inflation, you" : "You"} {data.gain < 0 ? "lost" : "gained"} {dollars(Math.abs(data.gain))} {when}.
         </h2>
         {market?.gain != null && (
           <p className="prose">
             The same money, on the same days, would have {market.gain < 0 ? "lost" : "gained"} {dollars(Math.abs(market.gain))} in{" "}
-            {market.name}.
+            {market.name}{inflation && ", also after inflation"}.
           </p>
         )}
+        {inflation && (
+          <TakenOff by={inflation} during={when} money={data.over ? `the money of ${day(data.until)}` : "today's money"} />
+        )}
+        {data.note && <p className="notice">{data.note}</p>}
         <dl className="facts year-facts">
           {facts.map(([name, value]) => (
             <div key={name}>
@@ -115,7 +121,7 @@ function Report({ data }: { data: Full }) {
                 <th scope="col">Start</th>
                 <th scope="col">End</th>
                 <th scope="col">Dividends</th>
-                <th scope="col">Gain</th>
+                <th scope="col">{inflation ? "Gain after inflation" : "Gain"}</th>
               </tr>
             </thead>
             <tbody>
@@ -143,6 +149,7 @@ function Report({ data }: { data: Full }) {
         </div>
       </section>
       <Sales data={data} />
+      {goals && <GoalCheck />}
       <p className="fine">
         {!data.over && `Up to ${day(data.until)}. `}Worked out from the trades you entered, before tax. This is not a tax form: a broker can count a dividend in another year, and use
         another cost for your shares. For your tax return, use the forms your broker sends. Cash and other things you typed in are left out.
@@ -151,13 +158,13 @@ function Report({ data }: { data: Full }) {
   );
 }
 
-/** One page about one calendar year, made to be printed. */
-export function Year() {
+/** One calendar year, made to be printed on a page of its own. */
+export function Year({ real, setReal }: { real: boolean; setReal: (to: boolean) => void }) {
   const [search, setSearch] = useSearchParams();
   const scope = search.get("in") ?? "all";
   const of = search.get("of");
   const { data: fresh, error, reload } = useApi<Data>(
-    `/portfolio/year?in=${encodeURIComponent(scope)}${of ? `&of=${encodeURIComponent(of)}` : ""}`,
+    `/portfolio/year?in=${encodeURIComponent(scope)}${of ? `&of=${encodeURIComponent(of)}` : ""}${real ? "&real=true" : ""}`,
   );
   const [data, setData] = useState<Data>();
   useEffect(() => {
@@ -167,17 +174,11 @@ export function Year() {
   useEffect(() => {
     document.title = shown ? `Your ${shown} | MMI` : "Your year | MMI";
   }, [shown]);
-  const back = scope === "all" ? "/portfolio" : `/portfolio?in=${encodeURIComponent(scope)}`;
   return (
     <div className="year-paper">
-      <header className="page-head">
-        <h1>
-          Your {shown ?? "year"} <Help id="your-year" />
-        </h1>
-        <p className="year-tools">
-          <Link to={back}>Back to your portfolio</Link>
-        </p>
-      </header>
+      <h2 className="year-title">
+        Your {shown ?? "year"} <Help id="your-year" />
+      </h2>
       {error ? (
         <Failed message={error} retry={reload} />
       ) : !data ? (
@@ -204,11 +205,12 @@ export function Year() {
                 ))}
               </select>
             </label>
+            <RealSwitch real={real} onChange={setReal} />
             <button type="button" onClick={() => print()}>
               Print or save as PDF
             </button>
           </div>
-          <Report data={data} />
+          <Report data={data} goals={!data.over && scope === "all"} />
         </>
       )}
     </div>

@@ -347,7 +347,8 @@ def test_sold_stocks_are_not_owned(yahoo, monkeypatch):
 def test_the_choice_is_saved_through_the_api(yahoo, monkeypatch):
     monkeypatch.setattr(alerts, "channels", dict)
     client = TestClient(main.app)
-    assert client.get("/api/reminders").json() == {"remind": False, "reason": False, "fed": False, "channels": []}
+    first = {"remind": False, "reason": False, "fed": False, "month": True, "month_sent": False, "channels": []}
+    assert client.get("/api/reminders").json() == first
     assert client.put("/api/reminders", json={"remind": True, "reason": False, "fed": True}).status_code == 204
     got = client.get("/api/reminders").json()
     assert got["remind"] is True and got["fed"] is True

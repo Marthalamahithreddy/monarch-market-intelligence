@@ -45,7 +45,8 @@ def keep(items: list[dict], whole: bool = True) -> None:
             values = (i["id"], i["at"] if kind == "price" else stamp, kind, i.get("symbol"), i["title"])
             seen = first and kind not in OWN
             con.execute(
-                "INSERT OR IGNORE INTO notices VALUES (?, ?, ?, ?, ?, ?, ?)", (*values, _short(i["text"]), seen)
+                "INSERT OR IGNORE INTO notices VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (*values, i["text"] if kind == "month" else _short(i["text"]), seen),
             )
         con.execute("DELETE FROM notices WHERE at < ?", ((now - KEPT).isoformat(timespec="seconds"),))
 
@@ -57,6 +58,12 @@ def view() -> dict:
         found = [dict(zip(FIELDS, r, strict=True)) for r in rows]
         last = con.execute("SELECT COALESCE(MAX(rowid), 0) FROM notices").fetchone()[0]
     return {"items": [n | {"seen": bool(n["seen"])} for n in found], "last": last}
+
+
+def get(notice: str) -> dict | None:
+    with closing(_connect()) as con:
+        row = con.execute(f"SELECT {', '.join(FIELDS)} FROM notices WHERE id=?", (notice,)).fetchone()
+    return row and dict(zip(FIELDS, row, strict=True))
 
 
 def unseen() -> dict:

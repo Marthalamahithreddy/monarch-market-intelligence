@@ -9,4 +9,5 @@ dist/
 dist-site/
 .DS_Store
 .tools/
+versions/
 MMI.zip

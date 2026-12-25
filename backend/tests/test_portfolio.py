@@ -4,6 +4,7 @@ import pandas as pd
 import pytest
 
 from app import market, portfolio, tables, watchlist
+from app.spun import is_split
 
 DAYS = pd.bdate_range("2024-01-01", "2026-06-30")
 END = DAYS[-1]
@@ -78,10 +79,15 @@ def test_a_spin_off_does_not_create_shares(world):
     out = portfolio.view()
     assert out["holdings"][0]["shares"] == 10
     assert out["holdings"][0]["gain"] == pytest.approx(-281)
-    assert any("spun off" in n for n in out["notes"])
-    assert not any("Check your" in n for n in out["notes"])
+    assert not out["notes"]  # the page asks about the shares received
     before = next(p for p in out["curve"] if p["date"] == "2025-03-03")
     assert before["value"] == pytest.approx(1281)
+
+
+def test_an_odd_merger_of_shares_is_pointed_out(world):
+    world["AAA"] = bars(100.0, splits={"2025-06-10": 0.4725})
+    portfolio.add([trade(shares=10, price=100)])
+    assert any("Check your number of shares" in n for n in portfolio.view()["notes"])
 
 
 def test_dividends_before_a_spin_off_are_the_ones_really_paid(world):
@@ -123,7 +129,7 @@ def test_a_saved_copy_can_be_read_back_without_change(world):
 
 @pytest.mark.parametrize(("ratio", "real"), [(4, True), (1.5, True), (0.125, True), (1.05, True), (1.281, False)])
 def test_real_splits_are_told_apart_from_spin_offs(ratio, real):
-    assert portfolio.is_split(ratio) is real
+    assert is_split(ratio) is real
 
 
 def test_shares_never_bought_cannot_be_sold_or_left_behind(world):

@@ -143,11 +143,18 @@ export function SellCheck({ holdings, scope }: { holdings: Holding[]; scope: str
               {!data.retirement && data.kind === "gold" && s.long && s.long.gain > 0 && (
                 <li>In the US, gold held for more than a year can be taxed at a higher rate than shares, up to 28%.</li>
               )}
-              {data.spun_off && (
+              {data.divided ? (
                 <li>
-                  It split off part of its business on {day(data.spun_off)}, which changes what counts as your cost. Your broker has
-                  the right figure.
+                  A spin-off divided your cost between the old and the new company. MMI divides it by their prices that day. Your broker
+                  has the figure for your tax return.
                 </li>
+              ) : (
+                data.spun_off && (
+                  <li>
+                    It split off part of its business on {day(data.spun_off)}, which changes what counts as your cost. Your broker has
+                    the right figure.
+                  </li>
+                )
               )}
               {data.coming.map((c) => (
                 <li key={c.kind}>

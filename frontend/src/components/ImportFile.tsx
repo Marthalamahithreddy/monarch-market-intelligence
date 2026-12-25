@@ -7,12 +7,12 @@ import { day, money } from "../lib/format";
 import { count } from "./Owned";
 
 const FEW = 8;
-const trades = (n: number) => `${n} ${n === 1 ? "trade" : "trades"}`;
+export const trades = (n: number) => `${n} ${n === 1 ? "trade" : "trades"}`;
 
 type Choice = { chosen: Set<number>; choose: (lines: number[], add: boolean) => void };
 
 /** One group of trades from the file, each with a tick box. */
-function Group({ name, rows, chosen, choose }: { name: string; rows: Found[] } & Choice) {
+export function Group({ name, rows, chosen, choose }: { name: string; rows: Found[] } & Choice) {
   const [all, setAll] = useState(false);
   const ticked = rows.filter((t) => chosen.has(t.line)).length;
   return (

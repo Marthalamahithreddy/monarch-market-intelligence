@@ -261,6 +261,15 @@ export type Fed = {
   old: boolean;
 };
 /** `newer` is the version to get, or null when this is the newest or the check is off. */
+export type Updating = {
+  /** null while nothing is going on */
+  step: "backup" | "download" | "packages" | "trial" | "restart" | null;
+  problem: string | null;
+  /** Why this copy cannot update itself. null if it can */
+  why_not: string | null;
+  /** The last version that did not start, so that MMI went back */
+  failed: string | null;
+};
 export type Newer = { version: string; ask: boolean; newer: string | null };
 export type FundCosts = {
   funds: { symbol: string; name: string; value: number; fee: number; yearly: number; later: number[] }[];
@@ -282,6 +291,91 @@ export type NewMoney = {
   exact: number | null;
   left_out: number;
 };
+export type Goal = {
+  id: number;
+  name: string;
+  /** In today's money. `set` is what was typed in on the day it began */
+  amount: number;
+  set: number;
+  /** A month, as in 2032-06 */
+  until: string;
+  monthly: number;
+  /** Percent. The rest counts as cash */
+  stocks: number;
+  /** "typed", "all" or the number of an account */
+  counts: string;
+  saved: number;
+  /** The day `saved` was typed in */
+  noted: string;
+  /** The day the plan began. null until a missing price is back */
+  began: string | null;
+  /** null when a price is missing */
+  have: number | null;
+  /** What the plan would have come to by now after a middling past. null in its first month */
+  expected: number | null;
+  /** null when a price is missing. "there" has enough now, and "over" ran out of time */
+  standing: "ahead" | "even" | "behind" | "there" | "over" | null;
+  months: number;
+  result: {
+    /** Percent of past starts from which the plan got there */
+    reached: number;
+    worst: number;
+    poor: number;
+    middle: number;
+    good: number;
+    put_in: number;
+    starts: number;
+    /** Stretches of this length that do not overlap */
+    separate: number;
+    /** What would get there from `safe` percent of the starts: this much a month, this month, or this amount */
+    monthly: number;
+    later: string | null;
+    count_on: number;
+    curve: { month: string; poor: number; middle: number; good: number }[];
+  } | null;
+};
+/** For other pages: without the lines of the chart. */
+export type CheckedGoal = Omit<Goal, "result"> & { result: Omit<NonNullable<Goal["result"]>, "curve"> | null };
+export type Goals = {
+  goals: Goal[];
+  sources: { counts: string; name: string; value: number | null; stocks: number | null }[];
+  /** More than one goal counts the same money. */
+  twice: boolean;
+  safe: number;
+  first: string;
+  last: string;
+};
+/** How long money would have lasted in the past while someone lives from it. All in today's money. */
+export type Lasting = {
+  now: number;
+  spending: number;
+  years: number;
+  stocks: number;
+  /** Percent of past starts that `spend` and `have` are for */
+  safe: number;
+  first: string;
+  last: string;
+  starts: number;
+  /** From how many of them it lasted */
+  lasted: number;
+  separate: number;
+  /** What the first year takes, as a percent of the money */
+  rate: number;
+  worst: { start: string; months: number };
+  /** From 1 in 10 starts it was gone by then. null if it lasted */
+  poor_months: number | null;
+  poor: number;
+  middle: number;
+  good: number;
+  /** Each month from what there is, or to begin with for what is taken out */
+  spend: number;
+  have: number;
+  /** Each month, from every start there was */
+  always: number;
+  curve: { month: number; poor: number; middle: number; good: number }[];
+};
+/** What was taken off when gains are after inflation. `until` is the last month counted, as in 2026-11. */
+export type Inflation = { rose: number | null; cost: number; until: string };
 export type YearReport =
   | { years: []; year: number }
   | {
@@ -297,6 +391,9 @@ export type YearReport =
       dividends: number;
       gain: number;
       market: { name: string; gain: number | null } | null;
+      /** null when the amounts are plain dollars */
+      inflation: Inflation | null;
+      note: string | null;
       holdings: { symbol: string; name: string; start: number; end: number; dividends: number; gain: number }[];
       sales: {
         symbol: string;
@@ -313,7 +410,8 @@ export type YearReport =
       realised: { long: number; short: number };
       retirement: number | null;
     };
-export type Reminders = { remind: boolean; reason: boolean; fed: boolean; channels: string[] };
+export type Reminders = { remind: boolean; reason: boolean; fed: boolean; month: boolean; month_sent: boolean; channels: string[] };
+export type MonthMessage = { title: string; text: string };
 export type Earnings = {
   reports: {
     at: string;
@@ -492,6 +590,22 @@ export type Trade = {
   fee: number;
   /** Missing in the practice portfolio */
   account?: number;
+  /** The company that these shares were split off from */
+  source?: string | null;
+};
+/** Shares the user may have received when a company they own split off a part. `symbol` is null if MMI does not know it. */
+export type SpinOff = {
+  from: string;
+  day: string;
+  account: number;
+  held: number;
+  worth: number;
+  symbol: string | null;
+  shares: number | null;
+  /** No prices are left, so it cannot be valued */
+  gone: boolean;
+  /** A purchase the user typed in for it before */
+  typed: { day: string; shares: number; price: number } | null;
 };
 export type Account = { id: number; name: string; owner: string; retirement: boolean };
 export type Holding = {
@@ -507,7 +621,8 @@ export type Holding = {
   value: number;
   dividends: number;
   gain: number;
-  gain_pct: number;
+  /** null if the shares cost nothing in the account shown */
+  gain_pct: number | null;
   weight?: number | null;
   sector?: string;
   group?: Group;
@@ -523,6 +638,8 @@ export type OwnKind = "cash" | "bond" | "property" | "crypto" | "other";
 export type Thing = { id: number; account: number; kind: OwnKind; name: string; value: number; day: string };
 /** The user's own portfolio, which can be spread over accounts. The practice one has a single account. */
 export type Portfolio = Owned & {
+  /** null when the gains are plain dollars */
+  inflation: Inflation | null;
   accounts: Account[];
   scope: string;
   own: Thing[];
@@ -622,6 +739,8 @@ export type SellCheck = {
   /** The accounts shown that own it, the largest first */
   accounts: { id: number; name: string; shares: number }[];
   spun_off: string | null;
+  /** The cost was divided between the old and the new company */
+  divided: boolean;
   reason: Note | null;
   coming: { kind: "dividend" | "results"; day: string; confirmed: boolean }[];
 };
@@ -712,6 +831,18 @@ export type Import = {
   sheet: string | null;
   /** How many of them another account already has */
   elsewhere: number;
+};
+export type Every = "week" | "fortnight" | "month";
+/** The same amount put into one thing again and again, which MMI asks about when more is due */
+export type Regular = {
+  id: number;
+  symbol: string;
+  account: number;
+  amount: number;
+  every: Every;
+  since: string;
+  due: Found[];
+  next: string;
 };
 export type ConditionKind =
   | "debt"

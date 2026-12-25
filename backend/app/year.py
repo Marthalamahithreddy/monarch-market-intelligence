@@ -7,7 +7,7 @@ from datetime import date, datetime
 
 import pandas as pd
 
-from . import accounts, market, portfolio, selling, watchlist
+from . import accounts, inflation, market, portfolio, selling, watchlist
 from .portfolio import BadTrade
 
 
@@ -15,11 +15,9 @@ def _sales(scope: str, year: int) -> list[dict]:
     """Every sale in the year, with the oldest shares counted first in each account by itself."""
     out = []
     for symbol in sorted({t["symbol"] for t in accounts.trades(scope) if t["side"] == "sell"}):
-        first = min(t["day"] for t in portfolio.saved() if t["symbol"] == symbol)
-        splits = portfolio._history(symbol, date.fromisoformat(first))["splits"]
         least = portfolio.dust(symbol)
         for account in accounts.holding(symbol, scope):
-            trades = [portfolio.in_todays_shares(t, splits) for t in account["trades"]]
+            trades = selling.steps(symbol, account["every"])
             for i, t in enumerate(trades):
                 day = date.fromisoformat(t["day"])
                 if t["side"] != "sell" or day.year != year:
@@ -35,7 +33,7 @@ def _sales(scope: str, year: int) -> list[dict]:
                         "day": t["day"],
                         "account": account["name"],
                         "retirement": account["retirement"],
-                        "shares": account["trades"][i]["shares"],  # as they were on that day
+                        "shares": t["then"],  # as they were on that day
                         "value": done["value"],
                         "gain": done["gain"],
                         **parts,
@@ -54,14 +52,38 @@ def _in(flows: list[tuple[date, float]], start: date, end: date) -> list[tuple[d
     return [(d, a) for d, a in flows if start < d <= end]
 
 
-def _fund(start: date, end: date, value: float, flows: list[tuple[date, float]], against: str) -> dict:
+def between(
+    found: dict[str, dict], start: date, end: date, worth: inflation.Price
+) -> tuple[list[dict], list[tuple[date, float]], float]:
+    """What each stock did between the ends of two days. Then every payment, and what inflation cost."""
+    rows, every, cost = [], [], 0.0
+    for symbol, f in found.items():
+        begin, now = _at(f["daily"], start), _at(f["daily"], end)
+        flows = _in(f["flows"], start, end)
+        paid = sum(a * worth(d) for d, a in _in(f["paid"], start, end))
+        if begin or now or flows:
+            plain = now - begin + sum(a for _, a in flows)
+            begin *= worth(start)
+            gain = now - begin + sum(a * worth(d) for d, a in flows)
+            cost += plain - gain
+            called = f["row"]["name"]
+            row = {"symbol": symbol, "name": called, "start": begin, "end": now, "dividends": paid, "gain": gain}
+            rows.append(row)
+        every += flows
+    return rows, every, cost
+
+
+def fund(
+    start: date, end: date, value: float, flows: list[tuple[date, float]], against: str, worth: inflation.Price
+) -> dict:
     """What the same money would have gained in an index fund. `gain` is null when that cannot be worked out."""
-    fund, name = portfolio.AGAINST[against]
+    ticker, name = portfolio.AGAINST[against]
     age = (date.today() - start).days / 365
-    close = market.daily(fund, next(y for y in (5, 10, 20, 50) if y > age + 0.1), True)["Close"]
-    quote = watchlist.latest_quote(fund)
+    close = market.daily(ticker, next(y for y in (5, 10, 20, 50) if y > age + 0.1), True)["Close"]
+    quote = watchlist.latest_quote(ticker)
     close = market.closes_to_now(close, quote["price"], quote["price_time"])
     close = close[close.index <= pd.Timestamp(end)]
+    paid = -value * worth(start) + sum(a * worth(d) for d, a in flows)
     if value > 0:
         # From the close of the year before, which is where the user's own year starts too.
         close = close[close.index >= close.index[close.index <= pd.Timestamp(start)][-1]]
@@ -69,10 +91,11 @@ def _fund(start: date, end: date, value: float, flows: list[tuple[date, float]],
     else:
         close = close[close.index > pd.Timestamp(start)]
     series = portfolio.same_money_in(close, flows)
-    return {"name": name, "gain": None if series is None else float(series.iloc[-1]) + sum(a for _, a in flows)}
+    return {"name": name, "gain": None if series is None else float(series.iloc[-1]) + paid}
 
 
-def view(year: int | None = None, scope: str = "all", against: str = "sp500") -> dict:
+def view(year: int | None = None, scope: str = "all", against: str = "sp500", real: bool = False) -> dict:
+    """`real` gives everything but the sales in the money of the year's last day. Tax takes no notice of inflation."""
     today = datetime.now(market.NY).date()
     trades = accounts.trades(scope)
     years = list(range(today.year, int(trades[0]["day"][:4]) - 1, -1)) if trades else []
@@ -88,24 +111,18 @@ def view(year: int | None = None, scope: str = "all", against: str = "sp500") ->
     if missing:
         raise market.DataUnavailable(f"No price is available for {', '.join(missing)}, so the year cannot be added up.")
 
-    rows, every = [], []
-    for symbol, f in found.items():
-        begin, now = _at(f["daily"], start), _at(f["daily"], end)
-        flows = _in(f["flows"], start, end)
-        paid = sum(a for _, a in _in(f["paid"], start, end))
-        if begin or now or flows:
-            gain = now - begin + sum(a for _, a in flows)
-            called = f["row"]["name"]
-            row = {"symbol": symbol, "name": called, "start": begin, "end": now, "dividends": paid, "gain": gain}
-            rows.append(row)
-        every += flows
-    mine = [t for t in trades if start.isoformat() < t["day"]]
+    prices = inflation.try_money_of(end) if real else None
+    worth = prices[0] if prices else lambda _: 1.0
+    rows, every, cost = between(found, start, end, worth)
+    mine = [
+        (t, worth(date.fromisoformat(t["day"]))) for t in trades if start.isoformat() < t["day"] and not t.get("source")
+    ]
     begin, now = sum(r["start"] for r in rows), sum(r["end"] for r in rows)
     try:
-        fund = _fund(start, end, begin, every, against)
+        same = fund(start, end, begin / worth(start), every, against, worth)
     except Exception:
         portfolio.log.warning("No index to compare the year with", exc_info=True)
-        fund = None
+        same = None
     sales = _sales(scope, year)
     taxed = [s for s in sales if not s["retirement"]]
     return {
@@ -115,12 +132,20 @@ def view(year: int | None = None, scope: str = "all", against: str = "sp500") ->
         "over": end.isoformat() == f"{year}-12-31" and today.year > year,
         "start": begin,
         "end": now,
-        "bought": sum(t["shares"] * t["price"] for t in mine if t["side"] == "buy"),
-        "sold": sum(t["shares"] * t["price"] for t in mine if t["side"] == "sell"),
-        "fees": sum(t["fee"] for t in mine),
+        "bought": sum(t["shares"] * t["price"] * w for t, w in mine if t["side"] == "buy"),
+        "sold": sum(t["shares"] * t["price"] * w for t, w in mine if t["side"] == "sell"),
+        "fees": sum(t["fee"] * w for t, w in mine),
         "dividends": sum(r["dividends"] for r in rows),
         "gain": sum(r["gain"] for r in rows),
-        "market": fund,
+        "market": same,
+        # `rose` is null when the year has no figure of its own yet.
+        "inflation": prices
+        and {
+            "rose": 100 * (worth(start) - 1) if prices[1] >= f"{year}-01" else None,
+            "cost": cost,
+            "until": prices[1],
+        },
+        "note": inflation.MISSING if real and not prices else None,
         "holdings": sorted(rows, key=lambda r: -r["gain"]),
         "sales": sales,
         "realised": {k: sum(s[k] for s in taxed) for k in ("long", "short")},

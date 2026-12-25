@@ -10,6 +10,8 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 ROOT = Path(__file__).resolve().parents[2]
+# The folder the user downloaded. An update runs from a folder inside it, and uses the same settings and data.
+HOME = Path(os.environ.get("MMI_HOME") or ROOT)
 
 
 def data_folder(root: Path, home: Path, platform: str, env: Mapping[str, str]) -> Path:
@@ -25,10 +27,10 @@ def data_folder(root: Path, home: Path, platform: str, env: Mapping[str, str]) -
     return Path(env.get("XDG_DATA_HOME") or home / ".local" / "share") / "mmi"
 
 
-DATA = data_folder(ROOT, Path.home(), sys.platform, os.environ)
+DATA = data_folder(HOME, Path.home(), sys.platform, os.environ)
 DATA.mkdir(parents=True, exist_ok=True)
 os.umask(0o077)  # files made from here on are for this user only
-load_dotenv(ROOT / ".env")
+load_dotenv(HOME / ".env")
 load_dotenv(DATA / ".env")
 
 # edgartools reads this when it is imported, so set it before any `import edgar`.
@@ -42,7 +44,7 @@ def keep_private() -> None:
         return
     if not os.environ.get("MMI_DATA"):  # a folder the user chose may hold other things
         DATA.chmod(0o700)
-    for path in (ROOT / ".env", DATA / ".env", *DATA.glob("*.db"), *DATA.glob("*.txt")):
+    for path in (HOME / ".env", DATA / ".env", *DATA.glob("*.db"), *DATA.glob("*.txt")):
         if path.is_file():
             path.chmod(0o600)
 

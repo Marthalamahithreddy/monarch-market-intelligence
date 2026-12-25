@@ -2,11 +2,15 @@
 
 uv run python launch.py             start, or open the copy that is already running
 uv run python launch.py --check     start, make sure that every part answers, and stop
+
+This program only starts the version to use, which can be an update in a folder of its own. See versions.py.
 """
 
+import argparse
 import json
 import os
 import socket
+import subprocess
 import sys
 import threading
 import time
@@ -14,8 +18,14 @@ import urllib.request
 import webbrowser
 from pathlib import Path
 
+import versions
+
 ROOT = Path(__file__).resolve().parent.parent
 PORTS = range(8000, 8010)
+RESTART, BUSY = 75, 76  # how a version ends to be started again, or because every port is taken
+SLOWEST = 300  # seconds an update has to answer before MMI goes back
+# Read from each of the user's databases, without asking the internet for anything.
+READS = ("portfolio/copy", "alerts", "practice/rules/waiting", "reminders", "backups", "update")
 
 
 def get(url: str) -> bytes | None:
@@ -34,8 +44,8 @@ def is_mmi(port: int) -> bool:
         return False
 
 
-def free_port() -> socket.socket | None:
-    for port in PORTS:
+def free_port(first: int | None = None) -> socket.socket | None:
+    for port in [first, *PORTS] if first in PORTS else PORTS:
         place = socket.socket()
         if sys.platform != "win32":  # there it would let two programs share a port
             place.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -47,57 +57,133 @@ def free_port() -> socket.socket | None:
     return None
 
 
-def open_when_ready(url: str) -> None:
+def wait(url: str) -> bool:
     for _ in range(240):
         if get(f"{url}/api/status"):
-            print(
-                f"\n  MMI is open in your browser at {url}\n  Keep this window open. Close it to stop MMI.\n",
-                flush=True,
-            )
-            webbrowser.open(url)
-            return
+            return True
         time.sleep(0.5)
+    return False
+
+
+def open_when_ready(url: str, again: bool) -> None:
+    if not wait(url):
+        return
+    if os.environ.get("MMI_READY"):
+        Path(os.environ["MMI_READY"]).write_text(url)
+    print(f"\n  MMI is open in your browser at {url}\n  Keep this window open. Close it to stop MMI.\n", flush=True)
+    if not again:  # after an update, the page that is open finds the new version by itself
+        webbrowser.open(url)
+    versions.tidy(ROOT)
 
 
 def check(url: str, server) -> None:
-    """For the automatic tests on Mac and Windows: the page and the API both answer."""
-    for _ in range(240):
-        if get(f"{url}/api/status"):
-            break
-        time.sleep(0.5)
-    good = b"<div id=" in (get(url) or b"") and is_mmi(int(url.rsplit(":", 1)[1]))
+    """For the automatic tests, and for an update that is tried on a copy of the user's data: every part answers."""
+    good = wait(url) and b"<div id=" in (get(url) or b"") and is_mmi(int(url.rsplit(":", 1)[1]))
+    good = good and all(get(f"{url}/api/{path}") is not None for path in READS)
     print("Check passed." if good else "Check failed.", flush=True)
     server.should_exit = True
     if not good:
         os._exit(1)
 
 
-def main() -> None:
-    checking = "--check" in sys.argv
-    if not (ROOT / "frontend" / "dist" / "index.html").exists():
-        sys.exit("The web pages are missing from this copy. Download MMI.zip from the project's releases page instead.")
-    running = None if checking else next((p for p in PORTS if is_mmi(p)), None)
-    if running:
-        print("MMI is already running. Opening it.")
-        webbrowser.open(f"http://127.0.0.1:{running}")
-        return
-    place = free_port()
+def stop_with(starter: int) -> None:
+    """End when the program that started this one ends, even if it was killed. Its side of the pipe closes then."""
+    while os.read(starter, 1):
+        pass
+    os._exit(0)
+
+
+def serve(args: argparse.Namespace) -> None:
+    """Run this version, in this process."""
+    place = free_port(args.port)
     if not place:
-        sys.exit(
-            "MMI could not start, because other programs use ports 8000 to 8009. Restart the computer and try again."
-        )
+        print("MMI could not start, because other programs use ports 8000 to 8009. Restart the computer and try again.")
+        sys.exit(BUSY)
     url = f"http://127.0.0.1:{place.getsockname()[1]}"
     print("  Starting Monarch Market Intelligence. The first time takes a minute.", flush=True)
 
     import uvicorn
 
+    from app import update
     from app.main import app
 
-    server = uvicorn.Server(uvicorn.Config(app, log_level="warning"))
-    threading.Thread(
-        target=check if checking else open_when_ready, args=(url, server) if checking else (url,), daemon=True
-    ).start()
+    server = uvicorn.Server(uvicorn.Config(app, log_level="warning", timeout_graceful_shutdown=3))
+    again = threading.Event()
+
+    def restart() -> None:
+        again.set()
+        server.should_exit = True
+
+    if args.watched:
+        update.restart, update.port = restart, place.getsockname()[1]
+        threading.Thread(target=stop_with, args=(0,), daemon=True).start()
+    job = (check, (url, server)) if args.check else (open_when_ready, (url, args.again))
+    threading.Thread(target=job[0], args=job[1], daemon=True).start()
     server.run(sockets=[place])
+    if again.is_set():
+        os._exit(RESTART)  # without waiting for a download that is still going on
+
+
+def run(root: Path, options: list[str]) -> tuple[int, bool]:
+    """Run one version until it ends. Also says whether it ever answered."""
+    new = root != versions.HOME
+    extra = {"MMI_HOME": str(versions.HOME)}
+    if new:
+        versions.READY.unlink(missing_ok=True)
+        extra["MMI_READY"] = str(versions.READY)
+    command = [str(versions.python(root)) if new else sys.executable, "launch.py", "--serve", "--watched", *options]
+    env = versions.environment(**extra)
+    child = subprocess.Popen(command, cwd=root / "backend", env=env, stdin=subprocess.PIPE)
+    try:
+        deadline = time.monotonic() + SLOWEST
+        while new and "--check" not in options and not versions.READY.exists() and child.poll() is None:
+            if time.monotonic() > deadline:
+                child.kill()
+            time.sleep(0.2)
+        return child.wait(), not new or versions.READY.exists()
+    except KeyboardInterrupt:
+        try:
+            child.wait(10)
+        except subprocess.TimeoutExpired:
+            child.kill()
+        return 0, True
+
+
+def keep_running(options: list[str]) -> int:
+    """Run the newest version. Switch when it asks for that, and go back if an update does not start."""
+    root, extra = versions.current(), []
+    while True:
+        try:
+            code, answered = run(root, [*options, *extra])
+        except OSError as exc:  # its Python is gone, for example
+            print(f"  {exc}", flush=True)
+            code, answered = 1, False
+        if code != RESTART:
+            if code in (0, BUSY) or answered or root == versions.HOME:
+                return code
+            print(f"\n  Version {root.name} did not start, so MMI goes back to the one before.\n", flush=True)
+            versions.go_back(root)
+        root, port = versions.current(), versions.state()["port"]
+        extra = ["--again", *(["--port", str(port)] if port in PORTS else [])] if code == RESTART or extra else []
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--check", action="store_true")
+    for name in ("serve", "watched", "again"):  # how one version is started by another
+        parser.add_argument(f"--{name}", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--port", type=int, help=argparse.SUPPRESS)
+    args = parser.parse_args()
+    if not (ROOT / "frontend" / "dist" / "index.html").exists():
+        sys.exit("The web pages are missing from this copy. Download MMI.zip from the project's releases page instead.")
+    if args.serve:
+        return serve(args)
+    running = None if args.check else next((p for p in PORTS if is_mmi(p)), None)
+    if running:
+        print("MMI is already running. Opening it.")
+        webbrowser.open(f"http://127.0.0.1:{running}")
+        return
+    sys.exit(keep_running(["--check"] if args.check else []))
 
 
 if __name__ == "__main__":
