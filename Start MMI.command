@@ -9,6 +9,10 @@ stop() {
   read -r _
   exit 1
 }
+# hw.optional.arm64 is 1 on every Mac with an Apple chip, even when the Terminal runs in Intel mode.
+if [ "$(uname)" = Darwin ] && [ "$(sysctl -n hw.optional.arm64 2>/dev/null)" != 1 ]; then
+  stop "This Mac has an Intel chip. MMI needs a Mac with an Apple chip (M1 or newer), or Windows."
+fi
 if command -v uv >/dev/null 2>&1; then
   UV=uv
 else

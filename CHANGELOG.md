@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Intel Macs:** Start MMI now says that it needs a Mac with an Apple chip, instead of failing halfway.
+
 ## v1.8.0
 
 - **Fed decisions:** the first line of Coming up says when the US central bank next decides on interest rates, and whether it last raised, cut or kept them. An optional reminder before each decision is off until you turn it on.
