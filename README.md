@@ -1,7 +1,5 @@
 # Monarch Market Intelligence (MMI)
 
-[![Tests](https://github.com/Marthalamahithreddy/monarch-market-intelligence/actions/workflows/tests.yml/badge.svg)](https://github.com/Marthalamahithreddy/monarch-market-intelligence/actions/workflows/tests.yml)
-
 A stock research app for everyday investors, with live US prices. It runs on your own computer, is free, and explains itself as you go: every section has a small **?**, and a searchable guide covers the rest.
 
 See what moves a stock, what it could return and why that may be wrong, what a company changed in its latest SEC reports, what your own shares would have lost in the last three big falls, and whether you are on track for what you are saving for.
