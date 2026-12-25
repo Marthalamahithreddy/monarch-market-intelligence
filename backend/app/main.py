@@ -29,7 +29,9 @@ from . import (
     funds,
     income,
     insiders,
+    investors,
     journal,
+    listings,
     market,
     news,
     normal,
@@ -243,6 +245,7 @@ class Shown(BaseModel):
 class Reminders(BaseModel):
     remind: bool
     reason: bool
+    fed: bool | None = None  # left as it is when not given
 
 
 class Contact(BaseModel):
@@ -405,7 +408,7 @@ def get_reminders():
 
 @app.put("/api/reminders", status_code=204)
 def set_reminders(body: Reminders):
-    upcoming.set_reminders(body.remind, body.reason)
+    upcoming.set_reminders(body.remind, body.reason, body.fed)
 
 
 @app.put("/api/watchlist", status_code=204)
@@ -730,6 +733,26 @@ def company_financials(symbol: Ticker):
 @app.get("/api/company/{symbol}/changes")
 def company_changes(symbol: Ticker):
     return changes.changes(symbol.upper())
+
+
+@app.get("/api/listings")
+def get_listings():
+    return listings.view()
+
+
+@app.get("/api/investors")
+def get_investors():
+    return investors.everyone()
+
+
+@app.get("/api/investors/{who}")
+def get_investor(who: str):
+    return investors.investor(who)
+
+
+@app.get("/api/company/{symbol}/holders")
+def company_holders(symbol: Ticker):
+    return investors.holders(symbol.upper())
 
 
 @app.get("/api/company/{symbol}/insiders")

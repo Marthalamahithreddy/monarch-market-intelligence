@@ -79,6 +79,16 @@ The market map borrows the monarch's wing: cells of colour that shrink to small 
 
 **Coming up.** Under that list, the results due in the next 30 days from companies you follow or own. Each date is marked Confirmed or Expected, and anything less than certain is Expected. In Settings you can ask for one Telegram or email reminder on the last trading day before a company you own reports. A second switch adds your own reason for owning it. Both are off until you turn them on.
 
+**Big investors.** On the Market page, what ten well-known investors held at the end of the last quarter: their ten largest holdings, how many more or fewer shares than the quarter before, what is no longer listed, and which of your own stocks they hold too. Each company page also lists its five biggest holders. These reports are up to 45 days late when they come out, so the date always shows.
+
+![Berkshire Hathaway's largest holdings on September 30, 2026](docs/mmi-investors.png)
+
+**Just listed.** Companies that joined the US stock market in the last three months, with the price their first shares sold for and the change since. Shell companies, funds and companies that were already traded are left out.
+
+![Companies that joined the US market, with their first price and the change since](docs/mmi-listed.png)
+
+**Fed decisions.** The first line of Coming up says when the US central bank next decides on interest rates, and whether it last raised, cut or kept them. Both come from the Fed's own website. You can ask for one reminder before each decision, which is also off at first. MMI never predicts what the Fed will do.
+
 **Price alerts and notifications.** Pick a stock and a price, and MMI tells you once when it gets there. It checks every minute of trading, so a price touched while your computer was off is noticed when you start it again. The bell at the top right keeps one list of everything MMI told you, including what your practice rules want.
 
 ![Price alerts, and the list of notifications](docs/mmi-alerts.png)
@@ -133,7 +143,7 @@ A clock at the top right shows your own time. Settings can add up to three more 
 
 Press ⌘K, or Ctrl K, to find any company or page. The app works on phones.
 
-![Watchlist with the latest big moves](docs/mmi-watchlist.png)
+![Watchlist, with the latest big moves and the next Fed decision](docs/mmi-watchlist.png)
 
 ![Ten years of Nvidia financials, each number linked to its SEC filing](docs/mmi-financials.png)
 
@@ -185,6 +195,7 @@ flowchart LR
     SEC[SEC EDGAR]
     Y[Yahoo Finance]
     W[Wikipedia: index members]
+    FR[Federal Reserve: rate decisions]
     F[FinanceDatabase and Nasdaq: company and fund names]
   end
   subgraph Backend [FastAPI backend]
@@ -196,7 +207,9 @@ flowchart LR
     CH[changes.py]
     IN[insiders.py]
     SG[signs.py + filed.py]
-    EA[earnings.py + upcoming.py]
+    IV[investors.py]
+    LI[listings.py]
+    EA[earnings.py + upcoming.py + fed.py]
     TR[trend.py]
     NW[news.py]
     PF[portfolio.py + journal.py]
@@ -213,6 +226,8 @@ flowchart LR
   MSG[Telegram or email]
   SEC --> FIN & CH & WL & IN & SG & EA
   Y --> M & FIN & EA
+  FR --> EA
+  SEC & Y --> IV & LI
   WL & PF & IN & SG --> NW
   M & FIN --> PF & NO & OU
   M & PF --> PL
@@ -224,7 +239,7 @@ flowchart LR
   M --> SC & ST & FIN & WL
   M <--> P
   SC & WL & PF & PR <--> DB
-  FIN & SC & ST & WL & CH & PF & IN & SG & EA & NW & TR & PR & FU & NO & OU & PL --> UI
+  FIN & SC & ST & WL & CH & PF & IN & IV & LI & SG & EA & NW & TR & PR & FU & NO & OU & PL --> UI
   WL & PF & IN & SG & EA & M & PR --> AL --> MSG
   AL --> UI
 ```
@@ -307,6 +322,20 @@ Yahoo says whether a results date is an estimate, but that mark is sometimes wro
 
 A reminder goes out once for each date. If the date then moves, one correction follows. A date more than 45 days away from the old one is treated as the next quarter's.
 
+### What big investors hold
+
+`investors.py` reads form 13F, which large US investors file with the SEC within 45 days of each quarter's end. It adds up the lines a report repeats for each manager, leaves out options and bonds, and applies corrections: one kind replaces a report and the other adds to it. If a share's price jumped or fell so much that a split could explain it, the split is looked up first, so that a 2-for-1 split is not shown as twice the shares. If it cannot be looked up, the change is given as not known.
+
+The ten were picked because people know them and their reports were up to date. Three others I tried, Scion, Pershing Square and Greenlight, had no recent report under the numbers I used. The biggest holders of a company come from Yahoo Finance.
+
+### Which companies are new
+
+`listings.py` looks for two filings from the same company: a final prospectus and a registration with an exchange. A company that published an annual or quarterly report before them was already traded, so it is left out. Shell companies carry an SEC industry code of their own. The first price is only shown when the prospectus states it and its price table agrees. Later splits are taken into account. A company that joins in another way, such as a spin-off, is not found.
+
+### What the Fed decided
+
+The Fed's calendar calls each date tentative until the meeting before it, so `fed.py` marks a date Confirmed only once that meeting's statement is out. It reads a decision only when the statement says it in the usual words. If it cannot, it says so and links the statement, and never shows an older decision as the latest. All 47 regular decisions from January 2021 to December 2026 were read this way.
+
 ### One place for every colour
 
 `theme/engine.ts` turns a person's choices into CSS variables, and nothing else in the app sets a colour. It moves a colour lighter or darker until it reaches a contrast of 4.5 for text and 3 for buttons, the usual accessibility limits. I checked this with 300 random accents, plus black, white and pure colours, in every combination of background, sidebar, contrast and mode.
@@ -351,3 +380,9 @@ The tests check this. They change future prices and confirm past results stay th
 ## Built with
 
 [edgartools](https://github.com/dgunning/edgartools), [yfinance](https://github.com/ranaroussi/yfinance), [FinanceDatabase](https://github.com/JerBouma/FinanceDatabase), [vectorbt](https://github.com/polakowo/vectorbt) (free to use, but its licence does not allow selling it), [Lightweight Charts](https://github.com/tradingview/lightweight-charts) by TradingView, D3, FastAPI and React.
+
+## Licence
+
+MMI's own code is under the [MIT licence](LICENSE): use it, change it and share it, as long as the copyright notice stays. The projects it is built with keep their own licences. One matters if you want to charge for something: vectorbt, which runs the strategy tester, may not be sold.
+
+The licence covers the code, not the data. Prices from Yahoo Finance are for personal use.

@@ -4,7 +4,7 @@
  * Whoever adds or changes a feature changes its entry here. backend/tests/test_guide.py fails if a page or section of
  * the app is missing from `covers`, or if the version below is not the app's.
  */
-export const GUIDE_VERSION = "1.7.0";
+export const GUIDE_VERSION = "1.8.0";
 
 /** Where the figures of a feature come from. The page Real, estimated and pretend explains each. */
 export type Kind = "real" | "estimate" | "practice";
@@ -205,6 +205,41 @@ export const CHAPTERS: Chapter[] = [
         covers: ["FilterBar"],
         open: { to: "/", label: "Open the filters" },
       },
+      {
+        id: "big-investors",
+        title: "Big investors",
+        short: "What ten well-known investors, such as Warren Buffett's Berkshire Hathaway, held at the end of the last quarter, and what changed.",
+        why: "It is a good way to find companies to read about. It is not a reason to buy one.",
+        how: ["On the Market page, press an investor's name below the map.", "Press a company in the table to open its page."],
+        read: [
+          "Large investors must report four times a year, up to 45 days after the quarter ends. They may have sold since.",
+          "Part of the total: how much of the reported money is in that one stock.",
+          "Shares: how many more or fewer they held than in the report before. New means that the last report did not list it.",
+          "Also in your portfolio: stocks you own too. This is worked out on your computer.",
+          "Not included: cash, bonds, options, bets on falling prices and most foreign listings. So you see only a part of what they do.",
+        ],
+        kind: "real",
+        words: ["Buffett", "Berkshire", "hedge fund", "13F", "Druckenmiller", "Cathie Wood", "ARK", "famous investors"],
+        covers: ["BigInvestors"],
+        open: { to: "/", label: "Open the market" },
+      },
+      {
+        id: "just-listed",
+        title: "Just listed",
+        short: "Companies that joined the US stock market in the last three months, with their first price and how the share has done since.",
+        how: ["On the Market page, find Just listed below Big investors. It hides while you use filters.", "Press a date to read the company's own prospectus."],
+        read: [
+          "First price: what chosen buyers paid the evening before trading began. Most people can only buy once it trades, often at another price.",
+          "No first price: the company sold no new shares, and only let existing ones trade.",
+          "Shares sold for: what the whole first sale cost. The money can go to the company, to earlier owners, or to both.",
+          "Early owners often may not sell for about six months. When that ends, many shares can reach the market at once.",
+          "Left out: funds, companies that were already traded, and shell companies, which have no business and exist only to buy one.",
+        ],
+        kind: "real",
+        words: ["IPO", "initial public offering", "new companies", "SPAC", "shell company", "prospectus", "went public"],
+        covers: ["JustListed"],
+        open: { to: "/", label: "Open the market" },
+      },
     ],
   },
   {
@@ -357,6 +392,20 @@ export const CHAPTERS: Chapter[] = [
         covers: ["Insider buying"],
       },
       {
+        id: "holders",
+        title: "Biggest holders",
+        short: "The five largest institutions that hold a company, how much of it they hold, and whether they held more or less than a quarter earlier.",
+        read: [
+          "BlackRock, Vanguard and State Street are on most lists, because their index funds hold nearly every company. That says little about this one.",
+          "A holder that runs its own choice of stocks, such as Berkshire Hathaway, says more.",
+          "The list is up to four and a half months old by the time the next one comes out. Its date is below the table.",
+        ],
+        kind: "real",
+        words: ["institutions", "shareholders", "owners", "BlackRock", "Vanguard", "who owns"],
+        covers: ["Biggest holders"],
+        open: { to: "/company/KO", label: "See Coca-Cola's" },
+      },
+      {
         id: "financials",
         title: "Financials",
         short: "Up to ten years of a company's accounts. Each number links to the official filing that it comes from.",
@@ -441,9 +490,11 @@ export const CHAPTERS: Chapter[] = [
         read: [
           "It holds reports, results, insider purchases, warning signs, big moves, and reasons of yours that turned out wrong.",
           "Coming up, below it, lists the results due in the next 30 days.",
+          "Its Fed line shows when the US central bank next decides on interest rates, and what it decided last time. Higher rates make borrowing dearer, which can weigh on stock prices, so many prices move that day.",
+          "The Fed's date is marked expected until the meeting before it has confirmed it. MMI never guesses what the Fed will do.",
         ],
         kind: "real",
-        words: ["news", "coming up", "calendar"],
+        words: ["news", "coming up", "calendar", "Fed", "Federal Reserve", "interest rates", "FOMC"],
         covers: ["SinceLastLook", "ComingUp"],
         open: { to: "/watchlist", label: "See what is new" },
       },
@@ -474,7 +525,7 @@ export const CHAPTERS: Chapter[] = [
         short: "The same messages as in your list of notifications, sent even when no page is open.",
         how: [
           "Set up Telegram or email as the README describes. This is done once, on the computer that runs MMI.",
-          "In Settings, under Reminders, choose whether to be told on the last trading day before a company you own reports.",
+          "In Settings, under Reminders, choose whether to be told on the last trading day before a company you own reports, or before the Fed decides on interest rates.",
         ],
         kind: "real",
         words: ["Telegram", "email", "reminder", "message"],

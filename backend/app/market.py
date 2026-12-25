@@ -571,6 +571,16 @@ def tickers() -> pd.DataFrame:
     return known if new is None else pd.concat([known, new]).drop_duplicates("symbol").reset_index(drop=True)
 
 
+def with_dash(symbol: str) -> str:
+    """The list of security codes writes Berkshire's B shares as BRKB. Everything else here says BRK-B."""
+    symbol = symbol.replace(".", "-")
+    if not re.fullmatch(r"[A-Z]{2,4}[AB]", symbol):
+        return symbol
+    known = set(tickers()["symbol"])
+    dashed = f"{symbol[:-1]}-{symbol[-1]}"
+    return dashed if symbol not in known and dashed in known else symbol
+
+
 def _sizes() -> dict[str, float]:
     try:
         return {s: q.get("marketCap") or 0 for s, q in quotes().items()}

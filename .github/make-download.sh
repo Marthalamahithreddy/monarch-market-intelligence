@@ -6,7 +6,7 @@ test -f frontend/dist/index.html
 folder="Monarch Market Intelligence"
 work=$(mktemp -d)
 mkdir "$work/$folder"
-git archive "${1:-HEAD}" "Start MMI.command" "Start MMI.cmd" README.md CHANGELOG.md .env.example \
+git archive "${1:-HEAD}" "Start MMI.command" "Start MMI.cmd" README.md CHANGELOG.md LICENSE .env.example \
   backend/app backend/launch.py backend/send_alerts.py backend/check_feeds.py \
   backend/pyproject.toml backend/uv.lock backend/.python-version | tar -x -C "$work/$folder"
 mkdir "$work/$folder/frontend"

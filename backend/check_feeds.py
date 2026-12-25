@@ -2,7 +2,7 @@
 
 from concurrent.futures import ThreadPoolExecutor
 
-from app import config, financials, market
+from app import config, fed, financials, investors, listings, market
 
 
 def sec():
@@ -20,6 +20,23 @@ def daily():
     return f"{len(df)} days, last {df.index[-1].date()} close {df['Close'].iloc[-1]:.2f}"
 
 
+def rates():
+    data = fed.view()
+    if data is None or not data["last"]:
+        raise RuntimeError("the last decision could not be read")
+    return f"next decision {data['date']}, last {data['last']['date']}: {data['last']['action']}"
+
+
+def big_investor():
+    data = investors.investor("berkshire")
+    return f"Berkshire held {data['count']} stocks on {data['date']}"
+
+
+def new_companies():
+    data = listings.view()
+    return f"{len(data['items'])} companies in {data['days']} days"
+
+
 FEEDS = {
     "S&P 500 members (Wikipedia)": lambda: f"{len(market.members())} listings",
     "Quotes (Yahoo)": lambda: f"{len(market.quotes())} stocks, AAPL {market.quotes()['AAPL']['regularMarketPrice']}",
@@ -29,6 +46,9 @@ FEEDS = {
     "Company search (FinanceDatabase)": lambda: f"{len(market.directory())} companies",
     "Newly listed companies (Nasdaq)": lambda: f"{len(market._fetch_listed())} stocks and funds",
     "Filings (SEC EDGAR)": sec,
+    "Interest rates (Federal Reserve)": rates,
+    "Big investors (SEC EDGAR)": big_investor,
+    "Newly listed companies (SEC EDGAR)": new_companies,
 }
 
 
@@ -44,5 +64,5 @@ if __name__ == "__main__":
     with ThreadPoolExecutor(4) as pool:
         results = list(pool.map(check, FEEDS.items()))
     for name, detail, _ in results:
-        print(f"{name:34} {detail}")
+        print(f"{name:36} {detail}")
     raise SystemExit(0 if all(ok for *_, ok in results) else 1)

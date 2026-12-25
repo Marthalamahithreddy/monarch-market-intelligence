@@ -28,7 +28,7 @@ NAME = re.compile(r"mmi-backup-\d{4}-\d\d-\d\d-\d{9}-(daily|change|manual)\.zip"
 TABLES = {
     "portfolio.db": {"trades", "notes", "conditions", "accounts", "moves", "own"},
     "practice.db": {"account", "orders", "rules", "rule_orders"},
-    "watchlist.db": {"stocks", "settings", "sent", "coming", "reminders", "price_alerts", "notices"},
+    "watchlist.db": {"stocks", "settings", "sent", "coming", "reminders", "fed_reminder", "price_alerts", "notices"},
     "screens.db": {"screens"},
 }
 COUNTS = {"trades": "portfolio.db", "notes": "portfolio.db", "orders": "practice.db", "stocks": "watchlist.db"}
@@ -244,6 +244,7 @@ CREATE TABLE settings (id, threshold);
 CREATE TABLE sent (channel, id, at);
 CREATE TABLE coming (symbol, name, fund, date, confirmed, time, checked, tried);
 CREATE TABLE reminders (id, remind, reason);
+CREATE TABLE fed_reminder (id, remind);
 CREATE TABLE price_alerts (id, symbol, price, rises, made, checked, hit_at, hit_price);
 CREATE TABLE notices (id, at, kind, symbol, title, text, seen);
 CREATE TABLE screens (id, name, filters, matches, entered, departed, changed_at);

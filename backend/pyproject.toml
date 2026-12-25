@@ -1,7 +1,8 @@
 [project]
 name = "monarch-market-intelligence"
-version = "1.7.0"
+version = "1.8.0"
 requires-python = ">=3.12"
+license = "MIT"
 dependencies = [
     "edgartools>=6.7.0",
     "fastapi>=0.168.4",

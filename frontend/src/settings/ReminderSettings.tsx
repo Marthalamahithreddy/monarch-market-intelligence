@@ -8,10 +8,12 @@ export function ReminderSettings() {
   const { data, error, reload } = useApi<Reminders>("/reminders");
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  async function save(next: { remind: boolean; reason: boolean }) {
+  async function save(next: Partial<Reminders>) {
+    if (!data) return;
     setBusy(true);
     try {
-      await request("/reminders", { method: "PUT", body: JSON.stringify(next) });
+      const { remind, reason, fed } = { ...data, ...next };
+      await request("/reminders", { method: "PUT", body: JSON.stringify({ remind, reason, fed }) });
       setProblem(null);
     } catch (e) {
       setProblem((e as Error).message);
@@ -43,9 +45,16 @@ export function ReminderSettings() {
             hint="Adds why you own the stock and what would prove you wrong. Your words then leave this computer, through Telegram or your email provider."
             on={data.reason}
             disabled={busy || !data.remind}
-            onChange={(reason) => save({ remind: data.remind, reason })}
+            onChange={(reason) => save({ reason })}
           />
-          <p className="fine">These two choices are kept with the app on this computer, not in this browser.</p>
+          <Switch
+            title="Remind me before a Fed decision"
+            hint={`One message on the last trading day before the Fed decides on interest rates, in your notifications${by ? ` and by ${by}` : ""}.`}
+            on={data.fed}
+            disabled={busy}
+            onChange={(fed) => save({ fed })}
+          />
+          <p className="fine">These choices are kept with the app on this computer, not in this browser.</p>
         </>
       )}
     </section>

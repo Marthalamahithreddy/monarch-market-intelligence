@@ -1,5 +1,15 @@
 # Changelog
 
+## v1.8.0
+
+- **Fed decisions:** the first line of Coming up says when the US central bank next decides on interest rates, and whether it last raised, cut or kept them. An optional reminder before each decision is off until you turn it on.
+- **Big investors:** on the Market page, press one of ten well-known investors to see its largest holdings, what changed since the quarter before, and which of your own stocks it holds. The date of the report always shows.
+- **Biggest holders:** each company page lists its five largest institutions, and whether they hold more or less than a quarter earlier.
+- **Berkshire's B shares inside funds** now open the right page.
+- **Just listed:** the Market page shows companies that joined the US market in the last three months, with their first price and the change since. Shell companies and funds are left out.
+- **Licence:** MMI's own code is now under the MIT licence.
+- **Fewer false warnings:** MMI no longer says that an auditor resigned when the company dismissed it, or when the audit firm closed or stopped auditing public companies.
+
 ## v1.7.0
 
 - **One Practice page:** the strategy tester and the practice portfolio are together in the sidebar, apart from your real portfolio. Test an idea on the past, then practise it with pretend money. Old bookmarks still work.

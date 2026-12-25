@@ -1,4 +1,4 @@
-"""When companies the user follows or owns report results next, and one reminder before it.
+"""When companies the user follows or owns report results next, the next Fed decision, and one reminder before each.
 
 Yahoo marks each date as an estimate or not, and that mark is sometimes wrong. A date is only called
 confirmed when it passes every check in read(). Anything less certain is called expected.
@@ -12,7 +12,7 @@ from datetime import date, datetime, time, timedelta
 
 import yfinance as yf
 
-from . import earnings, feeds, journal, market, portfolio, watchlist
+from . import earnings, fed, feeds, journal, market, portfolio, watchlist
 
 log = logging.getLogger(__name__)
 FEED = f"{market.YAHOO}: coming results"
@@ -37,7 +37,12 @@ def _connect() -> sqlite3.Connection:
         """CREATE TABLE IF NOT EXISTS reminders (id INTEGER PRIMARY KEY CHECK (id = 1),
            remind INTEGER NOT NULL, reason INTEGER NOT NULL)"""
     )
+    # On its own, so that data from before v1.8 needs no change.
+    con.execute(
+        "CREATE TABLE IF NOT EXISTS fed_reminder (id INTEGER PRIMARY KEY CHECK (id = 1), remind INTEGER NOT NULL)"
+    )
     con.execute("INSERT OR IGNORE INTO reminders VALUES (1, 0, 0)")
+    con.execute("INSERT OR IGNORE INTO fed_reminder VALUES (1, 0)")
     return con
 
 
@@ -139,28 +144,31 @@ def view() -> dict:
         "later": dated[0] if dated and not soon else None,
         "unknown": [s for s, r in found.items() if r and not r["date"] and not r["fund"]],
         "failed": [s for s, r in found.items() if r is None],
+        "fed": fed.view(),
     }
 
 
 def reminders() -> dict:
     with closing(_connect()) as con, con:
         remind, reason = con.execute("SELECT remind, reason FROM reminders").fetchone()
-    return {"remind": bool(remind), "reason": bool(reason)}
+        rates = con.execute("SELECT remind FROM fed_reminder").fetchone()[0]
+    return {"remind": bool(remind), "reason": bool(reason), "fed": bool(rates)}
 
 
-def set_reminders(remind: bool, reason: bool) -> None:
+def set_reminders(remind: bool, reason: bool, rates: bool | None = None) -> None:
+    """`rates` is about Fed decisions. None leaves that choice as it is."""
     with closing(_connect()) as con, con:
         con.execute("UPDATE reminders SET remind=?, reason=?", (remind, reason))
+        if rates is not None:
+            con.execute("UPDATE fed_reminder SET remind=?", (rates,))
 
 
-def _is_time(results: date, when: str | None, now: datetime) -> bool:
-    """From the morning of the last trading day before, until the results could be out."""
-    before = results - timedelta(days=1)
+def _is_time(day: date, until: time, now: datetime) -> bool:
+    """From the morning of the last trading day before, until the news could be out."""
+    before = day - timedelta(days=1)
     while not market.is_trading_day(before):
         before -= timedelta(days=1)
-    start = datetime.combine(before, REMIND_FROM, market.NY)
-    end = datetime.combine(results, time(16) if when == "after" else time(0), market.NY)
-    return start <= now < end
+    return datetime.combine(before, REMIND_FROM, market.NY) <= now < datetime.combine(day, until, market.NY)
 
 
 def _say(day: date) -> str:
@@ -198,13 +206,28 @@ def _message(r: dict, moved_from: date | None, with_reason: bool) -> str:
     return "\n".join([*lines, *(_reason(r["symbol"]) if with_reason else [])])
 
 
+def _fed_message(now: datetime) -> list[dict]:
+    found = fed.view(now)
+    if not found or not found["date"]:
+        return []
+    day, last = date.fromisoformat(found["date"]), found["last"]
+    if not _is_time(day, fed.OUT, now):
+        return []
+    sure = "decides" if found["confirmed"] else "is expected to decide"
+    text = f"The US central bank, the Fed, {sure} on interest rates on {_say(day)}."
+    if last and last["action"] and not found["missing"]:
+        text += f" Its rate is now {last['low']:g}–{last['high']:g}%."
+    title = f"Fed decision {'on' if found['confirmed'] else 'expected'} {day:%b} {day.day}"
+    return [{"id": f"fed {day}", "title": title, "text": f"{text}\n{found['calendar']}"}]
+
+
 def messages(sent: list[str], now: datetime | None = None) -> list[dict]:
     """Reminders, and a correction when a date changed after its reminder. `sent` lists old ids, newest first."""
     chosen = reminders()
-    if not chosen["remind"]:
-        return []
     now = (now or datetime.now(market.NY)).astimezone(market.NY)
-    out = []
+    out = _fed_message(now) if chosen["fed"] else []
+    if not chosen["remind"]:
+        return out
     for symbol in portfolio.held():
         try:
             r = next_results(symbol, now)
@@ -219,7 +242,7 @@ def messages(sent: list[str], now: datetime | None = None) -> list[dict]:
             if told and told != day and abs(day - told) <= SAME_RESULTS and now.date() - told <= STILL_NEWS
             else None
         )
-        if _is_time(day, r["time"], now):
+        if _is_time(day, time(16) if r["time"] == "after" else time(0), now):
             out.append(
                 {
                     "id": f"results {symbol} {day}",

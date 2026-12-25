@@ -245,8 +245,22 @@ export type Upcoming = {
   later: NextResults | null;
   unknown: string[];
   failed: string[];
+  /** null when the Fed's website never loaded. */
+  fed: Fed | null;
 };
-export type Reminders = { remind: boolean; reason: boolean; channels: string[] };
+export type Fed = {
+  /** The next decision. null when the calendar lists none yet. */
+  date: string | null;
+  confirmed: boolean;
+  /** `action` is null when the statement could not be read for certain. */
+  last: { date: string; url: string; action: "raised" | "cut" | "kept" | null; low: number | null; high: number | null } | null;
+  /** The day of a decision that should be out but has not loaded. */
+  missing: string | null;
+  calendar: string;
+  checked: string;
+  old: boolean;
+};
+export type Reminders = { remind: boolean; reason: boolean; fed: boolean; channels: string[] };
 export type Earnings = {
   reports: {
     at: string;
@@ -280,6 +294,46 @@ export type Signs = {
   }[];
   /** False when the latest annual report could not be read. */
   complete: boolean;
+};
+export type Listings = {
+  items: {
+    symbol: string;
+    name: string;
+    industry: string | null;
+    joined: string;
+    /** What the first shares were sold for. null when none were sold, or when it is not clear. */
+    price: number | null;
+    now: number | null;
+    change: number | null;
+    /** What all shares in the first sale cost together. */
+    raised: number | null;
+    url: string;
+  }[];
+  shells: number;
+  unread: string[];
+  days: number;
+  priced: boolean;
+};
+export type Investor = { id: string; name: string; known_for: string };
+export type InvestorReport = Investor & {
+  /** The day the holdings are from. */
+  date: string;
+  /** The report it is compared with. */
+  before: string | null;
+  filed: string;
+  url: string;
+  value: number;
+  count: number;
+  top: { symbol: string | null; name: string; part: number; value: number; new?: boolean; change?: number | null }[];
+  gone: { symbol: string | null; name: string }[];
+  gone_count: number;
+  yours: { symbol: string; name: string; part: number }[];
+  /** True when the investor has not reported for longer than a quarter. */
+  late: boolean;
+};
+export type Holders = {
+  holders: { name: string; part: number; change: number | null; date: string }[];
+  date: string | null;
 };
 export type Insiders = {
   since: string;

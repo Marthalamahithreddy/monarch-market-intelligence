@@ -82,6 +82,36 @@ def test_a_notice_that_points_to_the_deal_is_read_with_it():
             "Delap LLP merged with Aprio, LLP. In connection with the merger, Delap has resigned as the auditor.",
             "merged",
         ),
+        # The four below are real filings that were once called resignations.
+        (
+            "The Company dismissed BF Borgers CPA. There were no disagreements up to the date of resignation.",
+            "changed",
+        ),
+        ("Martinelli Mick was dismissed as the accounting firm. Martinelli Mick ceased operations in 2013.", "changed"),
+        (
+            "Resignation of independent Registered Public Accounting Firm. The Company notified Fruci of its dismissal.",
+            "changed",
+        ),
+        (
+            "The Company filed a Current Report on Form 8-K disclosing that MaloneBailey LLP had resigned. The Board "
+            "engaged HKCM CPA with the dismissal of PLS.",
+            "changed",
+        ),
+        (
+            "Armanino LLP will resign. Its decision was due to its transition away from providing audit services to "
+            "public companies.",
+            "stopped",
+        ),
+        ("The Company was told that Hudgens CPA had ceased operations, so it resigned as the auditor.", "stopped"),
+        # The company closing, or losing this one auditor, is not the audit firm closing.
+        ("The Company ceased operations in May. KPMG LLP then resigned as the auditor.", "resigned"),
+        ("KPMG LLP resigned and will no longer provide audit services to the Company.", "resigned"),
+        # A company can mention an earlier dismissal when its newest auditor walks away.
+        (
+            "Resignation of Independent Registered Public Accounting Firm. Barzily & Co. notified the Company of its "
+            "resignation. PwC was dismissed in July.",
+            "resigned",
+        ),
     ],
 )
 def test_an_auditor_that_left_is_told_from_one_that_was_replaced(text, expected):

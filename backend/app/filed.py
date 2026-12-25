@@ -17,7 +17,7 @@ from .config import DATA
 
 log = logging.getLogger(__name__)
 DB = DATA / "filings.db"
-VERSION = 1  # raise this when the rules change, so saved answers are worked out again
+VERSION = 2  # raise this when the rules change, so saved answers are worked out again
 
 ITEMS_8K = {
     "1.01": "Signed a major agreement",
@@ -52,6 +52,7 @@ LISTING = {
 AUDITOR = {
     "resigned": "Said its auditor resigned",
     "merged": "Changed auditor, because audit firms merged",
+    "stopped": "Changed auditor, because its audit firm stopped this work",
     "changed": "Changed auditor",
     "unclear": "Filed a notice about its auditor",
 }
@@ -164,17 +165,32 @@ MERGED = re.compile(
     rf"\b(?:{FIRM}|attest\w*|audit practice)"
     rf"|\b{FIRM}\b[^.]{{0,100}}(?:acquired|merged|combined with|joined)\b"
 )
-
-
-EARLIER = re.compile(r"(?i)(?:previously|as) (?:disclosed|reported|announced)|current report on form 8-k filed")
+# The firm closed, or gave up auditing public companies at all. That says nothing about this company.
+STOPPED = re.compile(
+    r"(?i)(?<!company )(?<!company has )(?<!registrant )(?<!registrant has )(?<!\bwe )(?<!\bwe have )ceased operations"
+    r"|(?:transition\w* away from|exit\w*|discontinu\w+|withdr[ae]w\w* from|ceas\w+|stop\w*|no longer)\b[^.]{0,60}"
+    r"\b(?:audit|attest|assurance)\w*[^.]{0,60}"
+    r"\b(?:public(?:ly[- ]\w+)? (?:compan|client|issuer)|SEC (?:regist|client|issuer))"
+)
+SINCE_THEN = re.compile(r"(?i)\b(?:date|time|day) of (?:(?:its|the|their|such|said) )?(?:\w+(?: \w+)?['’]s? )?$")
+EARLIER = re.compile(
+    r"(?i)(?:previously|as) (?:disclosed|reported|announced)|current report on form 8-k (?:filed|disclos)"
+)
+HEADED = re.compile(r"(?i)^resignation of (?:the )?(?:previous )?independent registered public accounting firm\W")
 
 
 def resigned_at(body: str) -> re.Match | None:
-    """Where the text says the auditor left. A company replacing its auditor may also recall how the last one left."""
+    """Where the text says the auditor left. A company replacing its auditor may also recall how the last one left.
+
+    Once the text says that the company dismissed it, "up to the date of resignation" is only loose wording, and
+    a firm that had closed did not walk away from this company.
+    """
     replaced = re.search(r"(?i)\bdismiss", body)
-    for m in LEFT.finditer(body):
+    heading = HEADED.match(body) if replaced else None  # some use a form's heading whatever happened
+    for m in LEFT.finditer(body, heading.end() if heading else 0):
         before = body[max(0, m.start() - 350) : m.start()]
-        if not DENIED.search(before[-80:]) and not (replaced and EARLIER.search(before)):
+        loose = SINCE_THEN.search(before) or m.group().lower() == "ceased operations"
+        if not DENIED.search(before[-80:]) and not (replaced and (loose or EARLIER.search(before))):
             return m
     return None
 
@@ -189,7 +205,9 @@ def auditor(text: str) -> str:
     if not left:
         return "changed"
     near = body[max(0, left.start() - 700) : left.end() + 700]
-    return "merged" if MERGED.search(near) else "resigned"
+    if MERGED.search(near):
+        return "merged"
+    return "stopped" if STOPPED.search(near) else "resigned"
 
 
 ANY = re.compile(r".{60}")  # any full sentence

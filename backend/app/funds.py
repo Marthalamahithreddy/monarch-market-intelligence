@@ -88,7 +88,7 @@ def _fetch(symbol: str) -> dict:
     data = read(download_text(listed[0].rsplit("/", 1)[0] + "/primary_doc.xml"))
     tickers, _ = _codes()
     for row in data["rows"]:
-        row["symbol"] = (tickers.get(row["cusip"] or "") or row.pop("ticker") or "").replace(".", "-") or None
+        row["symbol"] = market.with_dash(tickers.get(row["cusip"] or "") or row.pop("ticker") or "") or None
         row.pop("ticker", None)
     return {**data, "url": listed[0]}
 
@@ -181,6 +181,7 @@ def look_through(holdings: list[dict], is_fund: Callable[[str], bool], inside: C
     for h in holdings:
         if not is_fund(h["symbol"]):
             code = codes.get(h["symbol"]) or codes.get(h["symbol"].replace("-", "."))
+            code = code or (codes.get(h["symbol"].replace("-", "")) if "-" in h["symbol"] else None)
             line = {"name": h["name"], "symbol": h["symbol"], "cusip": code}
             lines.append({**line, "part": h["weight"], "through": None})
             continue

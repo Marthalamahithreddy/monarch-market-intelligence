@@ -9,6 +9,7 @@ import { AgainstMarket } from "../components/AgainstMarket";
 import { AfterEarnings } from "../components/AfterEarnings";
 import { Dividends } from "../components/Dividends";
 import { Drivers } from "../components/Drivers";
+import { Holders } from "../components/Holders";
 import { InsiderBuying } from "../components/InsiderBuying";
 import { Numbers } from "../components/Numbers";
 import { WarningSigns } from "../components/WarningSigns";
@@ -235,6 +236,7 @@ export function Company() {
       <AfterEarnings symbol={symbol} />
       <Dividends symbol={symbol} profile={data} />
       {!data.fund && <InsiderBuying {...insiders} />}
+      {!data.fund && <Holders symbol={symbol} />}
       {!data.fund && <Numbers symbol={symbol} currency={data.currency} />}
       <Reason symbol={symbol} heading={<h2 data-part="Your reason">Your reason to own it <Help id="your-reason" /></h2>} />
       {data.news.length > 0 && (

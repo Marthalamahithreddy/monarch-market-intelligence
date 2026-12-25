@@ -204,7 +204,7 @@ def ids(sent: list[str], now: datetime) -> list[str]:
 
 def test_reminders_are_off_until_the_user_turns_them_on(yahoo, monkeypatch):
     monkeypatch.setattr(portfolio, "held", lambda: ["UPP"])
-    assert upcoming.reminders() == {"remind": False, "reason": False}
+    assert upcoming.reminders() == {"remind": False, "reason": False, "fed": False}
     assert ids([], at("2027-01-13", 12)) == []
     assert yahoo.asked == 0
 
@@ -347,7 +347,8 @@ def test_sold_stocks_are_not_owned(yahoo, monkeypatch):
 def test_the_choice_is_saved_through_the_api(yahoo, monkeypatch):
     monkeypatch.setattr(alerts, "channels", dict)
     client = TestClient(main.app)
-    assert client.get("/api/reminders").json() == {"remind": False, "reason": False, "channels": []}
-    assert client.put("/api/reminders", json={"remind": True, "reason": False}).status_code == 204
-    assert client.get("/api/reminders").json()["remind"] is True
+    assert client.get("/api/reminders").json() == {"remind": False, "reason": False, "fed": False, "channels": []}
+    assert client.put("/api/reminders", json={"remind": True, "reason": False, "fed": True}).status_code == 204
+    got = client.get("/api/reminders").json()
+    assert got["remind"] is True and got["fed"] is True
     assert client.put("/api/reminders", json={"remind": True}).status_code == 422

@@ -3028,6 +3028,17 @@ button.help:is(:hover, [aria-expanded="true"]) {
   font-size: 0.75rem;
 }
 
+/* Big investors */
+.investors .names {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-block: 0.75rem 1.25rem;
+}
+.investors .names [aria-pressed="true"] {
+  background: var(--thumb);
+}
+
 /* Since you last looked */
 .since {
   margin-top: 0 !important;
@@ -3122,6 +3133,11 @@ button.help:is(:hover, [aria-expanded="true"]) {
 
 .coming .when {
   text-align: right;
+}
+.coming .last-time {
+  display: block;
+  color: var(--muted);
+  font-size: 0.875rem;
 }
 /* The date is the point here, so it is not muted. */
 :is(.coming, .next-results) time {
