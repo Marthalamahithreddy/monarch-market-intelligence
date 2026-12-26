@@ -8,7 +8,7 @@ import { MarketMap, type Plan } from "../components/MarketMap";
 import { NoMatch } from "../components/NoMatch";
 import { Ghost, GhostRows } from "../components/Skeleton";
 import { type Filters, type Market as MarketData, request, type Row, type Screen, useApi } from "../lib/api";
-import { active, matching, toFilters, toParams } from "../lib/filters";
+import { active, inScope, matching, toFilters, toParams } from "../lib/filters";
 import { compact, moment, money, number, percent } from "../lib/format";
 import { Help } from "../components/Help";
 
@@ -269,8 +269,8 @@ export function Market() {
   const key = params.toString();
   const filters = useMemo(() => toFilters(new URLSearchParams(key)), [key]);
   const filtering = active(filters).length > 0;
-  const wide = filters.scope === "all";
-  const all = useMemo(() => (data ? (wide ? [...data.rows, ...data.others] : data.rows) : null), [data, wide]);
+  const wide = filters.scope !== "sp500";
+  const all = useMemo(() => (data ? inScope(data, filters.scope) : null), [data, filters.scope]);
   const rows = useMemo(() => (all ? matching(all, filters) : []), [all, filters]);
   // In the S&P 500, filters dim the other cells. In the whole market, the map is drawn from what matches.
   const redrawn = wide && rows.length > 0;

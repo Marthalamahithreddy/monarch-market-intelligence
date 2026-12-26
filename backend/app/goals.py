@@ -19,10 +19,11 @@ LARGEST = 1e9
 SAFE = 80  # percent of past starts from which a plan counts as fairly safe, and as ahead
 EVEN = 50  # and as on track
 POINTS = 60  # on the chart, about
-TYPED_IN = ("name", "amount", "until", "monthly", "stocks", "counts", "saved")
+TYPED_IN = ("name", "amount", "until", "monthly", "stocks", "counts", "saved", "fee", "tax")
+DEAREST, TAXED = 5, 60  # percent: the largest yearly fee, and the largest tax
 # When `saved` was typed in, and where the plan began: the day, whose money `amount` is in, and what there was.
 FIELDS = ("id", *TYPED_IN, "noted", "began", "first")
-PLAN = ("until", "monthly", "stocks", "counts")  # with the amount. Changing one starts the check afresh
+PLAN = ("until", "monthly", "stocks", "counts", "fee")  # with the amount. Changing one starts the check afresh
 TYPED = "typed"  # `counts` is this, "all", or the number of an account
 
 
@@ -49,7 +50,16 @@ def saved() -> list[dict]:
     return [dict(zip(FIELDS, r, strict=True)) for r in rows]
 
 
+def check_costs(fee: float, tax: float) -> None:
+    if not 0 <= fee <= DEAREST:
+        raise BadTrade(f"The yearly fee must be between 0 and {DEAREST} percent.")
+    if not 0 <= tax <= TAXED:
+        raise BadTrade(f"The tax must be between 0 and {TAXED} percent.")
+
+
 def _tidy(new: dict) -> dict:
+    new = {"fee": 0.0, "tax": 0.0} | new
+    check_costs(new["fee"], new["tax"])
     name = " ".join(new["name"].split())
     if not name:
         raise BadTrade("Give the goal a name.")
@@ -124,10 +134,11 @@ def _in_todays_money(goal: dict) -> float:
 class Plans:
     """One way of dividing money between stocks and cash, put back in line every month."""
 
-    def __init__(self, stocks: float, known: past.Past | None = None):
+    def __init__(self, stocks: float, known: past.Past | None = None, fee: float = 0.0):
+        """`fee` is the percent that funds take out of the money each year, whatever the market does."""
         known = known or past.past()
-        part = stocks / 100
-        self.grown = np.r_[1.0, np.cumprod(1 + part * known.stocks + (1 - part) * known.cash)]
+        part, kept = stocks / 100, (1 - fee / 100) ** (1 / 12)
+        self.grown = np.r_[1.0, np.cumprod((1 + part * known.stocks + (1 - part) * known.cash) * kept)]
         self.bought = np.r_[0.0, np.cumsum(1 / self.grown)]  # units that $1 a month buys
         self.prices = known.prices
 
@@ -140,36 +151,53 @@ class Plans:
         worth = self.grown[s + months] * self.prices[s] / self.prices[s + months]
         return worth / self.grown[s], worth * (self.bought[s + months] - self.bought[s])
 
+    def shrunk(self, months: int, starts: int | None = None) -> np.ndarray:
+        """What a dollar put in is worth at the end, in the money of the start."""
+        s = np.arange(len(self.grown) - months if starts is None else starts)
+        return self.prices[s] / self.prices[s + months]
+
+    def after_tax(self, months: int, have: float, monthly: float, tax: float, starts: int | None = None) -> np.ndarray:
+        """What is left when everything is sold and the gain is taxed. Tax does not care that prices rose."""
+        once, each = self.of(months, starts)
+        ends = have * once + monthly * each
+        put_in = (have + monthly * months) * self.shrunk(months, starts)
+        return ends - tax / 100 * np.maximum(0.0, ends - put_in)
+
 
 def _reached(ends: np.ndarray, amount: float) -> float:
     return 100 * float(np.mean(ends >= amount * (1 - 1e-9)))
 
 
-def _enough(amount: float, have: float, once: np.ndarray, each: np.ndarray) -> float:
-    """The least to add each month to reach the amount from `SAFE` percent of the starts, in whole dollars."""
-    need = np.sort(np.maximum(0.0, (amount - have * once) / each))
+def _enough(plans: Plans, months: int, amount: float, have: float, tax: float) -> float:
+    """The least to add each month to reach the amount from `SAFE` percent of the starts, in whole dollars.
+
+    What is left is the smaller of the money itself and the money less tax, so both must reach the amount.
+    """
+    (once, each), shrunk, part = plans.of(months), plans.shrunk(months), tax / 100
+    untaxed = (amount - have * once) / each
+    taxed = (amount - have * ((1 - part) * once + part * shrunk)) / ((1 - part) * each + part * months * shrunk)
+    need = np.sort(np.maximum(0.0, np.maximum(untaxed, taxed)))
     return float(math.ceil(round(need[math.ceil(len(need) * SAFE / 100) - 1], 6)))
 
 
-def outcome(amount: float, months: int, monthly: float, have: float, stocks: float) -> dict:
-    plans = Plans(stocks)
-    once, each = plans.of(months)
-    ends = have * once + monthly * each
+def outcome(
+    amount: float, months: int, monthly: float, have: float, stocks: float, fee: float = 0.0, tax: float = 0.0
+) -> dict:
+    plans = Plans(stocks, fee=fee)
+    ends = plans.after_tax(months, have, monthly, tax)
     reached = _reached(ends, amount)
 
     later = None
     if reached < SAFE:
         for n in range(months + 1, LONGEST + 1):
-            a, b = plans.of(n)
-            if _reached(have * a + monthly * b, amount) >= SAFE:
+            if _reached(plans.after_tax(n, have, monthly, tax), amount) >= SAFE:
                 later = n
                 break
 
     step = max(1, round(months / POINTS))
     curve = []
     for n in sorted({*range(0, months, step), months}):
-        a, b = plans.of(n, len(ends))
-        poor, middle, good = np.percentile(have * a + monthly * b, [10, 50, 90])
+        poor, middle, good = np.percentile(plans.after_tax(n, have, monthly, tax, len(ends)), [10, 50, 90])
         curve.append({"month": n, "poor": float(poor), "middle": float(middle), "good": float(good)})
     return {
         "reached": reached,
@@ -180,7 +208,7 @@ def outcome(amount: float, months: int, monthly: float, have: float, stocks: flo
         "put_in": have + monthly * months,
         "starts": len(ends),
         "separate": (len(plans.grown) - 1) // months,
-        "monthly": _enough(amount, have, once, each),
+        "monthly": _enough(plans, months, amount, have, tax),
         "later": later,
         "count_on": float(np.sort(ends)[len(ends) - math.ceil(len(ends) * SAFE / 100)]),
         "curve": curve,
@@ -196,7 +224,7 @@ def expected(goal: dict, today: date) -> float | None:
     months = _count(until) - _count(goal["began"])
     if months < 1:
         return None
-    once, each = Plans(goal["stocks"]).of(months)
+    once, each = Plans(goal["stocks"], fee=goal["fee"]).of(months)  # before tax, like what there is now
     return float(np.median(goal["first"] * once + goal["monthly"] * each)) * _risen(goal["began"])
 
 
@@ -249,7 +277,7 @@ def _one(goal: dict, have: float | None) -> dict:
     if have is None:
         return out
     if months >= 1:
-        out["result"] = r = outcome(amount, months, goal["monthly"], have, goal["stocks"])
+        out["result"] = r = outcome(amount, months, goal["monthly"], have, goal["stocks"], goal["fee"], goal["tax"])
         out["expected"] = expected(goal, today)
         now = _count(today.isoformat())
         r["curve"] = [{**p, "month": _month(now + p["month"])} for p in r["curve"]]

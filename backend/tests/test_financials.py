@@ -428,3 +428,16 @@ def test_costs_that_look_different_long_ago_are_left_out():
     rows[0]["cost_of_revenue"], rows[1]["cost_of_revenue"], rows[-9]["cost_of_revenue"] = 50, 70, 50
     fin.confirm_gross_profit(rows, [{"period_end": "2025-12-31", "gross_profit": 20}])
     assert [r["cost_of_revenue"] for r in (rows[0], rows[1], rows[-9])] == [None, 70, 50]  # the ten years stay
+
+
+def test_disney_earns_what_is_left_after_all_costs_not_what_its_divisions_add_up_to():
+    lines = [("Revenues", 91), ("CostsAndExpenses", 79), ("OperatingIncomeLoss", 15), ("NetIncomeLoss", 5)]
+    facts = [year(tag, value, 2024) for tag, value in lines]
+    one_off = year("RestructuringSettlementAndImpairmentProvisions", 4, 2024)
+    (row,) = fin.annual_from_facts([*facts, one_off], 1744489, NO_SPLITS)
+    assert row["operating_income"] == 8 and "operating_income" in row["sources"]
+    assert fin.annual_from_facts(facts, 1744489, NO_SPLITS)[0]["operating_income"] == 12
+    assert fin.annual_from_facts(facts, 1, NO_SPLITS)[0]["operating_income"] == 15
+    unsure = [f for f in facts if f is not facts[1]]
+    (row,) = fin.annual_from_facts(unsure, 1744489, NO_SPLITS)
+    assert row["operating_income"] is None and "operating_income" not in row["sources"]

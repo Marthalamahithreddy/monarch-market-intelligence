@@ -13,9 +13,8 @@ import pandas as pd
 from . import drivers, market, portfolio
 
 log = logging.getLogger(__name__)
-YEARS = 25
 # The last day before the S&P 500 began to fall.
-FALLS = {"2020": "2020-02-19", "2022": "2022-01-03", "2008": "2007-10-09"}
+FALLS = {"2020": "2020-02-19", "2022": "2022-01-03", "2008": "2007-10-09", "2000": "2000-03-24"}
 LATE = pd.Timedelta(days=7)  # a history that starts later than this was not there from the start
 WEEKS = 52  # enough to tell how much a share moves with the market
 CALMEST, WILDEST = 0.0, 3.0
@@ -99,7 +98,7 @@ def of_portfolio(holdings: list[dict]) -> dict | None:
         return None
 
     def closes(symbol: str) -> pd.Series:
-        return market.daily(symbol, YEARS, True)["Close"]
+        return market.daily(symbol, market.ALL_YEARS, True)["Close"]
 
     try:
         index = closes(portfolio.MARKET[0])

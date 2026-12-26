@@ -56,3 +56,16 @@ def test_short_explanations_stay_short(field):
     texts = re.findall(rf'^ {{8}}{field}: "((?:[^"\\]|\\.)*)"', GUIDE, re.M)
     assert len(texts) == len(IDS)
     assert max(map(len, texts)) <= 200
+
+
+def test_the_lists_of_limits_stay_short():
+    """A new feature is not a reason for a new limit. Remove it, or explain it in the Guide beside the feature."""
+    readme = (ROOT / "README.md").read_text().split("\n## Limits\n")[1].split("\n## ")[0]
+    guide = re.search(r'id: "limits",.*?read: \[(.*?)\]', GUIDE, re.S)[1]
+    assert 0 < len(re.findall(r"^- ", readme, re.M)) <= 6
+    assert 0 < len(re.findall(r'^ +"', guide, re.M)) <= 6
+
+
+def test_every_picture_in_the_readme_is_there_and_used():
+    used = set(re.findall(r"\(docs/([^)]+\.png)\)", (ROOT / "README.md").read_text()))
+    assert used == {p.name for p in (ROOT / "docs").glob("*.png")}

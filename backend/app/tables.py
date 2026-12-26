@@ -8,6 +8,7 @@ import zipfile
 from datetime import date, datetime, time
 
 import openpyxl
+import xlrd
 
 log = logging.getLogger(__name__)
 BIGGEST = 5_000_000  # bytes
@@ -28,9 +29,7 @@ def read(data: bytes) -> dict[str, list[list[str]]]:
     if data.startswith(b"PK\x03\x04"):
         return _excel(data)
     if data.startswith(b"\xd0\xcf\x11\xe0"):
-        raise BadFile(
-            "This Excel file is an old one or has a password. Open it, save it as .xlsx without one, and retry."
-        )
+        return _old_excel(data)
     if data.startswith(b"%PDF"):
         raise BadFile("This is a PDF. Download your trade history from your broker as CSV or Excel.")
     text = _text(data)
@@ -91,3 +90,38 @@ def _excel(data: bytes) -> dict[str, list[list[str]]]:
     except Exception as exc:  # a damaged file can fail in any way
         log.warning("An Excel file could not be read: %s", type(exc).__name__)
         raise BadFile("This Excel file could not be read. Open it, save it again as .xlsx, and retry.") from exc
+
+
+def _old_cell(cell: xlrd.sheet.Cell, book: xlrd.Book) -> object:
+    if cell.ctype == xlrd.XL_CELL_DATE and cell.value >= 1:
+        return xlrd.xldate_as_datetime(cell.value, book.datemode)
+    if cell.ctype == xlrd.XL_CELL_NUMBER:
+        return int(cell.value) if cell.value.is_integer() else cell.value
+    return cell.value if cell.ctype == xlrd.XL_CELL_TEXT else None
+
+
+def _old_excel(data: bytes) -> dict[str, list[list[str]]]:
+    """An .xls file, as Excel saved them until 2003 and some brokers still do."""
+    try:
+        with xlrd.open_workbook(file_contents=data, on_demand=True, ragged_rows=True, logfile=io.StringIO()) as book:
+            out = {}
+            for i in range(book.nsheets):
+                sheet = book.sheet_by_index(i)
+                if sheet.visibility != 0:
+                    continue
+                if sheet.nrows > ROWS:
+                    raise BadFile(f"A sheet in this file has more than {ROWS:,} rows. Save only your trades.")
+                rows = out[sheet.name] = []
+                for r in range(sheet.nrows):
+                    cells = [_cell(_old_cell(c, book)) for c in sheet.row(r)[:COLUMNS]]
+                    while cells and not cells[-1]:
+                        cells.pop()
+                    rows.append(cells)
+            return out
+    except BadFile:
+        raise
+    except Exception as exc:  # a damaged file can fail in any way, and a newer one with a password looks like this too
+        log.warning("An old Excel file could not be read: %s", type(exc).__name__)
+        raise BadFile(
+            "This Excel file has a password or is damaged. Open it, save it as .xlsx without a password, and retry."
+        ) from exc

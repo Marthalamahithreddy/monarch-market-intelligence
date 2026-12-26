@@ -68,6 +68,14 @@ function Fields({ data, of }: { data: Data; of?: Goal }) {
         Of it in stocks, %
         <input key={counts} name="stocks" type="number" required min="0" max="100" step="any" defaultValue={stocks} />
       </label>
+      <label>
+        Fund fees a year, %
+        <input name="fee" type="number" min="0" max="5" step="any" placeholder="0" defaultValue={of?.fee || undefined} />
+      </label>
+      <label>
+        Tax on the gain at the end, %
+        <input name="tax" type="number" min="0" max="60" step="any" placeholder="0" defaultValue={of?.tax || undefined} />
+      </label>
     </>
   );
 }
@@ -81,6 +89,8 @@ const body = (f: Record<string, string>) =>
     stocks: Number(f.stocks),
     counts: f.counts,
     saved: Number(f.saved) || 0,
+    fee: Number(f.fee) || 0,
+    tax: Number(f.tax) || 0,
   });
 
 function Ways({ goal, safe }: { goal: Goal; safe: number }) {
@@ -145,6 +155,8 @@ function Outcome({ goal, data }: { goal: Goal; data: Data }) {
         MMI took what you have, {whole(goal.have!)}
         {goal.monthly > 0 && `, and ${dollars(goal.monthly)} a month`}, with {percent(goal.stocks, 0)} in stocks, through the {goal.months === 1 ? "month" : goal.months === 12 ? "year" : span(goal.months)} after each of{" "}
         {count(r.starts)} months since {monthName(data.first)}.
+        {goal.fee > 0 && ` Fund fees took ${goal.fee}% a year.`}
+        {goal.tax > 0 && ` At the end, ${goal.tax}% of the gain went to tax.`}
         {Math.round(goal.amount) > Math.round(goal.set) &&
           ` Prices have risen since ${day(goal.began!)}, so the ${whole(goal.set)} you typed in then is ${whole(goal.amount)} now.`}
       </p>
@@ -263,8 +275,8 @@ export function Goals() {
           </Form>
           <p className="fine">
             The part that is not in stocks counts as cash earning what short US Treasury bills paid. Bonds and cash count as that, and funds,
-            gold and crypto as stocks. All results are in today's money, while the dollars you add each month stay the same. Taxes and fund
-            fees are left out. The figures run from {monthName(data.first)} to {monthName(data.last)}, for the US, which did better than most
+            gold and crypto as stocks. All results are in today's money, while the dollars you add each month stay the same. Fund fees
+            and tax count only if you type them in. The figures run from {monthName(data.first)} to {monthName(data.last)}, for the US, which did better than most
             countries.
           </p>
         </section>

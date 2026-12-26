@@ -36,6 +36,7 @@ from . import (
     lasting,
     listings,
     market,
+    match,
     mix,
     monthly,
     newer,
@@ -238,7 +239,7 @@ class Range(BaseModel):
 
 
 class Filters(BaseModel):
-    scope: Literal["sp500", "all"] = "sp500"
+    scope: Literal["sp500", "all", "every"] = "sp500"
     sectors: list[str] = []
     ranges: dict[str, Range] = {}
 
@@ -339,10 +340,11 @@ class Received(BaseModel):
 
 class Regular(BaseModel):
     symbol: str = Field(pattern=TICKER)
-    amount: float = Field(allow_inf_nan=False)
-    every: Literal["week", "fortnight", "month"]
+    amount: float = Field(0, allow_inf_nan=False)
+    every: Literal["week", "fortnight", "month", "dividend"]
     since: dt.date
     until: dt.date | None = None  # it still runs
+    fit: float | None = Field(None, gt=0, allow_inf_nan=False)  # what reinvested dividends should add up to
     account: int | None = None  # the first one
 
 
@@ -353,6 +355,20 @@ class Regulars(Regular):
 class Due(BaseModel):
     until: dt.date
     bought: bool
+
+
+class OnStatement(BaseModel):
+    symbol: str = Field(pattern=TICKER)
+    shares: str = Field(pattern=r"^\d{0,12}(\.\d{0,12})?$")  # as typed, because its digits say how exact it is
+
+
+class Statement(BaseModel):
+    account: int
+    shown: list[OnStatement] = Field(min_length=1, max_length=500)
+
+
+class BeforeSplit(BaseModel):
+    trades: list[int] = Field(min_length=1, max_length=portfolio.LIMIT)
 
 
 class Move(BaseModel):
@@ -381,6 +397,8 @@ class Goal(BaseModel):
     stocks: float = Field(allow_inf_nan=False)
     counts: str = Field(max_length=20)
     saved: float = Field(0, allow_inf_nan=False)
+    fee: float = Field(0, allow_inf_nan=False)
+    tax: float = Field(0, allow_inf_nan=False)
 
 
 class Asking(BaseModel):
@@ -654,6 +672,22 @@ def stop_regular(number: int):
         raise HTTPException(404, "MMI no longer asks about that.")
 
 
+@app.get("/api/portfolio/match")
+def to_match(account: int):
+    return match.holds(account)
+
+
+@app.post("/api/portfolio/match")
+def match_broker(body: Statement):
+    """What the broker shows next to what MMI has, and what could explain a difference. Nothing is saved."""
+    return match.check(body.account, [s.model_dump() for s in body.shown])
+
+
+@app.post("/api/portfolio/match/split", status_code=204)
+def correct_before_split(body: BeforeSplit):
+    match.as_they_were(body.trades)
+
+
 @app.get("/api/portfolio/goals")
 def get_goals():
     return goals.view()
@@ -688,9 +722,11 @@ def will_it_last(
     stocks: Annotated[float, Query(allow_inf_nan=False)],
     counts: Annotated[str, Query(max_length=20)] = goals.TYPED,
     saved: Annotated[float, Query(allow_inf_nan=False)] = 0,
+    fee: Annotated[float, Query(allow_inf_nan=False)] = 0,
+    tax: Annotated[float, Query(allow_inf_nan=False)] = 0,
 ):
     """How long money would have lasted in the past. Nothing is saved."""
-    return lasting.view(counts, saved, spend, years, stocks)
+    return lasting.view(counts, saved, spend, years, stocks, fee, tax)
 
 
 @app.get("/api/portfolio/year")

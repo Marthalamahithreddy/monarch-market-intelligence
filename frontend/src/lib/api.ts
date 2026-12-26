@@ -23,7 +23,7 @@ export type Row = {
 export type Market = { as_of: string; old?: boolean; market_open: boolean; rows: Row[]; others: Row[] };
 export type Filters = {
   /** Missing from screens saved before v1.6, which were about the S&P 500. */
-  scope?: "sp500" | "all";
+  scope?: "sp500" | "all" | "every";
   sectors: string[];
   ranges: Record<string, { min?: number | null; max?: number | null }>;
 };
@@ -310,6 +310,9 @@ export type Goal = {
   /** "typed", "all" or the number of an account */
   counts: string;
   saved: number;
+  /** Percent a year that funds take, and percent of the gain that goes to tax at the end */
+  fee: number;
+  tax: number;
   /** The day `saved` was typed in */
   noted: string;
   /** The day the plan began. null until a missing price is back */
@@ -354,6 +357,11 @@ export type Goals = {
 export type Lasting = {
   now: number;
   spending: number;
+  /** The same with the tax on it */
+  taken: number;
+  /** Percent a year that funds take, and percent of what is taken out that goes to tax */
+  fee: number;
+  tax: number;
   years: number;
   stocks: number;
   /** Percent of past starts that `spend` and `have` are for */
@@ -701,7 +709,7 @@ export type Inside = {
 export type Falls = {
   value: number;
   falls: Record<
-    "2020" | "2022" | "2008",
+    "2000" | "2008" | "2020" | "2022",
     {
       from: string;
       low: { day: string; pct: number };
@@ -838,8 +846,8 @@ export type Import = {
   /** How many of them another account already has */
   elsewhere: number;
 };
-export type Every = "week" | "fortnight" | "month";
-/** The same amount put into one thing again and again, which MMI asks about when more is due */
+export type Every = "week" | "fortnight" | "month" | "dividend";
+/** The same amount put into one thing again and again, or its dividends, which MMI asks about when more is due */
 export type Regular = {
   id: number;
   symbol: string;
@@ -848,7 +856,25 @@ export type Regular = {
   every: Every;
   since: string;
   due: Found[];
-  next: string;
+  /** Null for dividends, whose next day only the company knows */
+  next: string | null;
+};
+/** Something that could explain why the broker shows another number of shares */
+export type Cause = {
+  kind: "split" | "twice" | "spin-off" | "due" | "reinvested" | "account" | "purchase" | "sale" | "unknown";
+  /** It accounts for the whole difference */
+  fits: boolean;
+  say: string;
+  trades?: number[];
+  since?: string;
+  shares?: number | null;
+};
+export type Matched = {
+  symbol: string;
+  shown: number;
+  ours: number | null;
+  state: "same" | "close" | "more" | "less" | "unknown";
+  why: Cause[];
 };
 export type ConditionKind =
   | "debt"

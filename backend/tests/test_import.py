@@ -1,7 +1,9 @@
 """Reading files: Excel and CSV, what is suggested, and what is saved."""
 
+import base64
 import io
 import zipfile
+import zlib
 from datetime import date, datetime
 
 import openpyxl
@@ -61,7 +63,7 @@ def bomb() -> bytes:
 @pytest.mark.parametrize(
     ("make", "says"),
     [
-        (lambda: b"\xd0\xcf\x11\xe0" + b"\0" * 600, "old one or has a password"),
+        (lambda: b"\xd0\xcf\x11\xe0" + b"\0" * 600, "has a password or is damaged"),
         (lambda: b"%PDF-1.7 ...", "PDF"),
         (lambda: b"<html><table></table></html>", "web page"),
         (lambda: excel(A=[NAMES, ROW])[:3000], "could not be read"),
@@ -131,3 +133,33 @@ def test_dates_that_excel_may_have_turned_around_are_refused(world):  # noqa: F8
     rows = [NAMES, ROW, ["25/01/2025", *ROW[1:]]]
     with pytest.raises(portfolio.BadTrade, match="two kinds of dates"):
         portfolio.look(excel(A=rows))
+
+
+# A real .xls file, packed: two trades on one sheet, and a hidden sheet.
+OLD = """
+    eNrtWE1oE0EU/mazadLSJmlthVYooWDVWCjixUu7plR7aUJiBX8QNG0WDI2JpOkhHrRacxQET/5cCvXgJerFH1RQEPEgVPQgCEKjxx5EUPDQdn
+    3zdlPbmEIDGqjsF+bNzJt538zOezM72bdzzfMz9zuKKEM/HFg26lG3Sico1ZcqPlC7YchiKXdTMmxsKtS7yZF1TjxpeuOSPpT+LkLBPfUFSeAz
+    pRM4i3A6pftriAGeQ0zIOfQJlWJPwS1KHrTzvFpYjrHcwvIu933Kcj9rrrDso77z4jjmtHBgnxXHR5UubvOQFHjINh9ZswdteC3j+MJVYfZ1Ip
+    hJxJKbrKFTbcQsyKVDekrPyLoXt9EAhEK9g4O9xwjzaCV3z+KH4Qe+l/b1c7+tr61egPQ/1+pd6+jd5MRy/TVFBaZgnBIymPMU1CHV3MqHM7G4
+    PpFHE6brzNgIp7P6xCKiMhL4LKeeg7GsTs3BsWwinaLCSO7MaDpJh3l0MpbKJrI5JxDJJMZ0BzAwmSOLYDAyTNmInkxS/9OJeFxPMSEfJr41h0
+    kTb7FGknF4udzMG81Hz7J459u70GhEO8maKX6BmK+Z7fKZYOCitCBjD7c4WNJ0EGCL3SwvMes2LnewbKU+lHdH2qzCwWnuc5lbu2mcvYz32o5V
+    5Z1Uzi9EH3Xmv2i7qFwYKp5rLXzQZtBFSxUne/mbRo/oETeuSzzWSrmwDqRPLNv/OJzcis+au2G9S71YYieA1kPCrMnVESs1xVors+agmmOlpl
+    JNtZhFGfN5pYF1LSi8VLi/YGanZS2YWXrnGfURzBzgmdxsFsQqOZUKnObB2//K5DR96bI4lTWcCnMuOCTn12HJ2a+04IEkoMP5N2oRNWJFbtao
+    ERWjRj43ryoqraoNGzZs2LBhw8Y6EHzNNK/WqnW5lhcwl/VdZ4nSsv2Z5L/FIaTpl6W/lAeQojyDXFXxsxVOUeISG7QpfS+UOEKjZzCOUZ7HeN
+    XxSxdosfp5Nmzo+3tbqNrxl6uZ5z8e/xfFRBiH
+"""
+
+
+def test_an_old_excel_file_is_read_like_a_new_one(world):  # noqa: F811
+    data = zlib.decompress(base64.b64decode(OLD))
+    assert tables.read(data) == {
+        "Trades": [
+            ["Date", "Action", "Symbol", "Quantity", "Price"],
+            ["2024-03-04", "Buy", "AAPL", "10", "175.1"],
+            ["2024-06-12", "Sell", "AAPL", "2.5", "213.07"],
+        ]
+    }
+    response = client.put("/api/portfolio/file", content=data)
+    assert response.status_code == 200, response.json()
+    with pytest.raises(tables.BadFile, match="damaged"):
+        tables.read(data[:3000])

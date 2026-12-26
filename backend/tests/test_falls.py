@@ -64,3 +64,15 @@ def test_a_very_new_share_simply_follows_the_index():
 
 def test_an_empty_portfolio_has_nothing_to_replay():
     assert falls.of_portfolio([]) is None
+
+
+def test_every_fall_since_2000_is_taken_through(monkeypatch):
+    days = pd.bdate_range("1999-01-04", "2026-12-24")
+    index = pd.Series(100 * np.cumprod(1 + np.random.default_rng(1).normal(0.0004, 0.01, len(days))), days)
+    asked = []
+    monkeypatch.setattr(
+        falls.market, "daily", lambda s, years, _: asked.append(years) or pd.DataFrame({"Close": index})
+    )
+    out = falls.of_portfolio([{"symbol": "AAA", "value": 100.0}])
+    assert set(out["falls"]) == {"2000", "2008", "2020", "2022"} and set(asked) == {falls.market.ALL_YEARS}
+    assert out["falls"]["2000"]["from"] == "2000-03-24" and not out["falls"]["2000"]["holdings"][0]["stand_in"]

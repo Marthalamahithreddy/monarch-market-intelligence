@@ -1,6 +1,6 @@
-import { useState } from "react";
-import { type Account, type Every, type Found, type Regular, request } from "../lib/api";
-import { called } from "../lib/assets";
+import { type ReactNode, useState } from "react";
+import { type Account, type Every, type Found, type Regular, request, type Trade } from "../lib/api";
+import { called, isShare } from "../lib/assets";
 import { day, money } from "../lib/format";
 import { type Into, PickAccount, Ticker, TODAY } from "./Accounts";
 import { Failed, Loading } from "./Bits";
@@ -8,21 +8,28 @@ import { Help } from "./Help";
 import { Group } from "./ImportFile";
 import { dollars } from "./Owned";
 
-const EVERY: Record<Every, string> = { week: "week", fortnight: "two weeks", month: "month" };
+const EVERY: Record<Exclude<Every, "dividend">, string> = { week: "week", fortnight: "two weeks", month: "month" };
 const purchases = (n: number) => `${n} ${n === 1 ? "purchase" : "purchases"}`;
 const spent = (rows: Found[]) => rows.reduce((sum, t) => sum + t.shares * t.price, 0);
 
-type Plan = { symbol: string; amount: number; every: Every; since: string; until: string | null; account: number };
+type Plan = {
+  symbol: string;
+  amount: number;
+  every: Every;
+  since: string;
+  until: string | null;
+  account: number;
+  /** For dividends: how many shares they add up to at the broker */
+  fit?: number | null;
+};
 type Looked = { plan: Plan; trades: Found[]; problems: string[]; chosen: Set<number> };
 
-/** One line for the same amount again and again, which becomes a list of purchases to look through. */
-export function AddRegular({ done, accounts, into, setInto }: { done: () => void } & Into) {
-  const [what, setWhat] = useState(""); // empty for a stock or fund
+/** Looks up what a plan bought, shows it, and saves what the user leaves ticked. */
+function usePlan(done: () => void) {
   const [looked, setLooked] = useState<Looked | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [added, setAdded] = useState<string | null>(null);
-  const [round, setRound] = useState(0); // a new one empties the form
 
   async function run(doing: string, work: () => Promise<void>) {
     setBusy(doing);
@@ -34,7 +41,60 @@ export function AddRegular({ done, accounts, into, setInto }: { done: () => void
     }
     setBusy(null);
   }
+  const forget = () => {
+    setLooked(null);
+    setAdded(null);
+  };
+  const look = (plan: Plan) =>
+    run("Looking up the prices.", async () => {
+      const found = await request<Pick<Looked, "trades" | "problems">>("/portfolio/regular/look", { method: "POST", body: JSON.stringify(plan) });
+      setLooked({ ...found, plan, chosen: new Set(found.trades.filter((t) => t.add).map((t) => t.line)) });
+    });
+  const save = ({ plan, trades, chosen }: Looked) =>
+    run("Saving the purchases.", async () => {
+      const days = trades.filter((t) => chosen.has(t.line)).map((t) => t.day);
+      await request("/portfolio/regular", { method: "POST", body: JSON.stringify({ ...plan, days }) });
+      const waits = plan.every === "dividend" ? `MMI asks you after the next dividend of ${called(plan.symbol)}.` : `MMI asks you when the first purchase of ${called(plan.symbol)} is due.`;
+      setAdded(days.length ? `${purchases(days.length)} of ${called(plan.symbol)} added.` : waits);
+      setLooked(null);
+      done();
+    });
+  const outcome: ReactNode = (
+    <>
+      {busy && <Loading>{busy}</Loading>}
+      {looked && (
+        <Review
+          looked={looked}
+          busy={busy != null}
+          choose={(lines, add) => {
+            const chosen = new Set(looked.chosen);
+            for (const line of lines) add ? chosen.add(line) : chosen.delete(line);
+            setLooked({ ...looked, chosen });
+          }}
+          cancel={() => setLooked(null)}
+          save={() => save(looked)}
+        />
+      )}
+      {added && (
+        <p className="notice" role="status">
+          {added}
+        </p>
+      )}
+      {problem && <Failed message={problem} />}
+    </>
+  );
+  return { busy: busy != null, looked: looked != null, look, forget, outcome };
+}
 
+/** One line for the same amount again and again, which becomes a list of purchases to look through. */
+export function AddRegular({ done, accounts, into, setInto }: { done: () => void } & Into) {
+  const [what, setWhat] = useState(""); // empty for a stock or fund
+  const [round, setRound] = useState(0); // a new one empties the form
+  const plan = usePlan(() => {
+    setWhat("");
+    setRound((n) => n + 1);
+    done();
+  });
   return (
     <details>
       <summary>Add regular purchases</summary>
@@ -44,28 +104,21 @@ export function AddRegular({ done, accounts, into, setInto }: { done: () => void
       <form
         key={round}
         className="filters trade-form"
-        onChange={() => {
-          setLooked(null);
-          setAdded(null);
-        }}
+        onChange={plan.forget}
         onSubmit={(e) => {
           e.preventDefault();
           const f = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>;
-          const plan: Plan = {
+          plan.look({
             symbol: what || f.symbol.trim(),
             amount: Number(f.amount),
             every: f.every as Every,
             since: f.since,
             until: f.until || null,
             account: into,
-          };
-          run("Looking up the prices.", async () => {
-            const found = await request<Pick<Looked, "trades" | "problems">>("/portfolio/regular/look", { method: "POST", body: JSON.stringify(plan) });
-            setLooked({ ...found, plan, chosen: new Set(found.trades.filter((t) => t.add).map((t) => t.line)) });
           });
         }}
       >
-        <fieldset disabled={busy != null}>
+        <fieldset disabled={plan.busy}>
           <Ticker value={what} onChange={setWhat} />
           <label>
             Amount each time, $
@@ -93,37 +146,73 @@ export function AddRegular({ done, accounts, into, setInto }: { done: () => void
           <button className="primary">Show the purchases</button>
         </fieldset>
       </form>
-      {busy && <Loading>{busy}</Loading>}
-      {looked && (
-        <Review
-          looked={looked}
-          busy={busy != null}
-          choose={(lines, add) => {
-            const chosen = new Set(looked.chosen);
-            for (const line of lines) add ? chosen.add(line) : chosen.delete(line);
-            setLooked({ ...looked, chosen });
-          }}
-          cancel={() => setLooked(null)}
-          save={() =>
-            run("Saving the purchases.", async () => {
-              const days = looked.trades.filter((t) => looked.chosen.has(t.line)).map((t) => t.day);
-              await request("/portfolio/regular", { method: "POST", body: JSON.stringify({ ...looked.plan, days }) });
-              setAdded(days.length ? `${purchases(days.length)} of ${called(looked.plan.symbol)} added.` : `MMI asks you when the first purchase of ${called(looked.plan.symbol)} is due.`);
-              setLooked(null);
-              setWhat("");
-              setRound(round + 1);
-              done();
-            })
-          }
-        />
-      )}
-      {added && (
-        <p className="notice" role="status">
-          {added}
-        </p>
-      )}
-      {problem && <Failed message={problem} />}
+      {plan.outcome}
     </details>
+  );
+}
+
+/** Shares a broker bought with the dividends, for one stock at a time. */
+export function AddReinvested({ done, accounts, into, setInto, trades }: { done: () => void; trades: Trade[] } & Into) {
+  const [chosen, setChosen] = useState("");
+  const plan = usePlan(done);
+  const bought = trades.filter((t) => t.side === "buy" && isShare(t.symbol));
+  const symbols = [...new Set(bought.map((t) => t.symbol))].sort();
+  if (!symbols.length) return null;
+  const symbol = symbols.includes(chosen) ? chosen : symbols[0];
+  const first = bought.filter((t) => t.symbol === symbol).reduce((d, t) => (t.day < d ? t.day : d), TODAY());
+  return (
+    <details>
+      <summary>Add reinvested dividends</summary>
+      <p className="prose">
+        For a broker that buys more shares with each dividend. MMI works out what each payment bought. <Help id="reinvested" />
+      </p>
+      <form
+        className="filters trade-form"
+        onChange={plan.forget}
+        onSubmit={(e) => {
+          e.preventDefault();
+          const f = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>;
+          plan.look({ symbol, amount: 0, every: "dividend", since: f.since, until: f.until || null, account: into });
+        }}
+      >
+        <fieldset disabled={plan.busy}>
+          <label>
+            Stock or fund
+            <select value={symbol} onChange={(e) => setChosen(e.target.value)}>
+              {symbols.map((s) => (
+                <option key={s}>{s}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Reinvested since
+            <input key={symbol} name="since" type="date" required max={TODAY()} defaultValue={first} />
+          </label>
+          <label>
+            Until, if you stopped
+            <input name="until" type="date" max={TODAY()} />
+          </label>
+          {accounts.length > 1 && <PickAccount accounts={accounts} value={into} onChange={setInto} />}
+          <button className="primary">Show the dividends</button>
+        </fieldset>
+      </form>
+      {plan.outcome}
+    </details>
+  );
+}
+
+/** The same for one stock whose dividends would explain what the broker shows. */
+export function Reinvest({ done, ...of }: { symbol: string; account: number; since: string; fit?: number | null; done: () => void }) {
+  const plan = usePlan(done);
+  return (
+    <>
+      {!plan.looked && (
+        <button type="button" disabled={plan.busy} onClick={() => plan.look({ ...of, amount: 0, every: "dividend", until: null })}>
+          Show the dividends
+        </button>
+      )}
+      {plan.outcome}
+    </>
   );
 }
 
@@ -144,14 +233,24 @@ function Review({
   const had = trades.filter((t) => t.kind !== "new");
   const ticked = trades.filter((t) => chosen.has(t.line));
   const goesOn = !plan.until;
+  const reinvests = plan.every === "dividend";
   return (
     <div className="preview">
       <p role="status">
         <strong>
-          {trades.length ? `${purchases(ticked.length)} of ${called(plan.symbol)}, ${dollars(spent(ticked))} in all.` : "No purchase is due yet."}
+          {trades.length
+            ? `${purchases(ticked.length)} of ${called(plan.symbol)}, ${dollars(spent(ticked))} in all.`
+            : reinvests
+              ? "There is no dividend to add."
+              : "No purchase is due yet."}
         </strong>{" "}
-        {trades.length > 0 && "Your broker's prices can differ a little. "}
-        {goesOn && "MMI remembers this and asks you when the next one is due. It never adds one by itself."}
+        {trades.length > 0 &&
+          (plan.fit
+            ? "Prices are set so that the shares add up to what your broker shows. "
+            : reinvests
+              ? "The days are estimates, so your broker's prices can differ a little. "
+              : "Your broker's prices can differ a little. ")}
+        {goesOn && `MMI remembers this and asks you ${reinvests ? "after each dividend" : "when the next one is due"}. It never adds one by itself.`}
       </p>
       {problems.map((p) => (
         <p key={p}>{p}</p>
@@ -179,6 +278,7 @@ type Plans = { plans: Regular[]; accounts: Account[]; done: () => void };
 
 const line = (p: Regular, accounts: Account[]) => {
   const where = accounts.length > 1 ? ` in ${accounts.find((a) => a.id === p.account)?.name ?? "a deleted account"}` : "";
+  if (p.every === "dividend") return `Dividends of ${called(p.symbol)}, reinvested${where}`;
   return `${Number.isInteger(p.amount) ? dollars(p.amount) : money(p.amount)} of ${called(p.symbol)} every ${EVERY[p.every]}${where}`;
 };
 
@@ -240,7 +340,7 @@ export function RegularPlans({ plans, accounts, done }: Plans) {
         {plans.map((p) => (
           <li key={p.id}>
             <span>
-              {line(p, accounts)}. <span className="fine">Next on {day(p.next)}</span>
+              {line(p, accounts)}. <span className="fine">{p.next ? `Next on ${day(p.next)}` : "Asked after each one"}</span>
             </span>
             <button
               type="button"

@@ -257,3 +257,47 @@ def test_the_file_of_returns_is_read_and_checked():
     for bad in (rows[:500], rows[:600] + rows[601:]):  # cut short, or with a month missing
         with pytest.raises(market.DataUnavailable):
             past.read(packed(bad))
+
+
+def test_fees_and_tax_are_taken_as_a_plain_walk_takes_them(known):
+    of, rng = past.past(), np.random.default_rng(9)
+    for _ in range(30):
+        months, part = int(rng.integers(1, 300)), float(rng.integers(0, 101))
+        have, monthly, fee, tax = rng.uniform(0, 9e4), rng.uniform(0, 900), rng.uniform(0, 3), rng.uniform(0, 45)
+        ends = goals.Plans(part, fee=fee).after_tax(months, have, monthly, tax)
+        start = int(rng.integers(0, len(ends)))
+        money = have
+        for k in range(start, start + months):
+            money += monthly
+            money *= (1 + part / 100 * of.stocks[k] + (1 - part / 100) * of.cash[k]) * (1 - fee / 100) ** (1 / 12)
+        gain = money - have - monthly * months
+        kept = money - tax / 100 * max(0, gain)
+        assert ends[start] == pytest.approx(kept * of.prices[start] / of.prices[start + months])
+
+
+@pytest.mark.parametrize(("fee", "tax"), [(0.5, 0), (0, 20), (1, 15)])
+def test_the_three_ways_reach_it_after_fees_and_tax_too(known, fee, tax):
+    def reached(amount=80_000, months=200, monthly=100.0):
+        return goals.outcome(amount, months, monthly, 10_000, 70, fee, tax)["reached"]
+
+    out, free = (goals.outcome(80_000, 200, 100, 10_000, 70, *costs) for costs in ((fee, tax), (0, 0)))
+    assert reached(monthly=out["monthly"]) >= goals.SAFE > reached(monthly=out["monthly"] - 1)
+    assert reached(amount=out["count_on"]) >= goals.SAFE
+    assert reached(months=out["later"]) >= goals.SAFE > reached(months=out["later"] - 1)
+    assert out["monthly"] > free["monthly"] and out["middle"] < free["middle"] and out["later"] > free["later"]
+
+
+def test_a_loss_is_not_taxed(known):
+    known(century(-0.01))
+    assert goals.outcome(1, 24, 100, 1_000, 100, 0, 30)["middle"] == goals.outcome(1, 24, 100, 1_000, 100)["middle"]
+
+
+def test_fees_and_tax_are_kept_with_the_goal(world, known):  # noqa: F811
+    first = client.post("/api/portfolio/goals", json=goal(fee=0.2, tax=15)).json()
+    client.post("/api/portfolio/goals", json=goal(name="Boat"))
+    one, two = client.get("/api/portfolio/goals").json()["goals"]
+    assert (one["fee"], one["tax"], two["fee"], two["tax"]) == (0.2, 15, 0, 0)
+    assert one["result"]["middle"] < two["result"]["middle"] and first
+    assert client.put(f"/api/portfolio/goals/{one['id']}", json=goal(fee=0.2, tax=0)).status_code == 204
+    for bad in ({"fee": 6}, {"fee": -1}, {"tax": 61}, {"tax": -1}):
+        assert client.post("/api/portfolio/goals", json=goal(**bad)).status_code == 422

@@ -87,6 +87,8 @@ def build_others(rows: list[dict], quotes: dict[str, dict], listed: pd.DataFrame
             continue
         if name in names and WARRANT.search(symbol):
             continue
+        if q["marketCap"] < market.SMALL and re.search(market.NOT_SHARES, q.get("shortName") or "", re.IGNORECASE):
+            continue
         if NOT_A_BUSINESS.search(name) or (industry in (None, "Capital Markets") and HOLDS_MONEY.search(name)):
             continue
         volume, usual = q.get("regularMarketVolume"), q.get("averageDailyVolume3Month")
@@ -113,6 +115,13 @@ def build_others(rows: list[dict], quotes: dict[str, dict], listed: pd.DataFrame
         )
         names.add(name)
     return out
+
+
+def add_sorts(rows: list[dict]) -> None:
+    """Name the sector of companies too new for the list, the largest first."""
+    lacking = {r["symbol"]: r for r in rows if r["sector"] == UNSORTED}
+    for symbol, (sector, industry) in market.sorts(list(lacking)).items():
+        lacking[symbol] |= {"sector": sector, "industry": industry or UNSORTED}
 
 
 def add_rsi(rows: list[dict], close: pd.DataFrame, quotes: dict[str, dict]) -> None:
@@ -154,6 +163,10 @@ def snapshot() -> dict:
         log.warning("Only the S&P 500 is available", exc_info=True)
         others = []
     try:
+        add_sorts(others)
+    except Exception:
+        log.warning("Some companies have no sector", exc_info=True)
+    try:
         add_rsi(others, market.closes([r["symbol"] for r in others]), latest)
     except Exception:
         log.warning("No RSI outside the S&P 500", exc_info=True)
@@ -175,14 +188,17 @@ def everything() -> list[dict]:
 def apply_filters(rows: list[dict], filters: dict) -> list[str]:
     """Symbols that pass every filter. A stock with no value for a filtered field does not pass.
 
-    Screens saved before v1.6 have no scope: they were about the S&P 500, and stay so.
+    Screens saved before v1.6 have no scope: they were about the S&P 500, and stay so. "all" leaves out the smallest
+    companies, and "every" has them too.
     """
-    wide = filters.get("scope") == "all"
+    scope = filters.get("scope")
     sectors = set(filters.get("sectors") or [])
     ranges = [(f, r.get("min"), r.get("max")) for f, r in (filters.get("ranges") or {}).items()]
     out = []
     for row in rows:
-        if not wide and not row.get("sp500", True):
+        if scope not in ("all", "every") and not row.get("sp500", True):
+            continue
+        if scope == "all" and not row.get("sp500", True) and (row["market_cap"] or 0) < market.SMALL:
             continue
         if sectors and row["sector"] not in sectors:
             continue

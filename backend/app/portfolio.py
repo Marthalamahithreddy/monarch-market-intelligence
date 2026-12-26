@@ -103,6 +103,7 @@ def _bring_up_to_date(con: sqlite3.Connection) -> None:
     """Trades from before there were accounts all go into the first one. The first goals had no starting point."""
     newer = {"trades": {"account": "INTEGER NOT NULL DEFAULT 1", "source": "TEXT", "part": "REAL"}}
     newer["goals"] = {"noted": "TEXT", "began": "TEXT", "first": "REAL"}
+    newer["goals"] |= {"fee": "REAL NOT NULL DEFAULT 0", "tax": "REAL NOT NULL DEFAULT 0"}
     for table, columns in newer.items():
         there = {c[1] for c in con.execute(f"PRAGMA table_info({table})")}
         for name, kind in columns.items():
@@ -187,6 +188,16 @@ def add(new: list[dict], account: int | None = None, instead_of: int | None = No
     with closing(connect()) as con, con:
         con.execute("DELETE FROM trades WHERE id=?", (instead_of,))
         con.executemany(f"INSERT INTO trades ({', '.join(fields)}) VALUES (:{', :'.join(fields)})", new)
+
+
+def change(new: dict[int, dict]) -> None:
+    """Other shares and prices for some saved trades, unless a sale would no longer fit."""
+    trades = [{**t, **new.get(t["id"], {})} for t in saved()]
+    for symbol in {t["symbol"] for t in trades if t["id"] in new}:
+        check_sales(symbol, [t for t in trades if t["symbol"] == symbol])
+    with closing(connect()) as con, con:
+        rows = [(t["shares"], t["price"], t["id"]) for t in trades if t["id"] in new]
+        con.executemany("UPDATE trades SET shares=?, price=? WHERE id=?", rows)
 
 
 def delete(trade_id: int) -> bool:

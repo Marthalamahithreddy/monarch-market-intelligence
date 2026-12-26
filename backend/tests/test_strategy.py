@@ -55,6 +55,8 @@ def reference(prep, start, stop, combo, fee):
             shares, cash = cash / (o * (1 + fee)), 0.0
             sl = o * (1 - stop_atr * risk.iloc[i])
             tp = o * (1 + target_atr * risk.iloc[i]) if target_atr else np.inf
+            if low <= sl or h >= tp:  # reached on the day it was bought
+                cash, shares = shares * (sl if low <= sl else tp) * (1 - fee), 0.0
         curve.append(cash + shares * c)
     return np.array(curve)
 
@@ -113,3 +115,25 @@ def test_random_prices_give_no_strategy_an_edge():
         results += [strategy.run(df, name, 0)["result"]["annual_return"] for name in STRATEGIES]
     error = np.std(results) / np.sqrt(len(results))
     assert abs(np.mean(results)) < 3 * error + 0.5
+
+
+def one_trade(low: float, high: float) -> list[dict]:
+    """Bought at 100 on the second day, with a stop at 90 and a target at 120."""
+    days = pd.bdate_range("2026-01-05", periods=4)
+    df = pd.DataFrame({"Open": 100.0, "High": 101.0, "Low": 99.0, "Close": 100.0}, days)
+    df.loc[days[1], ["Low", "High"]] = low, high
+    buy = pd.DataFrame({20: [False, True, False, False]}, days)
+    prep = {"df": df, "entries": buy, "exits": buy & False, "atr_pct": pd.Series(0.1, days)}
+    return strategy.simulate(prep, 0, 4, [(20, 1.0, 2.0)], 0).trades
+
+
+@pytest.mark.parametrize(
+    ("low", "high", "price"), [(89, 101, 90), (99, 121, 120), (89, 121, 90)], ids=["stop", "target", "both"]
+)
+def test_a_stop_or_target_counts_on_the_day_of_the_purchase(low, high, price):
+    (trade,) = one_trade(low, high)
+    assert (trade["entry"], trade["exit"]) == (1, 1) and trade["exit_price"] == pytest.approx(price)
+
+
+def test_a_quiet_first_day_sells_nothing():
+    assert one_trade(95, 110)[0]["exit"] == 3

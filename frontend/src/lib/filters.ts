@@ -181,7 +181,7 @@ export function describe(field: Field, range: Range): string {
 /** Kept in the address as 10..50, 10.. or ..50, so a filtered page can be bookmarked. */
 export function toParams(filters: Filters): URLSearchParams {
   const params = new URLSearchParams(filters.sectors.map((s) => ["sector", s]));
-  if (filters.scope !== "all") params.set("list", "sp500");
+  if (filters.scope !== "all") params.set("list", filters.scope ?? "sp500");
   for (const field of FIELDS) {
     const { min, max } = rangeOf(field, filters);
     if (min !== null || max !== null) params.set(field.key, `${min ?? ""}..${max ?? ""}`);
@@ -192,7 +192,8 @@ export function toParams(filters: Filters): URLSearchParams {
 const NUMBER = "(-?\\d*\\.?\\d+(?:e[+-]?\\d+)?)?";
 const RANGE = new RegExp(`^${NUMBER}\\.\\.${NUMBER}$`);
 export function toFilters(params: URLSearchParams): Filters {
-  let filters: Filters = { scope: params.get("list") === "sp500" ? "sp500" : "all", sectors: [...new Set(params.getAll("sector"))], ranges: {} };
+  const list = params.get("list");
+  let filters: Filters = { scope: list === "sp500" || list === "every" ? list : "all", sectors: [...new Set(params.getAll("sector"))], ranges: {} };
   for (const field of FIELDS) {
     const found = RANGE.exec(params.get(field.key) ?? "");
     if (!found) continue;
@@ -200,6 +201,14 @@ export function toFilters(params: URLSearchParams): Filters {
     filters = withRange(field, filters, { min, max });
   }
   return filters;
+}
+
+const SMALL = 5e7; // dollars. The same line as in market.py
+
+/** The companies to look through. The smallest ones only when they are asked for. */
+export function inScope({ rows, others }: { rows: Row[]; others: Row[] }, scope: Filters["scope"]): Row[] {
+  if (scope === "every") return [...rows, ...others];
+  return scope === "all" ? [...rows, ...others.filter((r) => (r.market_cap ?? 0) >= SMALL)] : rows;
 }
 
 /** Companies that pass every filter. One without a value for a filtered field does not pass. */

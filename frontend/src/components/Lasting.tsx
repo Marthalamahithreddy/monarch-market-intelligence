@@ -10,7 +10,7 @@ import { count, dollars } from "./Owned";
 
 const KEY = "mmi-lasting"; // kept in this browser only
 const YEARS = 40;
-type Typed = { counts: string; saved: string; stocks: string; spend: string; years: string };
+type Typed = { counts: string; saved: string; stocks: string; spend: string; years: string; fee?: string; tax?: string };
 
 function last(): Typed | null {
   try {
@@ -40,7 +40,7 @@ function Outcome({ data }: { data: Data }) {
     ["Left after a poor start", data.poor],
     ["Left after a middle one", data.middle],
     ["Left after a good one", data.good],
-    ["To take out in all", data.spending * 12 * years],
+    ["To take out in all", data.taken * 12 * years],
   ];
   const gone = (months: number) => (months ? `after ${span(months)}` : "in the first month");
   return (
@@ -55,9 +55,11 @@ function Outcome({ data }: { data: Data }) {
         {data.poor_months != null && data.poor_months !== data.worst.months && ` From 1 start in 10, it was gone ${gone(data.poor_months)} or sooner.`}
       </p>
       <p className="prose">
-        MMI took {whole(data.now)}, with {percent(data.stocks, 0)} in stocks, and {dollars(data.spending)} a month out of it, through the{" "}
+        MMI took {whole(data.now)}, with {percent(data.stocks, 0)} in stocks, and {dollars(data.taken)} a month out of it, through the{" "}
         {years === 1 ? "year" : `${years} years`} after each of {count(data.starts)} months since {monthName(data.first)}. That is{" "}
         {percent(data.rate, 1)} of the money in the first year.
+        {data.tax > 0 && ` ${dollars(data.spending)} of it is yours after ${data.tax}% tax.`}
+        {data.fee > 0 && ` Fund fees took another ${data.fee}% a year.`}
       </p>
       <dl className="facts year-facts">
         {facts.map(([name, value]) => (
@@ -75,7 +77,7 @@ function Outcome({ data }: { data: Data }) {
           </p>
           <ul className="marks">
             <li>
-              Take out <strong>{whole(data.spend)}</strong> a month.
+              Take out <strong>{whole(data.spend)}</strong> a month{data.tax > 0 && ", after tax"}.
             </li>
             <li>
               Begin with <strong>{whole(data.have)}</strong>.
@@ -84,7 +86,7 @@ function Outcome({ data }: { data: Data }) {
         </>
       ) : (
         <p className="prose">
-          Up to <strong>{whole(data.spend)}</strong> a month would have lasted from {safe}% of the starts.
+          Up to <strong>{whole(data.spend)}</strong> a month{data.tax > 0 && ", after tax,"} would have lasted from {safe}% of the starts.
         </p>
       )}
       <p className="prose">From every start there was, {whole(data.always)} a month lasted.</p>
@@ -120,7 +122,7 @@ export function Lasting({ sources }: { sources: Goals["sources"] }) {
         Will your money last? <span className="sure not">estimate</span> <Help id="lasting" />
       </h2>
       <p className="prose">
-        For living from what you saved. Type what you take out each month, on top of a pension or Social Security. It rises with prices, so it
+        For living from what you saved. Type what you need each month, on top of a pension or Social Security. It rises with prices, so it
         always buys the same.
       </p>
       <form
@@ -128,7 +130,7 @@ export function Lasting({ sources }: { sources: Goals["sources"] }) {
         onSubmit={(e) => {
           e.preventDefault();
           const f = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>;
-          const next: Typed = { counts: f.counts, saved: f.saved || "0", stocks: f.stocks, spend: f.spend, years: f.years };
+          const next: Typed = { counts: f.counts, saved: f.saved || "0", stocks: f.stocks, spend: f.spend, years: f.years, fee: f.fee || "0", tax: f.tax || "0" };
           setTyped(next);
           try {
             localStorage.setItem(KEY, JSON.stringify(next));
@@ -160,12 +162,20 @@ export function Lasting({ sources }: { sources: Goals["sources"] }) {
           <input key={counts} name="stocks" type="number" required min="0" max="100" step="any" defaultValue={stocks} />
         </label>
         <label>
-          You take out each month, $
+          Monthly need after tax, $
           <input name="spend" type="number" required min="1" step="any" defaultValue={known?.spend} />
         </label>
         <label>
           For how many years
           <input name="years" type="number" required min="1" max={YEARS} step="1" defaultValue={known?.years ?? 30} />
+        </label>
+        <label>
+          Fund fees a year, %
+          <input name="fee" type="number" min="0" max="5" step="any" placeholder="0" defaultValue={Number(known?.fee) || undefined} />
+        </label>
+        <label>
+          Tax on what you take out, %
+          <input name="tax" type="number" min="0" max="60" step="any" placeholder="0" defaultValue={Number(known?.tax) || undefined} />
         </label>
         <button className="primary">See if it lasts</button>
       </form>
@@ -173,8 +183,8 @@ export function Lasting({ sources }: { sources: Goals["sources"] }) {
       {error && <Failed message={error} retry={reload} />}
       {data && known && <Outcome data={data} />}
       <p className="fine">
-        All results are in today's money. The part that is not in stocks counts as cash. Taxes and fund fees are left out, and they make money
-        last less long. What you typed here stays in this browser.
+        All results are in today's money. The part that is not in stocks counts as cash. Fund fees and tax count only if you type them in,
+        and they make money last less long. What you typed here stays in this browser.
       </p>
     </section>
   );

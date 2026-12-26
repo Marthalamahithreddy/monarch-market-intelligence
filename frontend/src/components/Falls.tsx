@@ -9,13 +9,14 @@ import { called } from "../lib/assets";
 import { Help } from "./Help";
 
 type Year = keyof NonNullable<Data>["falls"];
-const NAMES: Record<Year, string> = { "2020": "2020", "2022": "2022", "2008": "2008" };
+const NAMES: Record<Year, string> = { "2000": "2000", "2008": "2008", "2020": "2020", "2022": "2022" };
 const STORY: Record<Year, string> = {
+  "2000": "Prices of internet companies had run far ahead of their profits. They fell for two and a half years.",
   "2020": "Covid closed the economy. Prices fell faster than ever before, and came back quickly.",
   "2022": "Interest rates rose fast to fight inflation. Prices slid for most of the year.",
   "2008": "Banks failed after a housing bubble. It was the worst fall since the 1930s.",
 };
-const FULL: Record<Year, string> = { "2020": "The 2020 crash", "2022": "The 2022 slide", "2008": "The 2008 crisis" };
+const FULL: Record<Year, string> = { "2000": "The 2000 crash", "2020": "The 2020 crash", "2022": "The 2022 slide", "2008": "The 2008 crisis" };
 const SHOWN = 6;
 const span = (months: number) =>
   months < 24 ? `${months} ${months === 1 ? "month" : "months"}` : `${(months / 12).toFixed(1).replace(".0", "")} years`;

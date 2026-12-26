@@ -91,7 +91,9 @@ def simulate(prep: dict, start: int, stop: int, combos: list[tuple], fee: float)
     """Trade bars [start, stop) from cash, closing any position on the last bar.
 
     A held share is sold at its stop, else at its target, else when the rule says so. A price that opens beyond the
-    stop or the target gets the opening price. A share is never bought and sold, or sold and bought, on the same day.
+    stop or the target gets the opening price. The day of the purchase counts too, because it was bought at that day's
+    first price. If a day touches both, the stop counts: nobody knows which came first. A share is never sold and bought
+    again on the same day.
     """
     df = prep["df"].iloc[start:stop]
     names = [c[0] for c in combos]
@@ -111,29 +113,32 @@ def simulate(prep: dict, start: int, stop: int, combos: list[tuple], fee: float)
     cash, shares, paid = np.full(count, CASH), np.zeros(count), np.zeros(count)
     floor, goal, since = np.full(count, np.nan), np.full(count, np.nan), np.zeros(count, dtype=int)
     value, trades = np.empty(entries.shape), []
+
+    def sell(j: int, i: int, at: float) -> None:
+        cash[j] = shares[j] * at * (1 - fee)
+        gained = cash[j] / (shares[j] * paid[j]) - 1 - fee
+        trades.append(
+            {"column": int(j), "entry": int(since[j]), "exit": i}
+            | {"entry_price": paid[j], "exit_price": at, "return": gained}
+        )
+        shares[j], floor[j], goal[j] = 0, np.nan, np.nan
+
     for i in range(len(df)):
         held = shares > 0
         fill = np.where(exits[i] & ~entries[i], price[i], np.nan)
         fill = np.where(high[i] >= goal, np.maximum(opened[i], goal), fill)
         fill = np.where(low[i] <= floor, np.minimum(opened[i], floor), fill)
         for j in np.flatnonzero(held & ~np.isnan(fill)):
-            cash[j] = shares[j] * fill[j] * (1 - fee)
-            trades.append(
-                {
-                    "column": int(j),
-                    "entry": int(since[j]),
-                    "exit": i,
-                    "entry_price": paid[j],
-                    "exit_price": fill[j],
-                    "return": cash[j] / (shares[j] * paid[j]) - 1 - fee,
-                }
-            )
-            shares[j], floor[j], goal[j] = 0, np.nan, np.nan
+            sell(j, i, fill[j])
         if price[i] > 0:
             for j in np.flatnonzero(~held & entries[i] & ~exits[i]):
                 shares[j], cash[j] = cash[j] / (price[i] * (1 + fee)), 0
                 paid[j], since[j] = price[i], i
                 floor[j], goal[j] = price[i] * (1 - stops[i, j]), price[i] * (1 + targets[i, j])
+                if low[i] <= floor[j]:
+                    sell(j, i, floor[j])
+                elif high[i] >= goal[j]:
+                    sell(j, i, goal[j])
         value[i] = cash + shares * close[i]
     columns = pd.MultiIndex.from_tuples([(n, s, t or 0.0) for n, s, t in combos], names=["setting", "stop", "target"])
     return Simulation(pd.DataFrame(value, index=df.index, columns=columns), trades)

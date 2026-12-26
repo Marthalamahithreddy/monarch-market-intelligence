@@ -121,6 +121,7 @@ def test_the_rest_of_the_market(rows, market_data):
         "SPA": other(longName="Blank Acquisition Corp."),
         "FND": other(longName="Some Income Trust"),
         "LAN": other(longName="Some Realty Trust", marketCap=7e8),
+        "TINYW": other(shortName="Tiny Inc - Warrants", marketCap=1e6),
     }
     kinds = {
         "SML": ("Energy", "Oil"),
@@ -441,3 +442,44 @@ def test_a_long_history_keeps_every_low_and_both_ends():
     assert len(market.with_drops(close["2006":])) == len(close["2006":])
     # A day that a chart marks is always there.
     assert pd.Timestamp("2003-05-14") in market.days_to_draw(close, [pd.Timestamp("2003-05-14")])
+
+
+def test_the_smallest_companies_are_there_only_when_asked_for():
+    def row(symbol, value, sp500=False):
+        return {"symbol": symbol, "market_cap": value, "sector": "Energy", "sp500": sp500}
+
+    rows = [row("BIG", 1e11, True), row("ODD", None, True), row("MID", 1e9), row("TINY", 4e6), row("NONE", None)]
+    found = {
+        s: screener.apply_filters(rows, {"scope": s, "sectors": [], "ranges": {}}) for s in ("sp500", "all", "every")
+    }
+    assert found == {
+        "sp500": ["BIG", "ODD"],
+        "all": ["BIG", "ODD", "MID"],
+        "every": ["BIG", "ODD", "MID", "TINY", "NONE"],
+    }
+
+
+def test_a_company_without_a_sector_gets_the_one_yahoo_names(monkeypatch, tmp_path):
+    monkeypatch.setattr(market.feeds, "SAVED", tmp_path / "saved")
+    asked = []
+
+    def ticker(symbol):
+        asked.append(symbol)
+        if symbol == "OFF":
+            raise OSError
+        return SimpleNamespace(info={"NEW": {"sector": "Healthcare", "industry": "Biotechnology"}}.get(symbol, {}))
+
+    class Now:  # runs at once instead of beside the page
+        def __init__(self, target, args, daemon):
+            self.start = lambda: target(*args)
+
+    monkeypatch.setattr(market.yf, "Ticker", ticker)
+    monkeypatch.setattr(market, "threading", SimpleNamespace(Thread=Now))
+    rows = [{"symbol": s, "sector": "Other", "industry": "Other"} for s in ("NEW", "ODD", "OFF")]
+    rows.append({"symbol": "OLD", "sector": "Energy", "industry": "Oil"})
+    screener.add_sorts(rows)
+    assert sorted(asked) == ["NEW", "ODD", "OFF"] and rows[0]["sector"] == "Other"  # there the next time
+    screener.add_sorts(rows)
+    assert (rows[0]["sector"], rows[0]["industry"]) == ("Health Care", "Biotechnology")
+    assert [r["sector"] for r in rows[1:]] == ["Other", "Other", "Energy"]
+    assert sorted(asked) == ["NEW", "ODD", "OFF", "OFF"]  # only the one that did not answer is asked again

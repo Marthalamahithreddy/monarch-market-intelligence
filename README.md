@@ -2,13 +2,15 @@
 
 A stock research app for everyday investors, with live US prices. It runs on your own computer, is free, and explains itself as you go: every section has a small **?**, and a searchable guide covers the rest.
 
-See what moves a stock, what it could return and why that may be wrong, what a company changed in its latest SEC reports, what your own shares would have lost in the last three big falls, and whether you are on track for what you are saving for.
+See what moves a stock, what it could return and why that may be wrong, what a company changed in its latest SEC reports, what your own shares would have lost in the last four big falls, and whether you are on track for what you are saving for.
 
 ## Get the live app
 
 1. Download [**MMI.zip**](https://github.com/Marthalamahithreddy/monarch-market-intelligence/releases/latest/download/MMI.zip) for a Mac with an Apple chip (M1 or newer) or for Windows, and unzip it.
 2. Double-click **Start MMI**. The first time, it downloads about 130 MB and takes a few minutes. Then it opens in your browser.
 3. Add your name and email when the app asks. The SEC wants a contact from every program that reads its filings, and it is the only one to receive them.
+
+This page describes the newest code. What came after v2.0.0 is listed under Unreleased in the [changelog](CHANGELOG.md), and will be in the next download.
 
 There is no account to create and no key to buy. Your trades and notes stay on your computer, outside the downloaded folder, so a newer copy finds them again.
 
@@ -37,7 +39,7 @@ The market map borrows the monarch's wing: cells of colour that shrink to small 
 
 ## What it does
 
-**Market map and screener.** About 4,000 US-listed companies in one table, with the 500 largest matches on a map. Switch to the S&P 500 alone with one press. Orange fell and blue rose. Colour the map by today's change or by distance from the 50-day or 200-day average, choose a sector to see only that one, or filter by size, valuation, trend and momentum with ready-made steps or your own range. If nothing matches, the app names the filter to drop. Save a screen, and the app re-runs it every 15 minutes while it is open and shows which companies joined or left.
+**Market map and screener.** About 4,000 US-listed companies in one table, with the 500 largest matches on a map. Switch to the S&P 500 alone, or to about 5,000 with the smallest ones, with one press. Orange fell and blue rose. Colour the map by today's change or by distance from the 50-day or 200-day average, choose a sector to see only that one, or filter by size, valuation, trend and momentum with ready-made steps or your own range. If nothing matches, the app names the filter to drop. Save a screen, and the app re-runs it every 15 minutes while it is open and shows which companies joined or left.
 
 **Company pages.** A price chart from the last day to all the years there are, for some companies back to 1962, coloured by whether the price is above or below where it started. The stock's return next to the S&P 500's. Up to 20 years of statements from SEC filings, back to about 2007, with margins, free cash flow, share count, and how its valuation has changed. A short profile says what the company does, when it was founded, where it is based and how many people work there, with its products, divisions and customers sorted into lists. Compare up to five companies side by side.
 
@@ -51,7 +53,7 @@ The market map borrows the monarch's wing: cells of colour that shrink to small 
 
 **Try it.** Three graphs to play with on each company page. Drag to any day since it was listed to see what your money would have become, next to an S&P 500 fund, and how low it went on the way. Slide from 1 day to 15 years to see how often waiting paid off. Watch where each $1 of sales goes, penny by penny, through up to 20 years of accounts.
 
-![What $1,000 put into Apple five years ago would have become](docs/mmi-try.png)
+![What $1,000 put into Apple twenty years ago would have become](docs/mmi-try.png)
 
 ![A hundred dots show how one-year waits with Apple turned out](docs/mmi-waiting.png)
 
@@ -99,11 +101,11 @@ The market map borrows the monarch's wing: cells of colour that shrink to small 
 
 ![An example portfolio compared with the same money in an S&P 500 fund](docs/mmi-portfolio.png)
 
-**Goals.** Type what you are saving for, by when, and what you add each month. MMI starts that plan in every month since July 1926 and lives through the market and the rising prices that followed. It shows a poor, a middle and a good result, and the worst one. If the plan falls short, it shows what adding more, waiting longer or aiming for less would have changed. One line on the Overview then says whether you are ahead, on track or behind. It describes the past and promises nothing.
+**Goals.** Type what you are saving for, by when, and what you add each month. MMI starts that plan in every month since July 1926 and lives through the market and the rising prices that followed. It shows a poor, a middle and a good result, and the worst one. Fund fees and tax count if you type them in. If the plan falls short, it shows what adding more, waiting longer or aiming for less would have changed. One line on the Overview then says whether you are ahead, on track or behind. It describes the past and promises nothing.
 
 ![An example goal, with how the same plan would have ended from poor, middle and good starts](docs/mmi-goals.png)
 
-**Will your money last?** The other side of a goal: type what you want to live on each month and for how many years. MMI takes that through the same century of real markets and prices, and shows how often the money lasted, when it ran out from the hardest start, and which amount lasted from 90% of the starts, or from all of them.
+**Will your money last?** The other side of a goal: type what you want to live on each month and for how many years, with fund fees and tax if you like. MMI takes that through the same century of real markets and prices, and shows how often the money lasted, when it ran out from the hardest start, and which amount lasted from 90% of the starts, or from all of them.
 
 ![How long example savings would have lasted from poor, middle and good starts](docs/mmi-lasting.png)
 
@@ -113,7 +115,7 @@ The market map borrows the monarch's wing: cells of colour that shrink to small 
 
 ![An example of everything someone owns, divided into kinds, with a warning](docs/mmi-everything.png)
 
-**Import from your broker.** Drop in an Excel or CSV file, or type your trades in. The file is read on your computer. You tick what to add, and MMI points out trades you may already have, wrong dates and odd prices.
+**Import from your broker.** Drop in an Excel file, old or new, or a CSV file, or type your trades in. The file is read on your computer. You tick what to add, and MMI points out trades you may already have, wrong dates and odd prices.
 
 ![A file being checked before anything is saved](docs/mmi-import.png)
 
@@ -129,11 +131,19 @@ The market map borrows the monarch's wing: cells of colour that shrink to small 
 
 ![Three years of monthly purchases, filled in from one line](docs/mmi-regular.png)
 
+**Reinvested dividends.** Many brokers buy more shares with each dividend. Choose the stock and the day you turned that on, and MMI works out what every payment bought, including the dividends of those new shares. It asks you after each new one.
+
+![Reinvested dividends of an example stock, worked out before anything is saved](docs/mmi-reinvested.png)
+
+**Does this match your broker?** Type how many shares your broker shows. MMI says what matches, what differs and the likely reason: a trade typed with the number of shares after a split, one saved twice, reinvested dividends, a spin-off, or shares in another account. One press puts many of these right. If nothing fits, it says how many shares are missing.
+
+![Shares compared with a broker's, with the likely reason beside each difference](docs/mmi-match.png)
+
 **Backups.** Your trades stay in a file on your computer. MMI copies it every day it runs, and before anything is imported or deleted, so a mistake can be undone.
 
-**What if it falls?** Takes the shares you own today through 2008, 2020 and 2022, and shows what you would have lost and how long it took to recover.
+**What if it falls?** Takes the shares you own today through 2000, 2008, 2020 and 2022, and shows what you would have lost and how long it took to recover.
 
-![An example portfolio in the 2020 crash](docs/mmi-falls.png)
+![An example portfolio in the crash of 2000](docs/mmi-falls.png)
 
 **What your funds cost.** The yearly fee of each fund you own in dollars, and how much less you may have after 10 or 20 years because of it. It also names funds you own that hold mostly the same companies.
 
@@ -181,7 +191,7 @@ Press ⌘K, or Ctrl K, to find any company or page. The app works on phones.
 
 ![Watchlist, with the latest big moves and the next Fed decision](docs/mmi-watchlist.png)
 
-![Ten years of Nvidia financials, each number linked to its SEC filing](docs/mmi-financials.png)
+![Nvidia's financials, each number linked to its SEC filing](docs/mmi-financials.png)
 
 ## Run it from the code
 
@@ -257,7 +267,7 @@ flowchart LR
     EA[earnings.py + upcoming.py + fed.py]
     TR[trend.py]
     NW[news.py]
-    PF[portfolio.py + regular.py + spinoffs.py + journal.py]
+    PF[portfolio.py + regular.py + match.py + spinoffs.py + journal.py]
     PR[practice.py]
     FU[funds.py + costs.py]
     NO[normal.py + dividends.py]
@@ -302,6 +312,7 @@ Raw SEC data does not form a clean table. `financials.py` handles these problems
 - **Stock splits.** Old filings show share counts from before later splits. Only splits after each filing are applied. Yahoo also lists spin-offs as splits, and those are left out, because nobody's number of shares changes.
 - **New numbers.** Disney, Alphabet, BlackRock and nine others got a new SEC number when a new parent company took over. Their earlier years are read from the old number, and joined only if both give about the same profit for a year that they share.
 - **Partial figures.** Some companies tag only part of their sales, costs or debt. A worked-out gross profit is shown only if a second source agrees, and part of a debt is never shown as the whole.
+- **Another meaning.** Disney files the sum of its divisions as operating income. The app takes all costs off its sales instead, which adds up to the profit it reports.
 - **Wrong units.** A few filings give share counts in thousands or millions. These are repaired using net income and earnings per share.
 
 I compared the results with Yahoo Finance for 50 large companies over the four years both cover. Net income matched within 2% in 187 of 190 company-years, operating cash flow in 189, and total assets, shareholder equity and share counts in every year both sources had.
@@ -334,6 +345,12 @@ A quarterly report gives cash flow only from the start of the year, so `financia
 
 `regular.py` puts each purchase on its planned day, or on the next trading day if the market was closed. It uses the closing price as it was that day, before later splits: Nvidia on May 15, 2024 counts at $946.30, not at today's tenth of it. A saved purchase answers for a planned one if it is in the same account, within 4 days, and within 5% of the amount. That way a broker's file and a typed plan are not counted twice.
 
+### Dividends that buy more shares
+
+Yahoo gives the day a price drops for a dividend, but the day it is paid only for the latest one. `regular.py` uses that gap for all of a stock's dividends. I compared it with the real payment days of nine stocks and funds over ten years: the shares bought came out within 2% for all nine, and within 0.5% for seven.
+
+`match.py` tests each reason for a difference on its own, and says that one fits only if it explains the whole of it: to the last digit the broker shows, or within 5% for reinvested dividends. If those fit, MMI adjusts their prices so that the shares add up to the broker's number. The dividends themselves stay as they were paid.
+
 ### Shares you received in a spin-off
 
 `spun.py` lists 64 large US spin-offs with the shares received for each one held. An entry is only added if the prices of that day or a filing prove its ratio. `spinoffs.py` saves the new shares as bought for what the old company lost in value that day, so the two together show neither a gain nor a loss from it. The day of purchase and a part of the cost go along for the sell check. For a spin-off that is not in the list, you type the ticker and the shares from your broker's statement.
@@ -342,6 +359,7 @@ A quarterly report gives cash flow only from the start of the year, so `financia
 
 `goals.py` does not assume a return such as 8% a year. It takes the plan through each stretch of real months, with the returns of US stocks and Treasury bills from Kenneth French's data library and the consumer price index of the time. Results are in today's money.
 
+- Fund fees come off every month, and tax only off the gain at the end, counted in plain dollars as a tax office does. Both are zero until you type them in.
 - Ahead means that at least 80% of the past starts got there from here. On track means at least 50%.
 - I tested it at past dates, using only what was known then. Three to five years ahead, results fell below the poor line about as often as they should, 1 time in 10. Ten years ahead, all in stocks, they did so 1 time in 5. That is why the page always shows the worst start and never speaks of a chance.
 
@@ -446,6 +464,7 @@ A filing or headline is matched to a move by the exact time it was published. Ne
 - Signals use prices up to a day's close, and are filled at the next day's open.
 - Settings are chosen on three past years, then traded for the next six months. Only those unseen months count.
 - Every buy and sell pays a fee, and so does buy and hold.
+- A stop loss and a profit target count from the day of the purchase. If one day touches both, the stop loss counts, because daily prices do not show which came first.
 
 That is for the rules that trade in and out. The two that save every month have no settings to choose: both get the same money on the same days, a fall is measured to the day before, and what the other sizes of fall would have done is marked as hindsight.
 
@@ -453,31 +472,14 @@ The tests check this. They change future prices and confirm past results stay th
 
 ## Limits
 
-- Prices can be delayed or wrong, and Yahoo's data is for personal use. That is why the app runs on your computer, and the website shows no prices.
-- The outlook is an estimate from a few numbers. It knows nothing about a new product, a lawsuit or a war.
-- What if it falls uses past falls. The next one will be different. A share that was not listed yet is assumed to follow the S&P 500.
-- Price alerts need MMI or its background check to be running. A price reached while both are off is reported at the next start.
-- The Update button has been tested on a Mac and on GitHub's Windows computers, not yet on an ordinary Windows one. Your data is backed up first either way.
-- The monthly message counts only shares, funds, Bitcoin, Ether and gold. Cash and other things you typed in are left out of its gain.
-- Goals and Will your money last are taken through the past of US markets, which did better than most countries. The future can be worse than the worst start shown. Taxes and fees are left out, and money that is not in stocks counts as cash.
-- Regular purchases use closing prices, so shares and prices differ a little from your broker's. Shares bought with dividends are not filled in.
-- After inflation uses the average prices of the whole US. Your own costs may have risen more or less.
-- Your year is worked out from the trades you entered. It is not a tax form: a broker can count a dividend in another year or use another cost for your shares.
-- Fund fees come from Yahoo Finance. What they add up to assumes 6% growth a year, which no fund promises.
-- Sell check uses general US tax rules. It is not tax advice.
-- The screener covers companies listed in the US and worth over $50 million, without funds and preferred shares. About 70 newer ones have no sector yet and are under Other. The strategy tester runs on one stock at a time, so choosing a stock you already know did well flatters the result.
-- A stop loss or target is checked from the day after a trade opens, because daily prices do not show what happened first within a day.
-- Figures are as each company reported them, so they can differ from sites that adjust them. Operating income includes one-off charges, and debt leaves out most leases. Disney reports segment operating income under the usual label, so its figure is higher than elsewhere.
-- New wording is not always new risk, because companies also rewrite for clarity. What comes first is decided by simple word lists, so it can misjudge a passage.
-- Results dates come from Yahoo, not from the companies. Confirmed means that they passed the app's checks, so look at the company's own investor page before you rely on one. Reminders need the app or the background check to be running.
-- Warning signs are found by rules that read the filings' text, so one can be missed or mislabelled. Finding none does not make a stock safe. Funds and foreign companies file other forms and are not covered.
-- Insider purchases are not a signal to buy: shares often fall after them. The list covers 12 months, and leaves out large shareholders who are not executives or directors. Filings can arrive late.
-- The portfolio covers US-listed stocks and funds, mutual funds, Bitcoin, Ether and gold, in dollars. Gold uses the price of its main US futures contract. It leaves out options, short sales, tax, and shares received in a spin-off until you agree to add them. A spin-off on the same day as a reverse split is only counted right if it is in MMI's list, as DuPont's in 2019 and Honeywell's in 2026 are. The file reader handles the column names Schwab, Fidelity and Robinhood use, but I have only tested it with samples I made, not real exports. Old .xls files must be saved as .xlsx first.
-- Practice trading leaves out tax, interest on cash, and the way large orders move a price. Doing well with pretend money does not mean the same with real money.
-- What is inside a fund is an estimate between its lists. Gold and other funds without a list count as "Everything else".
-- Dividend payments come from Yahoo. How much spare cash they take up covers up to three financial years, and is left out when the filings do not say.
-- Banks and insurers do not report some lines, such as gross margin. Those stay blank.
-- Past results do not predict future ones. This is not investment advice, and the app cannot place real trades.
+Only what no setting or feature gets around. Notes about one feature are in the Guide, beside it.
+
+- **It is not advice,** and MMI cannot place real trades.
+- **Prices come from Yahoo Finance.** They can be delayed or wrong, and are for personal use. That is why the app runs on your computer, and the website shows no prices.
+- **Estimates rest on the past,** mostly of the US market, which did better than most countries. The future can be worse than the worst start shown.
+- **Filings are read by rules.** A warning sign can be missed or misjudged, so finding none does not make a stock safe.
+- **It covers what is listed in the US, in dollars,** and mutual funds, Bitcoin, Ether and gold. Options, short sales and tax forms are left out.
+- **Not tested yet:** the Update button on an ordinary Windows computer, and the file reader with real exports from Schwab, Fidelity or Robinhood. Your data is backed up before every update and import.
 
 ## Built with
 

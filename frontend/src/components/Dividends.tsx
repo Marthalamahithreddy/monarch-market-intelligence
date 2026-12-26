@@ -44,6 +44,8 @@ function Years({ years, stopped }: { years: Pays["years"]; stopped: boolean }) {
           const x = i * step + (step - bar) / 2;
           const regular = size(y.regular);
           const extra = size(y.extra);
+          // A year at either end of a long row starts or ends with its bar, or it would be cut off.
+          const side = every === 1 ? 0 : i === years.length - 1 ? 1 : x + bar / 2 < 20 ? -1 : 0;
           return (
             <g key={y.year} onPointerEnter={() => setHover(i)}>
               <title>{`${y.year}: ${money(y.regular + y.extra)}`}</title>
@@ -53,7 +55,7 @@ function Years({ years, stopped }: { years: Pays["years"]; stopped: boolean }) {
                 <rect className={i === shown ? "bar" : "bar rest"} x={x} y={H - BOTTOM - regular} width={bar} height={regular} rx={Math.min(3, bar / 2)} />
               )}
               {(years.length - 1 - i) % every === 0 && (
-                <text x={x + bar / 2} y={H - 4} textAnchor={every > 1 && i === years.length - 1 ? "end" : "middle"} dx={every > 1 && i === years.length - 1 ? bar / 2 : 0}>
+                <text x={x + (1 + side) * (bar / 2)} y={H - 4} textAnchor={side < 0 ? "start" : side > 0 ? "end" : "middle"}>
                   {y.year}
                 </text>
               )}

@@ -90,14 +90,15 @@ def test_a_late_closing_price_stops_the_rule_from_speaking(year, monkeypatch):
     assert rule["says"] is None and "has not arrived" in rule["error"]
 
 
+@pytest.mark.parametrize(("away", "goal"), [(2.5, 6.0), (0.4, 0.6)], ids=["wide", "often reached on the first day"])
 @pytest.mark.parametrize("name", strategy.STRATEGIES)
-def test_following_a_rule_ends_where_the_tester_ends(bars, name):
+def test_following_a_rule_ends_where_the_tester_ends(bars, name, away, goal):
     """Stop the clock on many days. The rule must own the stock exactly when the tester's own trade is open."""
     prep = strategy.prepare(bars, name)
     n = strategy.STRATEGIES[name]["settings"][1]
-    first, combo = 1000, (n, 2.5, 6.0)
+    first, combo = 1000, (n, away, goal)
     trades = strategy.trades_of(strategy.simulate(prep, first, len(bars), [combo], 0))
-    rule = {"strategy": name, "setting": n, "stop": 2.5, "target": 6.0}
+    rule = {"strategy": name, "setting": n, "stop": away, "target": goal}
     days = [d.date() for d in bars.index]
     seen = set()
     for i in range(first + 1, len(bars) - 1, 3):
@@ -109,7 +110,8 @@ def test_following_a_rule_ends_where_the_tester_ends(bars, name):
             seen.add(holds)
         elif holds:
             assert any(t["entry_date"] == days[i + 1].isoformat() for t in trades), days[i]
-    assert len(trades) > 1 and seen == {True, False}
+    at_once = [t for t in trades if t["entry_date"] == t["exit_date"]]
+    assert len(trades) > 1 and (at_once if goal < 1 else seen == {True, False})
 
 
 def test_a_trading_rule_buys_with_everything_and_sells_everything(year, monkeypatch):

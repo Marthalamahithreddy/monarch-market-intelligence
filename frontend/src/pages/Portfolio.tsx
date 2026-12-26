@@ -16,7 +16,8 @@ import { NewMoney } from "../components/NewMoney";
 import { Curve, dollars, Gain, Holdings, Spread, Trades } from "../components/Owned";
 import { ReallyOwned } from "../components/ReallyOwned";
 import { Reason } from "../components/Reason";
-import { AddRegular, DuePurchases, RegularPlans } from "../components/Regular";
+import { MatchBroker } from "../components/MatchBroker";
+import { AddRegular, AddReinvested, DuePurchases, RegularPlans } from "../components/Regular";
 import { ReportChanges } from "../components/ReportChanges";
 import { Segments } from "../components/Segments";
 import { SellCheck } from "../components/SellCheck";
@@ -418,6 +419,7 @@ export function Portfolio() {
           </div>
           <AddTrade {...adding} />
           <AddRegular {...adding} />
+          <AddReinvested {...adding} trades={data.trades} />
           <ImportFile {...adding} />
           <RegularPlans {...regular} />
           {problem && <Failed message={problem} />}
@@ -441,6 +443,7 @@ export function Portfolio() {
           )}
         </section>
       )}
+      {on("trades") && !untraded && <MatchBroker {...adding} overview={(id) => link("overview", accounts.length > 1 ? String(id) : "all")} />}
       {on("trades") && <EditThings data={data} {...adding} />}
       {on("trades") && (
         <ManageAccounts data={data} done={reload} gone={(id) => (scope === String(id) ? show("all") : reload())} />

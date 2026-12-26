@@ -40,7 +40,7 @@ NY = ZoneInfo("America/New_York")
 MEMBERS_URL = "https://en.wikipedia.org/wiki/List_of_S%26P_500_companies"
 US_EXCHANGES = ["NMS", "NYQ", "ASE", "BTS", "NCM", "NGM"]
 FIELDS = ["Close", "High", "Volume"]
-SMALLEST = 5e7  # dollars. Below this, prices jump on a handful of trades
+SMALL = 5e7  # dollars. Below this, prices jump on a handful of trades, so these are only shown when asked for
 QUOTE_FIELDS = [
     "longName",
     "shortName",
@@ -107,7 +107,7 @@ def members() -> pd.DataFrame:
 
 @ttl_cache(5 * 60)
 def quotes() -> dict[str, dict]:
-    """Latest quote for every US-listed company worth over $50m. If Yahoo is down, the last ones saved."""
+    """Latest quote for every US-listed company. If Yahoo is down, the last ones saved."""
     path = feeds.SAVED / "quotes.json"
     if is_quiet_since(path):
         saved = json.loads(path.read_text())
@@ -124,14 +124,14 @@ def _renew_quotes() -> dict[str, dict]:
 
 
 def _fetch_quotes() -> dict[str, dict]:
-    """About twenty requests of 250 companies each, a few at a time."""
+    """About twenty-five requests of 250 companies each, a few at a time."""
     q = yf.EquityQuery
     query = q(
         "and",
         [
             q("eq", ["region", "us"]),
             q("is-in", ["exchange", *US_EXCHANGES]),
-            q("gt", ["intradaymarketcap", SMALLEST]),
+            q("gt", ["intradaymarketcap", 0]),
         ],
     )
 
@@ -528,6 +528,12 @@ def priced(symbol: str) -> dict:
     return profile(symbol)
 
 
+def days_to_pay(ex: float | None, paid: float | None) -> int | None:
+    """From the ex-dividend day to the payment, unless Yahoo's two days belong to different dividends."""
+    days = round((paid - ex) / 86400) if ex and paid else -1
+    return days if 0 <= days <= 60 else None
+
+
 def _fetch_profile(symbol: str) -> dict:
     ticker = yf.Ticker(symbol)
     info = ticker.info or {}
@@ -572,6 +578,7 @@ def _fetch_profile(symbol: str) -> dict:
         "low_52w": info.get("fiftyTwoWeekLow"),
         # The first day on which buying no longer brings the next dividend.
         "ex_dividend": str(datetime.fromtimestamp(ex, UTC).date()) if (ex := info.get("exDividendDate")) else None,
+        "days_to_pay": days_to_pay(ex, info.get("dividendDate")),
         "news": news[:5],
     }
 
@@ -634,6 +641,55 @@ def directory() -> pd.DataFrame:
         return saved.assign(sector=None, industry=None)
     out.to_parquet(path)
     return out
+
+
+# Yahoo's names for the sectors, and the ones used here.
+SECTORS = {
+    "Basic Materials": "Materials",
+    "Consumer Cyclical": "Consumer Discretionary",
+    "Consumer Defensive": "Consumer Staples",
+    "Financial Services": "Financials",
+    "Healthcare": "Health Care",
+    "Technology": "Information Technology",
+}
+NEW_ONES = 150  # companies whose sector is asked for in one go
+_sorting = threading.Lock()
+
+
+def _ask_sorts(symbols: list[str], path: Path) -> None:
+    """Ask Yahoo what kind of business each one is. One it does not know is asked about again after a month."""
+
+    def one(symbol: str) -> tuple[str, list] | None:
+        try:
+            info = yf.Ticker(symbol).info or {}
+        except Exception:
+            return None
+        sector = info.get("sector")
+        return symbol, [SECTORS.get(sector, sector), info.get("industry"), date.today().isoformat()]
+
+    if not _sorting.acquire(blocking=False):
+        return
+    try:
+        with ThreadPoolExecutor(3) as pool:
+            found = dict(filter(None, pool.map(one, symbols)))
+        known = json.loads(path.read_text()) if path.exists() else {}
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(known | found))
+    except Exception:
+        log.warning("Sectors of new companies could not be saved", exc_info=True)
+    finally:
+        _sorting.release()
+
+
+def sorts(symbols: list[str]) -> dict[str, tuple[str, str | None]]:
+    """The sector and industry of companies that the list lacks. New ones are looked up for the next time."""
+    path = feeds.SAVED / "sorts.json"
+    known = json.loads(path.read_text()) if path.exists() else {}
+    month = (date.today() - timedelta(days=30)).isoformat()
+    ask = [s for s in symbols if s not in known or (not known[s][0] and known[s][2] < month)]
+    if ask:
+        threading.Thread(target=_ask_sorts, args=(ask[:NEW_ONES], path), daemon=True).start()
+    return {s: (known[s][0], known[s][1]) for s in symbols if s in known and known[s][0]}
 
 
 COMPANIES = "https://raw.githubusercontent.com/JerBouma/FinanceDatabase/main/compression/"

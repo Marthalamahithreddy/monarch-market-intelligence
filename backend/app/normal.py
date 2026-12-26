@@ -50,15 +50,9 @@ def similar(symbol: str, rows: list[dict], sector: str | None) -> dict | None:
     return None
 
 
-# Yahoo's names for the sectors that the S&P 500 list names differently.
-SECTORS = {
-    "Technology": "Information Technology",
-    "Financial Services": "Financials",
-    "Healthcare": "Health Care",
-    "Consumer Cyclical": "Consumer Discretionary",
-    "Consumer Defensive": "Consumer Staples",
-    "Basic Materials": "Materials",
-} | {s: s for s in ("Communication Services", "Industrials", "Energy", "Utilities", "Real Estate")}
+SECTORS = market.SECTORS | {
+    s: s for s in ("Communication Services", "Industrials", "Energy", "Utilities", "Real Estate")
+}
 
 
 def daily_move(close: pd.Series, change: float | None) -> dict | None:

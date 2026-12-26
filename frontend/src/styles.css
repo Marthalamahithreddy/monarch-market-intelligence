@@ -1376,6 +1376,7 @@ h1 .ghost {
 }
 .filters label {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.3rem;
   font-size: 0.9375rem;
   font-weight: 550;
@@ -1906,6 +1907,7 @@ details[open]::details-content {
 }
 .drop label {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.5rem;
   justify-items: start;
   font-weight: 550;
@@ -3764,7 +3766,7 @@ a.sure:hover {
     bottom: 5rem;
   }
   .filters {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .shares li {
     grid-template-columns: 8rem minmax(0, 1fr) 3rem;
@@ -3920,6 +3922,57 @@ a.sure:hover {
 }
 .trade-form fieldset {
   display: contents;
+}
+.match {
+  max-width: 48rem;
+  margin: 1rem 0;
+  padding: 0;
+  list-style: none;
+}
+.match > li {
+  display: grid;
+  grid-template-columns: 6rem minmax(0, 1fr) auto minmax(0, 14rem);
+  align-items: center;
+  gap: 0.25rem 1.25rem;
+  padding: 0.6rem 0;
+  border-bottom: 1px solid var(--rule);
+}
+.match > li > label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.match > li > label input {
+  width: 8rem;
+}
+.match .differs {
+  font-weight: 600;
+}
+.match .why {
+  grid-column: 1 / -1;
+}
+div.why {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  padding: 0.25rem 0 0.5rem;
+}
+.why > div > .prose {
+  margin-bottom: 0.5rem;
+}
+.match ~ .actions,
+section > .prose + .filters,
+.match ~ .notice {
+  margin-top: 1.25rem;
+}
+@media (max-width: 40rem) {
+  .match > li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .match > li > label {
+    grid-column: 1 / -1;
+    justify-content: space-between;
+  }
 }
 .filters label.tick {
   display: flex;

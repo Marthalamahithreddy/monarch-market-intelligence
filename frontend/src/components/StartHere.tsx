@@ -14,7 +14,7 @@ const HOLDS = {
   ],
   year: [["", "What you gained in one year, what it came from and what you sold. Made to be printed."]],
   risk: [
-    ["What if it falls?", "Your shares in the falls of 2008, 2020 and 2022."],
+    ["What if it falls?", "Your shares in the falls of 2000, 2008, 2020 and 2022."],
     ["What you really own", "The companies inside your funds, added to your own shares."],
     ["What your funds cost", "The yearly fee of each fund in dollars, and over 10 and 20 years."],
     ["How spread out it is", "Your largest holding, and the kinds of business you own."],
@@ -28,6 +28,8 @@ const HOLDS = {
   trades: [
     ["Your trades", "Type them in, or drop in the file from your broker."],
     ["Regular purchases", "One line for an amount you put in every week or month. MMI fills in the rest."],
+    ["Reinvested dividends", "The shares your broker bought with each dividend, filled in."],
+    ["Match your broker", "Type how many shares it shows, and see what differs and why."],
     ["Cash and other things", "Savings, a home, or anything else you want to count."],
     ["Accounts", "Keep each broker, retirement account or family member apart."],
   ],

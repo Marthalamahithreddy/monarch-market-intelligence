@@ -123,6 +123,8 @@ def follow(bars: pd.DataFrame, rule: dict, since: date) -> tuple[bool, date | No
             holding, said = True, days[i - 1]
             low = bar["Open"] * (1 - min(0.95, rule["stop"] * risk[i - 1]))
             high = bar["Open"] * (1 + rule["target"] * risk[i - 1]) if rule["target"] else np.inf
+            if bar["Low"] <= low or bar["High"] >= high:  # on the day it was bought, at that day's first price
+                holding, said = False, days[i]
     if holding and exits[-1]:
         return False, days[-1]
     if not holding and entries[-1] and not exits[-1]:

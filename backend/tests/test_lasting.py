@@ -109,3 +109,22 @@ def test_what_cannot_be_right_is_refused(world, known, bad):  # noqa: F811
 
 def test_an_account_that_is_gone(world, known):  # noqa: F811
     assert ask(counts="77").status_code >= 400
+
+
+def test_fees_and_tax_make_it_last_less_long(known):  # noqa: F811
+    def out(have=300_000, spend=1_500, fee=0.8, tax=20):
+        return lasting.outcome(have, spend, 20, 60, fee, tax)
+
+    costly, free = out(), out(fee=0, tax=0)
+    assert costly["taken"] == pytest.approx(1_875) and costly["rate"] == pytest.approx(7.5) and free["taken"] == 1_500
+    assert costly["lasted"] < free["lasted"] and costly["spend"] < free["spend"] and costly["have"] > free["have"]
+    part = [o["lasted"] / o["starts"] for o in (out(spend=costly["spend"]), out(spend=costly["spend"] + 1))]
+    assert part[0] >= 0.9 > part[1]
+    assert out(spend=costly["always"])["lasted"] == costly["starts"] > out(spend=costly["always"] + 1)["lasted"]
+    # Only a tax: the same as taking out that much more.
+    assert out(fee=0)["curve"] == lasting.outcome(300_000, 1_875, 20, 60)["curve"]
+
+
+def test_fees_and_tax_are_asked_for_and_checked(world, known):  # noqa: F811
+    assert ask().json()["tax"] == 0 and ask(fee=0.5, tax=10).json()["taken"] == pytest.approx(1_000 / 0.9)
+    assert [ask(**bad).status_code for bad in ({"fee": 9}, {"tax": 80}, {"tax": -1})] == [422, 422, 422]

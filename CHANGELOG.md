@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Does this match your broker?** Under Portfolio, then Trades, type how many shares your broker shows. MMI says what matches, what differs and the likely reason: a trade from before a split, one saved twice, reinvested dividends, a spin-off, shares in another account or a missing trade. One press puts many of them right.
+- **Reinvested dividends:** if your broker buys more shares with each dividend, choose the stock and the day you turned it on. MMI fills in every purchase, and asks you after each new dividend.
 - **No more ten-year limit:** company pages now use all the years there are.
   - **Financials and Compare:** up to 20 years, back to about 2007. Each number links to its SEC filing. Press 10 years for a closer look.
   - **Price chart:** 10Y and All, for some companies back to 1962.
@@ -10,7 +12,15 @@
   - **Dividends:** every year of payments and every cut, with the full number of years it has raised them.
   - **What investors paid for it, What moves this stock and After earnings** go back as far as the reports and prices do.
   - **Practice:** the strategy tester uses the whole history of a stock.
+- **Every size of company:** beside S&P 500 and All US, the Market page now has All sizes, with about 1,000 companies worth under $50 million. Search and the watchlist know them too.
+- **Fees and tax in Goals and Will your money last:** type your funds' yearly fee and a tax rate, and every result counts them. Left empty, everything stays as it was.
+- **What if it falls** now includes the crash of 2000, which lasted two and a half years.
+- **Sectors for new companies:** about 70 newly listed companies were under Other. MMI now looks up what they do.
+- **Old Excel files:** the file reader takes .xls files as well.
+- **Stop loss and profit target count from the first day.** The strategy tester and practice rules used to check them only from the day after a purchase, so results of those rules can change. If one day touches both, the stop loss counts.
+- **Shorter list of limits** in the README. Notes about one feature are now in the Guide, beside it.
 - **Financials moved up** on company pages, to just after Against the market.
+- **Fixed:** Disney's operating income was the sum of its divisions, before head office costs and write-downs. For 2024, it is now $8.3 billion instead of $15.6 billion.
 - **Fixed:** sales were only a part, or missing, at General Mills, BlackRock, Eaton, Xcel Energy, DTE, Duke, NextEra, American Water and Vertiv in some years.
 - **Fixed:** free cash flow was far too high at American Electric Power and Consolidated Edison, because what they build was not counted.
 - **Fixed:** equity did not fit the balance sheet in one year at a few companies, such as Occidental, and one year of Ciena appeared twice.

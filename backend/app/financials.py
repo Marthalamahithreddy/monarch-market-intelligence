@@ -70,6 +70,8 @@ CONCEPTS = {
         "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents",
     ],
     # Parts used to work out the lines above. They are not shown on their own.
+    "_all_costs": ["CostsAndExpenses"],
+    "_one_offs": ["RestructuringSettlementAndImpairmentProvisions"],
     "_from_related": ["RevenueFromRelatedParties"],
     "_equity_all": ["StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest"],
     "_equity_others": ["MinorityInterest"],
@@ -79,6 +81,8 @@ CONCEPTS = {
     "_all_due": ["DebtCurrent"],
     "_short_term": ["ShortTermBorrowings", "CommercialPaper"],
 }
+# Disney files the sum of its divisions as operating income, before the head office, write-downs and restructuring.
+BY_DIVISION = {1744489, 1001039}
 SHOWN = 10  # years at first. The page has the earlier ones too, back to about 2007, when the SEC's data starts
 FEWEST = 100_000  # shares. No listed company has fewer
 SAME_YEAR = timedelta(days=20)  # the last day of a year can be given in two ways, such as October 31 and November 1
@@ -176,9 +180,15 @@ def total_debt(row: dict) -> tuple[float | None, str | None]:
     return None, None
 
 
-def fill_gaps(row: dict) -> None:
+def fill_gaps(row: dict, by_division: bool = False) -> None:
     """Work out lines that a company implies but does not tag, and repair wrong units."""
     sources = row["sources"]
+    if by_division:
+        known = None not in (row["revenue"], row["_all_costs"])
+        row["operating_income"] = row["revenue"] - row["_all_costs"] - (row["_one_offs"] or 0) if known else None
+        sources.pop("operating_income", None)
+        if known:
+            sources["operating_income"] = sources["_all_costs"]
     row["debt"], part = total_debt(row)
     if part:
         sources["debt"] = sources[part]
@@ -363,7 +373,7 @@ def annual_from_facts(facts, cik: int, splits: pd.Series) -> list[dict]:
             row[line] = value
             if fact:
                 row["sources"][line] = filing_url(cik, fact.accession)
-        fill_gaps(row)
+        fill_gaps(row, cik in BY_DIVISION)
         for extra in [line for line in CONCEPTS if line.startswith("_")]:
             row.pop(extra)
             row["sources"].pop(extra, None)
@@ -595,7 +605,7 @@ def quarters_from_facts(facts, cik: int, splits: pd.Series) -> list[dict]:
                     factor = split_factor(splits, found[1].filing_date)
                     row[line] = found[0] * factor if line == "shares" else found[0] / factor
                 row["sources"][line] = filing_url(cik, found[1].accession)
-        fill_gaps(row)
+        fill_gaps(row, cik in BY_DIVISION)
         for extra in [line for line in CONCEPTS if line.startswith("_")]:
             row.pop(extra)
             row["sources"].pop(extra, None)
