@@ -30,6 +30,11 @@ def _as_dict(row: sqlite3.Row) -> dict:
     return out
 
 
+def saved() -> list[dict]:
+    with closing(_connect()) as con:
+        return [_as_dict(row) for row in con.execute("SELECT * FROM screens")]
+
+
 def save(name: str, filters: dict, rows: list[dict]) -> dict:
     """Create a screen, or replace the filters of the one with the same name."""
     with closing(_connect()) as con, con:

@@ -1,10 +1,12 @@
+import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
 import launch
-from app import cache, config
+from app import cache, config, market, portfolio, practice, pricealerts, rules, watchlist
 from app.main import app
 
 client = TestClient(app)
@@ -80,6 +82,55 @@ def test_another_program_on_the_port_is_not_taken_for_mmi(monkeypatch):
         assert launch.is_mmi(8000) is False
     monkeypatch.setattr(launch, "get", lambda _: b'{"sec": true, "feeds": []}')
     assert launch.is_mmi(8000) is True
+
+
+@pytest.fixture
+def tried(monkeypatch):
+    """A version in its trial: with something in every part, and an internet that never answers."""
+    then = "2026-12-01T10:00:00-05:00"
+    with closing(pricealerts._connect()) as con, con:
+        row = ("KO", 60, 0, then, then)
+        con.execute("INSERT INTO price_alerts (symbol, price, rises, made, checked) VALUES (?, ?, ?, ?, ?)", row)
+    with closing(practice._connect()) as con, con:
+        row = ("KO", "trend", 1000, 0, 50, 2, then, 600)
+        names = "symbol, strategy, amount, monthly, setting, stop, started, fund_price"
+        con.execute(f"INSERT INTO rules ({names}) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", row)
+    asked = []
+
+    def silent(*args, **_):
+        asked.append(args)
+        raise AssertionError("the trial asked the internet")
+
+    for name in ("live", "daily"):
+        monkeypatch.setattr(market, name, silent)
+    monkeypatch.setattr(watchlist, "latest_quote", silent)
+
+    def get(url, seconds=3):
+        if not url.count("/api/"):
+            return b'<div id="root">'
+        answer = client.get(url.removeprefix("http://127.0.0.1:8000"))
+        return answer.content if answer.status_code == 200 else None
+
+    monkeypatch.setattr(launch, "get", get)
+    return asked
+
+
+def test_the_trial_of_an_update_never_waits_for_the_internet(tried):
+    """With a price alert, it asked Yahoo and gave up after 3 seconds, so v2.0.0 would have refused v2.1.0."""
+    assert len(pricealerts.waiting()) == len(rules.saved()) == 1
+    assert launch.fault("http://127.0.0.1:8000") is None
+    assert tried == []
+
+
+def test_the_trial_says_what_does_not_work(tried, monkeypatch):
+    get = launch.get
+    monkeypatch.setattr(launch, "get", lambda url, _=3: None if "reminders" in url else get(url))
+    assert launch.fault("http://127.0.0.1:8000") == "no answer from reminders"
+    monkeypatch.setattr(launch, "get", get)
+    with closing(sqlite3.connect(portfolio.DB)) as con:
+        con.execute("DROP TABLE IF EXISTS notes")
+        con.execute("CREATE TABLE notes (something)")
+    assert "saved data could not be read" in launch.fault("http://127.0.0.1:8000")
 
 
 def test_a_busy_port_is_skipped(monkeypatch):

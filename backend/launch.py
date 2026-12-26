@@ -24,14 +24,15 @@ ROOT = Path(__file__).resolve().parent.parent
 PORTS = range(8000, 8010)
 RESTART, BUSY = 75, 76  # how a version ends to be started again, or because every port is taken
 SLOWEST = 300  # seconds an update has to answer before MMI goes back
-# Read from each of the user's databases, without asking the internet for anything.
-READS = ("portfolio/copy", "alerts", "practice/rules/waiting", "reminders", "backups", "update")
+PATIENCE = 30  # seconds a part may take to answer in a check, on a computer that is busy
+# None of these asks the internet for anything, because a slow answer from there says nothing about MMI.
+READS = ("portfolio/copy", "alerts/unseen", "reminders", "backups", "update")
 
 
-def get(url: str) -> bytes | None:
+def get(url: str, seconds: float = 3) -> bytes | None:
     try:
         # Straight to this computer, whatever proxy the computer uses for the internet.
-        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(url, timeout=3) as answer:
+        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(url, timeout=seconds) as answer:
             return answer.read()
     except OSError:
         return None
@@ -78,11 +79,36 @@ def open_when_ready(url: str, again: bool) -> None:
     update.tidy()
 
 
+def read_everything() -> None:
+    """Read what the user saved, table by table. A price alert or a practice rule would ask Yahoo on its own page."""
+    from app import accounts, goals, journal, practice, pricealerts, regular, rules, screens, watchlist
+
+    for read in (accounts.saved, goals.saved, journal.saved, practice.account, practice.orders, regular.saved):
+        read()
+    for read in (pricealerts.waiting, rules.saved, screens.saved, watchlist.saved):
+        read()
+
+
+def fault(url: str) -> str | None:
+    """What does not work in the version that runs at this address."""
+    if not wait(url):
+        return "it does not answer"
+    if b"<div id=" not in (get(url, PATIENCE) or b""):
+        return "its pages are missing"
+    if silent := [path for path in READS if get(f"{url}/api/{path}", PATIENCE) is None]:
+        return f"no answer from {', '.join(silent)}"
+    try:
+        read_everything()
+    except Exception as exc:
+        return f"saved data could not be read: {exc!r}"
+    return None
+
+
 def check(url: str, server) -> None:
     """For the automatic tests, and for an update that is tried on a copy of the user's data: every part answers."""
-    good = wait(url) and b"<div id=" in (get(url) or b"") and is_mmi(int(url.rsplit(":", 1)[1]))
-    good = good and all(get(f"{url}/api/{path}") is not None for path in READS)
-    print("Check passed." if good else "Check failed.", flush=True)
+    wrong = fault(url)
+    good = wrong is None
+    print("Check passed." if good else f"Check failed: {wrong}.", flush=True)
     server.should_exit = True
     if not good:
         os._exit(1)

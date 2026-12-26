@@ -10,7 +10,7 @@ See what moves a stock, what it could return and why that may be wrong, what a c
 2. Double-click **Start MMI**. The first time, it downloads about 130 MB and takes a few minutes. Then it opens in your browser.
 3. Add your name and email when the app asks. The SEC wants a contact from every program that reads its filings, and it is the only one to receive them.
 
-This page describes the newest code. What came after v2.0.0 is listed under Unreleased in the [changelog](CHANGELOG.md), and will be in the next download.
+What is new in each version is in the [changelog](CHANGELOG.md).
 
 There is no account to create and no key to buy. Your trades and notes stay on your computer, outside the downloaded folder, so a newer copy finds them again.
 

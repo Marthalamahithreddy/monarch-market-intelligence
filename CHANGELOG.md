@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## v2.1.0
+
+This version is about one question: does it match my real account? It also uses all the years there are instead of ten, and lets you test more ideas before you try them. If you have v2.0.0, press **Update** in MMI. If you have v1.9 or older, download MMI.zip once more and start the new copy. It finds your trades and notes by itself.
 
 - **Does this match your broker?** Under Portfolio, then Trades, type how many shares your broker shows. MMI says what matches, what differs and the likely reason: a trade from before a split, one saved twice, reinvested dividends, a spin-off, shares in another account or a missing trade. One press puts many of them right.
 - **Reinvested dividends:** if your broker buys more shares with each dividend, choose the stock and the day you turned it on. MMI fills in every purchase, and asks you after each new dividend.
@@ -26,6 +28,7 @@
 - **Stop loss and profit target count from the first day.** The strategy tester and practice rules used to check them only from the day after a purchase, so results of those rules can change. If one day touches both, the stop loss counts.
 - **Shorter list of limits** in the README. Notes about one feature are now in the Guide, beside it.
 - **Financials moved up** on company pages, to just after Against the market.
+- **Fixed:** an update could be refused if you had set a price alert or practised a rule, because its trial waited for prices from Yahoo. Now it only checks that MMI starts and can read what you saved.
 - **Fixed:** Disney's operating income was the sum of its divisions, before head office costs and write-downs. For 2024, it is now $8.3 billion instead of $15.6 billion.
 - **Fixed:** sales were only a part, or missing, at General Mills, BlackRock, Eaton, Xcel Energy, DTE, Duke, NextEra, American Water and Vertiv in some years.
 - **Fixed:** free cash flow was far too high at American Electric Power and Consolidated Edison, because what they build was not counted.

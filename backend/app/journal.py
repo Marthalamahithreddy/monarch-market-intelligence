@@ -94,11 +94,14 @@ def delete(symbol: str) -> None:
         con.execute("DELETE FROM conditions WHERE symbol=?", (symbol,))
 
 
+def saved() -> list[tuple[str, str, str]]:
+    with closing(_connect()) as con:
+        return con.execute("SELECT symbol, text, written FROM notes ORDER BY symbol").fetchall()
+
+
 def view(only: str | None = None) -> list[dict]:
     """Every note, with each condition checked against the latest figures."""
-    with closing(_connect()) as con:
-        notes = con.execute("SELECT symbol, text, written FROM notes ORDER BY symbol").fetchall()
-    notes = [n for n in notes if only in (None, n[0])]
+    notes = [n for n in saved() if only in (None, n[0])]
     with ThreadPoolExecutor(4) as pool:
         found = list(pool.map(figures, [n[0] for n in notes]))
     return [
