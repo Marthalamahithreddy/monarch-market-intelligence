@@ -1,7 +1,7 @@
 """When a company's own executives and directors buy its shares, from the Form 4 filings they must send the SEC.
 
-Most of these filings are routine: share awards, tax withholding, gifts, sales planned months ahead. Only
-purchases (code P) are listed. Sales are reduced to one total, because people sell for many ordinary reasons.
+Most of these filings are routine: share awards, tax withholding, gifts, sales planned months ahead. Purchases (code P)
+come first. Sales that were not planned in advance are listed apart, because people sell for many ordinary reasons.
 """
 
 import json
@@ -25,6 +25,7 @@ DB = DATA / "insiders.db"
 FEED = "SEC: insider trades"
 VERSION = 1  # raise this when parse() changes, so saved filings are read again
 YEAR = 365
+LOOK_BACK = 3  # years, when the user asks for more
 LARGE = 100_000  # dollars. One purchase of this size is worth an alert by itself
 SEVERAL, TOGETHER = 3, 30  # so is the third insider to buy within 30 days
 SMALL = 10_000  # smaller purchases are often automatic, so they do not count towards that
@@ -154,7 +155,8 @@ def _download(symbol: str, days: int) -> tuple[list[dict], int]:
     except edgar.CompanyNotFoundError:
         return [], 0
     since = date.today() - timedelta(days=days)
-    listed = company.get_filings(form=["4", "4/A"], trigger_full_load=False) or []
+    # The SEC's first list has at least a year of filings. The rest takes a bank with thousands of them half a minute.
+    listed = company.get_filings(form=["4", "4/A"], trigger_full_load=days > YEAR) or []
     recent = [f for f in listed if date.fromisoformat(str(f.filing_date)) >= since]
     recent.sort(key=lambda f: (str(f.filing_date), f.accession_no))
     with ThreadPoolExecutor(4) as pool:
@@ -208,10 +210,10 @@ def believable(trade: dict, history: dict | None) -> bool:
 
 
 def collect(filings: list[dict], history: dict | None, since: str) -> dict:
-    """Purchases, one entry per filing, newest first. Shares and prices are in today's shares."""
-    buys, sellers, sold, left_out = [], set(), 0.0, 0
+    """Purchases and sales, one entry each per filing, newest first. Shares and prices are in today's shares."""
+    buys, sales, left_out = [], [], 0
     for f in without_repeats(filings):
-        lots = []
+        lots = {"P": [], "S": []}
         for t in f["trades"]:
             selling = t["code"] == "S" and not f["planned"] and not t["for_tax"]
             if t["day"] < since or not (t["code"] == "P" or selling):
@@ -223,20 +225,19 @@ def collect(filings: list[dict], history: dict | None, since: str) -> dict:
                 t = portfolio.in_todays_shares(t, history["splits"])
             if not believable(t, history):
                 left_out += not selling
-            elif selling:
-                sellers.add(f["owner"]["cik"])
-                sold += t["shares"] * t["price"]
             else:
-                lots.append(t)
-        if lots:
-            shares, value = sum(t["shares"] for t in lots), sum(t["shares"] * t["price"] for t in lots)
-            buys.append(
+                lots[t["code"]].append(t)
+        for code, found in lots.items():
+            if not found:
+                continue
+            shares, value = sum(t["shares"] for t in found), sum(t["shares"] * t["price"] for t in found)
+            (buys if code == "P" else sales).append(
                 {
                     "id": f["id"],
                     "person": f["owner"]["cik"],
                     "name": f["owner"]["name"],
                     "role": f["owner"]["role"],
-                    "days": sorted({t["day"] for t in lots}),
+                    "days": sorted({t["day"] for t in found}),
                     "shares": shares,
                     "price": value / shares,
                     "value": value,
@@ -246,13 +247,16 @@ def collect(filings: list[dict], history: dict | None, since: str) -> dict:
                     "url": f["url"],
                 }
             )
+    for listed in (buys, sales):
+        listed.sort(key=lambda b: (b["days"][-1], b["filed"]), reverse=True)
     return {
         "since": since,
-        "buys": sorted(buys, key=lambda b: (b["days"][-1], b["filed"]), reverse=True),
+        "buys": buys,
+        "sales": sales,
         "buyers": len({b["person"] for b in buys}),
         "bought": sum(b["value"] for b in buys),
-        "sellers": len(sellers),
-        "sold": sold,
+        "sellers": len({b["person"] for b in sales}),
+        "sold": sum(b["value"] for b in sales),
         "left_out": left_out,
     }
 

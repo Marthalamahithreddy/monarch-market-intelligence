@@ -346,10 +346,14 @@ def with_latest_quotes(hist: dict[str, pd.DataFrame], latest: dict[str, dict]) -
 ALL_YEARS = 100  # more than Yahoo has of any stock
 
 
+def daily_path(symbol: str, years: int, adjusted: bool) -> Path:
+    return feeds.SAVED / f"daily_{symbol}_{years}_{'adjusted' if adjusted else 'plain'}.parquet"
+
+
 @ttl_cache(30 * 60)
 def daily(symbol: str, years: int, adjusted: bool) -> pd.DataFrame:
     """Daily OHLCV for one stock. `adjusted` also folds in dividends; splits are always applied."""
-    path = feeds.SAVED / f"daily_{symbol}_{years}_{'adjusted' if adjusted else 'plain'}.parquet"
+    path = daily_path(symbol, years, adjusted)
     if US_SYMBOL.fullmatch(symbol) and is_quiet_since(path):
         saved = pd.read_parquet(path)
         if len(saved) and saved.index[-1].date() == last_session(datetime.now(NY)):

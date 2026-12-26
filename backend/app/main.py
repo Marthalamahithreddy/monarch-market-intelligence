@@ -17,6 +17,7 @@ from . import (
     accounts,
     alerts,
     backup,
+    blend,
     changes,
     config,
     costs,
@@ -35,6 +36,7 @@ from . import (
     journal,
     lasting,
     listings,
+    many,
     market,
     match,
     mix,
@@ -45,6 +47,7 @@ from . import (
     notices,
     outlook,
     own,
+    past,
     portfolio,
     practice,
     pricealerts,
@@ -272,6 +275,16 @@ class Backtest(BaseModel):
         return value
 
 
+class Part(BaseModel):
+    symbol: str = Field(pattern=TICKER)
+    percent: float = Field(gt=0, le=100, allow_inf_nan=False)
+
+
+class Mixture(BaseModel):
+    parts: list[Part] = Field(min_length=1, max_length=blend.MOST)
+    fee_pct: float = Field(0.05, ge=0, le=1)
+
+
 class Answer(BaseModel):
     said: str = Field(max_length=40)
     agree: bool
@@ -395,6 +408,7 @@ class Goal(BaseModel):
     until: str = Field(pattern=r"^\d{4}-(0[1-9]|1[0-2])$")
     monthly: float = Field(0, allow_inf_nan=False)
     stocks: float = Field(allow_inf_nan=False)
+    bonds: float = Field(0, allow_inf_nan=False)
     counts: str = Field(max_length=20)
     saved: float = Field(0, allow_inf_nan=False)
     fee: float = Field(0, allow_inf_nan=False)
@@ -724,9 +738,10 @@ def will_it_last(
     saved: Annotated[float, Query(allow_inf_nan=False)] = 0,
     fee: Annotated[float, Query(allow_inf_nan=False)] = 0,
     tax: Annotated[float, Query(allow_inf_nan=False)] = 0,
+    bonds: Annotated[float, Query(allow_inf_nan=False)] = 0,
 ):
     """How long money would have lasted in the past. Nothing is saved."""
-    return lasting.view(counts, saved, spend, years, stocks, fee, tax)
+    return lasting.view(counts, saved, spend, years, stocks, fee, tax, bonds)
 
 
 @app.get("/api/portfolio/year")
@@ -1011,7 +1026,9 @@ def company_holders(symbol: Ticker):
 
 
 @app.get("/api/company/{symbol}/insiders")
-def company_insiders(symbol: Ticker):
+def company_insiders(symbol: Ticker, longer: bool = False):
+    if longer:
+        return insiders.insiders(symbol.upper(), insiders.LOOK_BACK * insiders.YEAR)
     return insiders.insiders(symbol.upper())
 
 
@@ -1159,13 +1176,14 @@ def list_strategies():
 
 @ttl_cache(3600)
 def _backtest(symbol: str, name: str, fee_pct: float) -> dict:
-    return strategy.run(market.daily(symbol, market.ALL_YEARS, True), name, fee_pct / 100)
+    prices = market.daily(symbol, market.ALL_YEARS, True)
+    return strategy.run(prices, name, fee_pct / 100, past.interest(prices.index))
 
 
 @ttl_cache(3600)
 def _saving(symbol: str, name: str, fee_pct: float, amount: float, fall: float) -> dict:
     adjusted, plain = (market.daily(symbol, market.ALL_YEARS, a) for a in (True, False))
-    return saving.run(adjusted, plain, name, fee_pct / 100, amount, fall)
+    return saving.run(adjusted, plain, name, fee_pct / 100, amount, fall, past.interest(adjusted.index))
 
 
 @app.post("/api/backtest")
@@ -1174,6 +1192,50 @@ def backtest(req: Backtest):
         if req.strategy in saving.RULES:
             return _saving(req.symbol.upper(), req.strategy, req.fee_pct, req.amount, req.fall)
         return _backtest(req.symbol.upper(), req.strategy, req.fee_pct)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+@app.get("/api/backtest/stocks")
+def backtest_stocks(which: Literal["spread", "mine"]):
+    return many.stocks(which)
+
+
+@ttl_cache(6 * 3600, maxsize=600)
+def _one_of_many(symbol: str, name: str, fee_pct: float, amount: float, fall: float) -> dict:
+    return many.one(symbol, name, fee_pct / 100, amount, fall)
+
+
+@app.post("/api/backtest/one")
+def backtest_one(req: Backtest):
+    """The page asks for one stock after another, so it can show how far it is and stop when it is left."""
+    try:
+        return _one_of_many(req.symbol.upper(), req.strategy, req.fee_pct, req.amount, req.fall)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+@ttl_cache(3600)
+def _mix(parts: tuple[tuple[str, float], ...], fee_pct: float) -> dict:
+    return blend.test(dict(parts), fee_pct / 100)
+
+
+@app.post("/api/backtest/mix")
+def backtest_mix(req: Mixture):
+    parts: dict[str, float] = {}
+    for part in req.parts:
+        symbol = part.symbol.upper().replace(".", "-")
+        parts[symbol] = parts.get(symbol, 0) + part.percent
+    try:
+        return _mix(tuple(parts.items()), req.fee_pct)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+@app.get("/api/backtest/mix/mine")
+def my_mix():
+    try:
+        return blend.mine()
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
 

@@ -6,6 +6,16 @@ import { dollars } from "./Owned";
 /** Cents say nothing about a sum years from now. */
 export const whole = (value: number) => `$${Math.round(value).toLocaleString("en-US")}`;
 
+/** As in "60% in stocks and 30% in bonds". */
+export const divided = ({ stocks, bonds }: { stocks: number; bonds: number }) =>
+  `${percent(stocks, 0)} in stocks${bonds > 0 ? ` and ${percent(bonds, 0)} in bonds` : ""}`;
+/** What to fill in for a source, in whole percents that never pass 100 together. */
+export function parts(source?: { stocks: number | null; bonds: number | null }) {
+  if (source?.stocks == null) return { stocks: undefined, bonds: undefined };
+  const stocks = Math.round(source.stocks);
+  return { stocks, bonds: Math.min(100 - stocks, Math.round(source.bonds ?? 0)) || undefined };
+}
+
 export const FEW = 5; // separate stretches of the past, under which the result is only a rough guide
 const STANDING = { ahead: "Ahead", even: "On track", behind: "Behind", there: "You have enough now", over: "Its month has come" };
 const CLOSE = 0.02; // of what was expected. A payment made early or late should not count as a difference either

@@ -103,7 +103,7 @@ def _bring_up_to_date(con: sqlite3.Connection) -> None:
     """Trades from before there were accounts all go into the first one. The first goals had no starting point."""
     newer = {"trades": {"account": "INTEGER NOT NULL DEFAULT 1", "source": "TEXT", "part": "REAL"}}
     newer["goals"] = {"noted": "TEXT", "began": "TEXT", "first": "REAL"}
-    newer["goals"] |= {"fee": "REAL NOT NULL DEFAULT 0", "tax": "REAL NOT NULL DEFAULT 0"}
+    newer["goals"] |= dict.fromkeys(("fee", "tax", "bonds"), "REAL NOT NULL DEFAULT 0")
     for table, columns in newer.items():
         there = {c[1] for c in con.execute(f"PRAGMA table_info({table})")}
         for name, kind in columns.items():

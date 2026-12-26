@@ -2,13 +2,15 @@ import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Change, Failed, Loading } from "../components/Bits";
 import { LineChart, type Series } from "../components/LineChart";
+import { ManyStocks } from "../components/ManyStocks";
 import { More } from "../components/More";
 import { SavingResults } from "../components/SavingResults";
+import { badYears, YearTable } from "../components/YearTable";
 import { type Backtest, request, type SavingTest, type Strategy, useApi } from "../lib/api";
 import { day, money, number, percent } from "../lib/format";
 import { PickTicker } from "../components/PickTicker";
 import { PractiseRule } from "../components/PractiseRule";
-import { PracticeHead } from "../components/PracticeHead";
+import { PracticeHead, TestKinds } from "../components/PracticeHead";
 
 const FIRST = "SPY";
 const dollars = (v: number) => `$${number(v, 0)}`;
@@ -57,7 +59,7 @@ function Results({ symbol, info, test, onward }: { symbol: string; info: Strateg
     ["Total return", (s) => percent(s.total_return, 1, true)],
     ["Return per year", (s) => percent(s.annual_return, 1, true)],
     ["Worst drop", (s) => percent(s.max_drawdown)],
-    ["Return for the risk (Sharpe)", (s) => number(s.sharpe)],
+    ["Return above cash for the risk (Sharpe)", (s) => number(s.sharpe)],
   ];
   return (
     <>
@@ -75,7 +77,10 @@ function Results({ symbol, info, test, onward }: { symbol: string; info: Strateg
           <p className="prose">
             The test used only settings picked from earlier years. {test.trades.length} trades
             {test.win_rate != null && `, ${percent(test.win_rate, 0)} made money`}. Each buy and sell cost{" "}
-            {percent(test.fee_pct, 2)}.
+            {percent(test.fee_pct, 2)}.{" "}
+            {test.interest == null
+              ? "Money outside the market earned nothing here, because the interest rates could not be loaded."
+              : `Money outside the market earned what US Treasury bills paid, ${percent(test.interest, 1)} a year.`}
           </p>
           <div className="scroll">
             <table className="ledger narrow">
@@ -97,6 +102,11 @@ function Results({ symbol, info, test, onward }: { symbol: string; info: Strateg
               </tbody>
             </table>
           </div>
+        </section>
+        <section>
+          <h2>Year by year</h2>
+          <p className="prose">{badYears(test.years, "the rule", `Holding ${symbol}`)}</p>
+          <YearTable years={test.years} names={{ rule: info.label, other: "Buy and hold" }} />
         </section>
         <section>
           <h2>Every trade</h2>
@@ -221,7 +231,9 @@ export function Tester() {
   }, []);
 
   // The address holds the test, so a link or the back button reproduces it.
-  const ready = params.get("strategy") ? params.toString() : null;
+  const own = new URLSearchParams(params);
+  own.delete("many"); // the same rule on other stocks, which does not change this test
+  const ready = own.get("strategy") ? own.toString() : null;
   useEffect(() => {
     if (!ready) return;
     const p = new URLSearchParams(ready);
@@ -262,6 +274,7 @@ export function Tester() {
       <PracticeHead part="test">
         See how a simple rule would have done over the past years, before you put real money behind it.
       </PracticeHead>
+      <TestKinds kind="rule" />
       <form
         className="filters"
         onSubmit={(e) => {
@@ -312,6 +325,18 @@ export function Tester() {
         ) : (
           <Results symbol={state.symbol!} info={shown} test={state.test!} onward={onward} />
         ))}
+      {shown && state.test!.strategy !== "monthly" && (
+        <ManyStocks
+          key={state.test!.strategy}
+          info={shown}
+          asked={{
+            strategy: state.test!.strategy,
+            fee_pct: state.test!.fee_pct,
+            amount: ("paid" in state.test! && state.test.amount) || 100,
+            fall: ("paid" in state.test! && state.test.fall) || 10,
+          }}
+        />
+      )}
     </>
   );
 }

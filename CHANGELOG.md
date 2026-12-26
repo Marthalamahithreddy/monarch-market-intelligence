@@ -14,6 +14,12 @@
   - **Practice:** the strategy tester uses the whole history of a stock.
 - **Every size of company:** beside S&P 500 and All US, the Market page now has All sizes, with about 1,000 companies worth under $50 million. Search and the watchlist know them too.
 - **Fees and tax in Goals and Will your money last:** type your funds' yearly fee and a tax rate, and every result counts them. Left empty, everything stays as it was.
+- **Bonds in Goals and Will your money last:** say how much of your money is in bonds, and it earns what US government bonds did since 1926. Before, it counted as cash, which made such plans look too weak. A bond fund you own fills in the box by itself. Goals you already have stay as they are until you edit them.
+- **Test a mix:** under Test an idea, see what a mix of stocks and funds would have become, such as 60% stocks and 40% bonds, or what you own. It shows the worst fall, every year, and whether putting it back in line each January helped.
+- **Waiting money earns interest in tests:** a rule that stays out of the market now earns what US Treasury bills paid, instead of nothing. Results of rules that wait are better than before. Practice accounts still pay no interest.
+- **Year by year:** every test now has a table of what the rule and holding made in each year, and how often the rule did better in the bad ones.
+- **Insider buying says more:** it lists sales that were not planned in advance, can look back three years, and explains that no purchase is the usual answer.
+- **Was it luck?** After testing a rule on one stock, try it on 30 companies from every sector, or on what you own or watch. MMI says in how many it beat holding, or buying every month.
 - **What if it falls** now includes the crash of 2000, which lasted two and a half years.
 - **Sectors for new companies:** about 70 newly listed companies were under Other. MMI now looks up what they do.
 - **Old Excel files:** the file reader takes .xls files as well.

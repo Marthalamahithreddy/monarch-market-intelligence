@@ -4,6 +4,7 @@ from contextlib import closing
 from datetime import date
 
 import numpy as np
+import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
 from test_portfolio import trade, world  # noqa: F401
@@ -15,10 +16,11 @@ client = TestClient(app)
 MONTHS = [f"{y}-{m:02d}" for y in range(1926, 2027) for m in range(1, 13)][6:-2]
 
 
-def century(stocks=None, cash=0.0, rise=0.0) -> past.Past:
+def century(stocks=None, cash=0.0, rise=0.0, bonds=0.0) -> past.Past:
     n = len(MONTHS)
     stocks = np.zeros(n) if stocks is None else np.broadcast_to(stocks, n)
-    return past.Past(MONTHS, stocks, np.full(n, cash), 100 * (1 + rise) ** np.arange(n + 1))
+    held = np.array(np.broadcast_to(bonds, n), dtype=float)
+    return past.Past(MONTHS, stocks, np.full(n, cash), 100 * (1 + rise) ** np.arange(n + 1), held)
 
 
 @pytest.fixture
@@ -301,3 +303,102 @@ def test_fees_and_tax_are_kept_with_the_goal(world, known):  # noqa: F811
     assert client.put(f"/api/portfolio/goals/{one['id']}", json=goal(fee=0.2, tax=0)).status_code == 204
     for bad in ({"fee": 6}, {"fee": -1}, {"tax": 61}, {"tax": -1}):
         assert client.post("/api/portfolio/goals", json=goal(**bad)).status_code == 422
+
+
+def test_what_a_bond_makes_from_one_rate_to_the_next():
+    made = past.bond_returns(pd.Series([4.0, 4.0, 5.0, 3.0]))
+    assert made.iloc[0] == pytest.approx(0.04 / 12, abs=2e-5)  # nothing changed, so it is one month of its rate
+    # Ten years left but a month, at the new rate: 119 months of 2% twice a year, and the price of 1 at the end.
+    left = 2 * (10 - 1 / 12)
+    price = 0.04 / 0.05 * (1 - 1.025**-left) + 1.025**-left
+    assert made.iloc[1] == pytest.approx(price + 0.04 / 12 - 1) and made.iloc[1] < -0.07 and made.iloc[2] > 0.15
+
+
+def rate(days, value):
+    return lambda symbol, years, _: pd.DataFrame({"Close": np.full(len(days), float(value))}, days)
+
+
+def test_the_bond_returns_agree_with_published_ones(monkeypatch):
+    """Aswath Damodaran of New York University works out the same bond from the rate on each year's last day."""
+    monkeypatch.setattr(market, "daily", rate(pd.bdate_range("2026-01-01", "2026-03-31"), 4.2))
+    made = past.bonds()
+    assert str(made.index[0]) == "1926-02" and str(made.index[-1]) == "2026-03" and made.notna().all()
+    year = (1 + made).groupby(made.index.year).prod() - 1
+    published = {1931: -0.0256, 1932: 0.0879, 1969: -0.0501, 1982: 0.3281, 1995: 0.2348, 2008: 0.2010, 2022: -0.1783}
+    for y, r in published.items():
+        assert year[y] == pytest.approx(r, abs=0.055), y
+    # No false gain where the two old rates meet, in April and May 1953.
+    assert made["1953-04"] < 0 and made["1953-05"] < 0
+
+
+def test_without_the_newest_rates_the_bonds_end_earlier(monkeypatch):
+    def fails(*_):
+        raise market.DataUnavailable("no")
+
+    months = pd.period_range("1926-07", "2026-10", freq="M").astype(str)
+    monkeypatch.setattr(past, "returns", lambda: {m: [1.0, 0.2] for m in months})
+    monkeypatch.setattr(inflation, "months", lambda: {"1926-01": 10.0, "2026-10": 300.0})
+    monkeypatch.setattr(market, "daily", fails)
+    past.past.clear()
+    known = past.past()
+    assert known.months[-1] == "2026-10" and known.with_bonds().months[-1] == "2025-12"
+    assert len(goals.Plans(60, known).grown) == len(known.months) + 1  # nothing changes for a plan without bonds
+    assert len(goals.Plans(60, known, bonds=30).grown) == len(known.with_bonds().months) + 1
+    past.past.clear()
+    monkeypatch.setattr(market, "daily", rate(pd.bdate_range("2026-02-02", "2026-10-30"), 4.2))  # January is missing
+    assert past.past().with_bonds().months[-1] == "2025-12"
+    past.past.clear()
+
+
+def test_stocks_bonds_and_cash_are_mixed_every_month(known):
+    rng = np.random.default_rng(4)
+    known(century(rng.normal(0.008, 0.045, len(MONTHS)), 0.002, 0.002, rng.normal(0.004, 0.015, len(MONTHS))))
+    of = past.past()
+    once, _ = goals.Plans(50, bonds=30, fee=0.6).of(120)
+    money = np.prod((1 + 0.5 * of.stocks[7:127] + 0.3 * of.bonds[7:127] + 0.2 * of.cash[7:127]) * 0.994 ** (1 / 12))
+    assert once[7] == pytest.approx(money * of.prices[7] / of.prices[127])
+    one = goals.outcome(60_000, 120, 200, 10_000, 50, bonds=0)
+    assert one == goals.outcome(60_000, 120, 200, 10_000, 50)
+
+
+def test_bonds_are_kept_with_the_goal_and_checked(world, known):  # noqa: F811
+    known(century(0.01, 0.0, bonds=0.005))
+    client.post("/api/portfolio/goals", json=goal(stocks=50, bonds=30))
+    client.post("/api/portfolio/goals", json=goal(name="Boat", stocks=50))
+    one, two = client.get("/api/portfolio/goals").json()["goals"]
+    assert (one["bonds"], two["bonds"]) == (30, 0) and one["result"]["middle"] > two["result"]["middle"]
+    for bad in ({"stocks": 60, "bonds": 41}, {"bonds": -1}, {"bonds": 101}):
+        assert client.post("/api/portfolio/goals", json=goal(**bad)).status_code == 422
+    asked = {"spend": 1_000, "years": 20, "stocks": 50, "saved": 300_000}
+    more, less = (client.get("/api/portfolio/lasting", params=asked | {"bonds": b}).json() for b in (50, 0))
+    assert more["bonds"] == 50 and more["middle"] > less["middle"]
+    assert client.get("/api/portfolio/lasting", params=asked | {"bonds": 51}).status_code == 422
+
+
+@pytest.mark.parametrize(
+    ("name", "kind"),
+    [
+        ("Vanguard Total Bond Market Index Fund ETF Shares", "bond"),
+        ("iShares 20+ Year Treasury Bond ETF", "bond"),
+        ("iShares iBonds Dec 2028 Term Corporate ETF", "bond"),
+        ("SPDR Bloomberg 1-3 Month T-Bill ETF", "cash"),
+        ("iShares 0-3 Month Treasury Bond ETF", "cash"),
+        ("Vanguard Treasury Money Market Fund", "cash"),
+        ("ProShares UltraShort 20+ Year Treasury", "fund"),
+        ("Direxion Daily 20+ Year Treasury Bull 3X Shares", "fund"),
+        ("Vanguard S&P 500 ETF", "fund"),
+        ("Schwab U.S. Dividend Equity ETF", "fund"),
+    ],
+)
+def test_a_bond_fund_is_told_by_its_name(name, kind):
+    assert accounts.fund_kind(name) == kind
+
+
+def test_what_you_own_fills_in_stocks_and_bonds(monkeypatch, world, known):  # noqa: F811
+    rows = [("fund", "Vanguard Total Bond Market", 30.0), ("fund", "Vanguard S&P 500 ETF", 50.0), ("stock", "A", 10.0)]
+    held = [{"group": g, "name": n, "symbol": n, "value": v} for g, n, v in rows]
+    monkeypatch.setattr(portfolio, "overview", lambda *_: {"complete": True, "holdings": held})
+    own.add({"kind": "cash", "name": "Savings", "value": 10.0, "day": date(2026, 1, 2), "account": 1})
+    source = goals._source("all", "Everything")
+    assert (source["value"], source["stocks"], source["bonds"]) == (100, pytest.approx(60), pytest.approx(30))
+    assert {x["group"] for x in accounts.whole("all")} == {"fund", "stock", "cash"}  # elsewhere it is still a fund

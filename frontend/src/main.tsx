@@ -31,6 +31,7 @@ const Settings = lazy(() => import("./settings/Settings").then((m) => ({ default
 const Alerts = site ? GetApp : lazy(() => import("./pages/Alerts").then((m) => ({ default: m.Alerts })));
 const Portfolio = site ? GetApp : lazy(() => import("./pages/Portfolio").then((m) => ({ default: m.Portfolio })));
 const Practice = site ? GetApp : lazy(() => import("./pages/Practice").then((m) => ({ default: m.Practice })));
+const Mix = site ? GetApp : lazy(() => import("./pages/Mix").then((m) => ({ default: m.Mix })));
 const Rules = site ? GetApp : lazy(() => import("./pages/Rules").then((m) => ({ default: m.Rules })));
 const Status = site ? GetApp : lazy(() => import("./pages/Status").then((m) => ({ default: m.Status })));
 const Tester = site ? GetApp : lazy(() => import("./pages/Tester").then((m) => ({ default: m.Tester })));
@@ -105,6 +106,7 @@ function App() {
                 <Route path="/practice" element={<Practice />} />
                 <Route path="/practice/rules" element={<Rules />} />
                 <Route path="/practice/test" element={<Tester />} />
+                <Route path="/practice/mix" element={<Mix />} />
                 {/* Their addresses until v1.6, for bookmarks. */}
                 <Route path="/portfolio/practice" element={<Moved to="/practice" />} />
                 <Route path="/changes" element={<Changes />} />

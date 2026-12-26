@@ -305,8 +305,9 @@ export type Goal = {
   /** A month, as in 2032-06 */
   until: string;
   monthly: number;
-  /** Percent. The rest counts as cash */
+  /** Percent. What is neither counts as cash */
   stocks: number;
+  bonds: number;
   /** "typed", "all" or the number of an account */
   counts: string;
   saved: number;
@@ -346,7 +347,7 @@ export type Goal = {
 export type CheckedGoal = Omit<Goal, "result"> & { result: Omit<NonNullable<Goal["result"]>, "curve"> | null };
 export type Goals = {
   goals: Goal[];
-  sources: { counts: string; name: string; value: number | null; stocks: number | null }[];
+  sources: { counts: string; name: string; value: number | null; stocks: number | null; bonds: number | null }[];
   /** More than one goal counts the same money. */
   twice: boolean;
   safe: number;
@@ -364,6 +365,7 @@ export type Lasting = {
   tax: number;
   years: number;
   stocks: number;
+  bonds: number;
   /** Percent of past starts that `spend` and `have` are for */
   safe: number;
   first: string;
@@ -499,20 +501,23 @@ export type Holders = {
   holders: { name: string; part: number; change: number | null; date: string }[];
   date: string | null;
 };
+export type InsiderTrade = {
+  id: string;
+  name: string;
+  role: string;
+  days: string[];
+  shares: number;
+  price: number;
+  value: number;
+  filed: string;
+  planned: boolean;
+  url: string;
+};
 export type Insiders = {
   since: string;
-  buys: {
-    id: string;
-    name: string;
-    role: string;
-    days: string[];
-    shares: number;
-    price: number;
-    value: number;
-    filed: string;
-    planned: boolean;
-    url: string;
-  }[];
+  buys: InsiderTrade[];
+  /** Without a plan set in advance. Missing in the website's saved figures. */
+  sales?: InsiderTrade[];
   buyers: number;
   bought: number;
   sellers: number;
@@ -911,9 +916,14 @@ export type Status = {
 /** `saves` marks the rules that put money in every month. The others have settings that the test picks. */
 export type Strategy = { label: string; rule: string; saves?: boolean; settings?: number[]; setting_label?: string };
 type Saved = { value: number; gain: number; lowest: number; buys: number; waiting: number };
+/** What a rule and what it is compared with gained in one calendar year, in percent. */
+type YearPair = { year: number; rule: number | null; other: number | null };
 export type SavingTest = {
   strategy: "monthly" | "fall";
   fee_pct: number;
+  /** Percent a year on waiting money. Null if the rates could not be had. */
+  interest: number | null;
+  years: YearPair[];
   amount: number;
   fall: number | null;
   paid: number;
@@ -929,9 +939,25 @@ export type Stats = {
   max_drawdown: number;
   sharpe: number;
 };
+type MixLine = { value: number; annual_return: number; fall: number; high: string; low: string; back: string | null };
+type MixLines<T> = { mix: T; alone: T; fund: T };
+export type MixTest = MixLines<MixLine> & {
+  parts: { symbol: string; percent: number; now: number }[];
+  cash: number;
+  interest: number | null;
+  /** The part, or the fund, whose prices begin last. */
+  youngest: string;
+  fee_pct: number;
+  years: (MixLines<number> & { year: number })[];
+  curve: (MixLines<number> & { date: string })[];
+};
+
 export type Backtest = {
   strategy: string;
   fee_pct: number;
+  /** Percent a year on money outside the market. Null if the rates could not be had. */
+  interest: number | null;
+  years: YearPair[];
   result: Stats;
   hold: Stats;
   win_rate: number | null;

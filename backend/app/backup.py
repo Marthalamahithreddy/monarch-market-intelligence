@@ -47,6 +47,7 @@ COUNTS |= {"price_alerts": "watchlist.db", "goals": "portfolio.db"}
 # Columns that older copies lack: from before v1.6 and v2.0, and from the first days of goals. The app adds them.
 NEWER = {("trades", "account"), ("trades", "source"), ("trades", "part")}
 NEWER |= {("goals", "noted"), ("goals", "began"), ("goals", "first"), ("goals", "fee"), ("goals", "tax")}
+NEWER |= {("goals", "bonds")}
 _lock = threading.RLock()
 
 
@@ -244,7 +245,7 @@ CREATE TABLE accounts (id, name, owner, retirement);
 CREATE TABLE moves (id, symbol, day, shares, source, target);
 CREATE TABLE own (id, account, kind, name, value, day);
 CREATE TABLE mix (kind, percent);
-CREATE TABLE goals (id, name, amount, until, monthly, stocks, counts, saved, noted, began, first, fee, tax);
+CREATE TABLE goals (id, name, amount, until, monthly, stocks, counts, saved, noted, began, first, fee, tax, bonds);
 CREATE TABLE regular (id, symbol, account, amount, every, since, done);
 CREATE TABLE notes (symbol, text, written);
 CREATE TABLE conditions (id, symbol, kind, value, met_since, known);

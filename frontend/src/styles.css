@@ -269,6 +269,36 @@ button.quiet {
   color: var(--ink);
 }
 
+.test-kinds {
+  justify-self: start;
+  margin-bottom: 1.25rem;
+}
+.blend {
+  display: grid;
+  gap: 0.875rem;
+  margin-top: 1.25rem;
+}
+.filters.blend-row {
+  grid-template-columns: minmax(0, 18rem) 7rem auto;
+  justify-content: start;
+}
+.blend + .notice {
+  margin-top: 1rem;
+}
+@media (max-width: 30rem) {
+  .filters.blend-row {
+    grid-template-columns: minmax(0, 1fr) 5rem auto;
+    gap: 0.5rem;
+  }
+}
+.insider-trades .scroll ~ :is(.prose, .actions, details),
+.insider-trades details + .actions {
+  margin-top: 0.875rem;
+}
+.many > :is(.segments, .actions) ~ .prose {
+  margin-top: 0.875rem;
+}
+
 .hidden {
   position: absolute;
   width: 1px;

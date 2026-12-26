@@ -191,7 +191,10 @@ export function Company() {
   const symbol = (useParams().symbol ?? "").toUpperCase();
   const { data, error, reload } = useApi<Profile>(`/company/${encodeURIComponent(symbol)}`);
   const { data: normal } = useApi<Normal>(data ? `/company/${symbol}/normal` : null);
-  const insiders = useApi<Insiders>(data && !data.fund ? `/company/${symbol}/insiders` : null);
+  /** The company whose insiders were asked for over a longer time. */
+  const [longerFor, setLongerFor] = useState<string | null>(null);
+  const longer = longerFor === symbol;
+  const insiders = useApi<Insiders>(data && !data.fund ? `/company/${symbol}/insiders${longer ? "?longer=true" : ""}` : null);
   useEffect(() => {
     document.title = `${data?.name ?? symbol} | MMI`;
     if (data) remember({ symbol, name: data.name });
@@ -261,7 +264,7 @@ export function Company() {
       <Drivers symbol={symbol} />
       <AfterEarnings symbol={symbol} />
       <Dividends symbol={symbol} profile={data} />
-      {!data.fund && <InsiderBuying {...insiders} />}
+      {!data.fund && <InsiderBuying {...insiders} longer={longer} onLonger={() => setLongerFor(longer ? null : symbol)} />}
       {!data.fund && <Holders symbol={symbol} />}
       <Reason symbol={symbol} heading={<h2 data-part="Your reason">Your reason to own it <Help id="your-reason" /></h2>} />
       {data.news.length > 0 && (

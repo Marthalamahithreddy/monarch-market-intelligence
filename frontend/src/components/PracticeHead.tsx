@@ -10,20 +10,32 @@ const PARTS = {
 };
 type Part = keyof typeof PARTS;
 
+/** Testing one rule on one stock, or a whole mix. */
+export function TestKinds({ kind }: { kind: "rule" | "mix" }) {
+  return (
+    <nav className="segments test-kinds" aria-label="What to test" style={{ "--n": 2, "--i": kind === "rule" ? 0 : 1 } as CSSProperties}>
+      <NavLink to="/practice/test" end>
+        A rule
+      </NavLink>
+      <NavLink to="/practice/mix">A mix</NavLink>
+    </nav>
+  );
+}
+
 /** The top of each part of the Practice page: own trades, practised rules, and testing a rule on the past. */
-export function PracticeHead({ part, children }: { part: Part; children: ReactNode }) {
+export function PracticeHead({ part, help, children }: { part: Part; help?: string; children: ReactNode }) {
   const asking = useRulesWaiting();
   return (
     <header className="page-head">
       <div className="chart-head">
         <h1>
-          Practice {part !== "test" && <span className="sure not">pretend money</span>} <Help id={PARTS[part].help} />
+          Practice {part !== "test" && <span className="sure not">pretend money</span>} <Help id={help ?? PARTS[part].help} />
         </h1>
         <nav className="segments" aria-label="Practice" style={{ "--n": 3, "--i": Object.keys(PARTS).indexOf(part) } as CSSProperties}>
-          {Object.values(PARTS).map(({ to, name }) => (
-            <NavLink key={to} to={to} end>
+          {Object.entries(PARTS).map(([key, { to, name }]) => (
+            <Link key={to} to={to} aria-current={key === part ? "page" : undefined}>
               {name}
-            </NavLink>
+            </Link>
           ))}
         </nav>
       </div>

@@ -19,8 +19,8 @@ LARGEST = 1e9
 class Living:
     """Taking $1 of today's money out at the start of every month, with one way of dividing the rest."""
 
-    def __init__(self, stocks: float, known: past.Past | None = None, fee: float = 0.0):
-        plans = goals.Plans(stocks, known, fee)
+    def __init__(self, stocks: float, known: past.Past | None = None, fee: float = 0.0, bonds: float = 0.0):
+        plans = goals.Plans(stocks, known, fee, bonds)
         self.real = plans.grown / plans.prices  # growth beyond rising prices
         self.taken = np.r_[0.0, np.cumsum(1 / self.real[:-1])]  # units sold for $1 a month
 
@@ -46,10 +46,12 @@ class Living:
         return np.minimum(np.searchsorted(self.taken, enough, side="right") - 1 - s, months)
 
 
-def outcome(have: float, spend: float, years: int, stocks: float, fee: float = 0.0, tax: float = 0.0) -> dict:
+def outcome(
+    have: float, spend: float, years: int, stocks: float, fee: float = 0.0, tax: float = 0.0, bonds: float = 0.0
+) -> dict:
     """`spend` is what is left to live from. `tax` is the percent of what is taken out that goes to tax."""
     known = past.past()
-    living, months = Living(stocks, known, fee), 12 * years
+    living, months = Living(stocks, known, fee, bonds), 12 * years
     kept = 1 - tax / 100
     taken = spend / kept
     need, lasted = living.need(months), living.lasted(have, taken, months)
@@ -82,7 +84,14 @@ def outcome(have: float, spend: float, years: int, stocks: float, fee: float = 0
 
 
 def view(
-    counts: str, saved: float, spend: float, years: int, stocks: float, fee: float = 0.0, tax: float = 0.0
+    counts: str,
+    saved: float,
+    spend: float,
+    years: int,
+    stocks: float,
+    fee: float = 0.0,
+    tax: float = 0.0,
+    bonds: float = 0.0,
 ) -> dict:
     """`counts` says what there is, as for a goal: a figure that is typed in, everything or one account."""
     if counts == goals.TYPED:
@@ -98,9 +107,9 @@ def view(
         raise BadTrade("What you take out must be more than zero.")
     if not 1 <= years <= LONGEST:
         raise BadTrade(f"Choose from 1 to {LONGEST} years.")
-    if not 0 <= stocks <= 100:
-        raise BadTrade("The part in stocks must be between 0 and 100 percent.")
+    goals.check_parts(stocks, bonds)
     goals.check_costs(fee, tax)
     known = past.past().months
-    out = {"now": have, "spending": spend, "years": years, "stocks": stocks, "safe": SAFE, "fee": fee, "tax": tax}
-    return out | {"first": known[0], "last": known[-1]} | outcome(have, spend, years, stocks, fee, tax)
+    out = {"now": have, "spending": spend, "years": years, "stocks": stocks, "safe": SAFE}
+    out |= {"bonds": bonds, "fee": fee, "tax": tax}
+    return out | {"first": known[0], "last": known[-1]} | outcome(have, spend, years, stocks, fee, tax, bonds)

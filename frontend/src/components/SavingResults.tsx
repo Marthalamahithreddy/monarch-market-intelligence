@@ -4,6 +4,7 @@ import { day, money, percent } from "../lib/format";
 import { LineChart, type Series } from "./LineChart";
 import { More } from "./More";
 import { dollars } from "./Owned";
+import { badYears, YearTable } from "./YearTable";
 
 const years = (t: SavingTest) =>
   Math.round((Date.parse(t.curve.at(-1)!.date) - Date.parse(t.curve[0].date)) / (365.25 * 864e5));
@@ -66,7 +67,10 @@ export function SavingResults({ symbol, test, onward }: { symbol: string; test: 
       <More>
         <p className="fine">
           From {day(test.curve[0].date)} to {day(test.curve.at(-1)!.date)}, with dividends put back in, before tax. Each buy cost{" "}
-          {percent(test.fee_pct, 2)}. Money that is waiting earns nothing.
+          {percent(test.fee_pct, 2)}. {!monthly &&
+            (test.interest == null
+              ? "Waiting money earned nothing here, because the interest rates could not be loaded."
+              : `Waiting money earned what US Treasury bills paid, ${percent(test.interest, 1)} a year.`)}
         </p>
         <div className="scroll">
           <table className="ledger narrow">
@@ -88,6 +92,12 @@ export function SavingResults({ symbol, test, onward }: { symbol: string; test: 
             </tbody>
           </table>
         </div>
+        <h3>Year by year</h3>
+        <p className="prose">
+          What the money itself gained. New money that arrives does not count as a gain.
+          {!monthly && ` ${badYears(test.years, "waiting", "Buying every month")}`}
+        </p>
+        <YearTable years={test.years} names={{ rule: mine, other }} />
         {!monthly && (
           <>
             <h3>Other sizes of fall</h3>

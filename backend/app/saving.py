@@ -2,13 +2,13 @@
 
 * The same money arrives on the first trading day of every month, whichever rule is used.
 * A fall is measured to the close of the day before, and the purchase is made at the next day's open.
-* Nothing is ever sold, and money that is waiting earns nothing.
+* Nothing is ever sold. Money that is waiting earns interest when that is given, and nothing otherwise.
 """
 
 import numpy as np
 import pandas as pd
 
-from . import market
+from . import market, past, strategy
 
 YEAR = 252  # trading days. A fall is measured from the highest close of this many.
 SIZES = [5, 10, 15, 20, 30]
@@ -33,11 +33,18 @@ def fallen(close: pd.Series, fall: float) -> np.ndarray:
     return below.shift(fill_value=False).to_numpy()
 
 
-def save(df: pd.DataFrame, paydays: np.ndarray, buy: np.ndarray, amount: float, fee: float) -> dict:
-    """Follow one rule day by day. `buy` says on which days waiting money may be spent."""
+def save(
+    df: pd.DataFrame, paydays: np.ndarray, buy: np.ndarray, amount: float, fee: float, interest: pd.Series | None = None
+) -> dict:
+    """Follow one rule day by day. `buy` says on which days waiting money may be spent.
+
+    `interest` is what $1 that waits earned since the day before.
+    """
+    earned = np.zeros(len(df)) if interest is None else interest[df.index].to_numpy()
     cash = shares = 0.0
     value, spent, idle = np.empty(len(df)), np.zeros(len(df)), np.empty(len(df))
     for i, (opened, close) in enumerate(df[["Open", "Close"]].to_numpy()):
+        cash *= 1 + earned[i]
         if paydays[i]:
             cash += amount
         if cash and buy[i]:
@@ -72,10 +79,38 @@ def daily_growth(adjusted: pd.DataFrame, plain: pd.DataFrame, rule: str, fee: fl
     adjusted, plain, first, paydays = _tested(adjusted, plain)
     buy = paydays if rule == "monthly" else fallen(plain["Close"], fall)[first:]
     value = save(adjusted.iloc[first:], paydays, buy, 1.0, fee)["value"]
-    return pd.Series(value / (np.r_[0.0, value[:-1]] + paydays), index=adjusted.index[first:])
+    return pd.Series(_growth(value, paydays), index=adjusted.index[first:])
 
 
-def run(adjusted: pd.DataFrame, plain: pd.DataFrame, rule: str, fee: float, amount: float, fall: float) -> dict:
+def _growth(value: np.ndarray, arrived: np.ndarray) -> np.ndarray:
+    return value / (np.r_[0.0, value[:-1]] + arrived)
+
+
+def against_monthly(
+    adjusted: pd.DataFrame,
+    plain: pd.DataFrame,
+    fee: float,
+    amount: float,
+    fall: float,
+    interest: pd.Series | None = None,
+) -> dict:
+    """What waiting for a fall and buying every month ended with, and since when."""
+    adjusted, plain, first, paydays = _tested(adjusted, plain)
+    df = adjusted.iloc[first:]
+    waited = save(df, paydays, fallen(plain["Close"], fall)[first:], amount, fee, interest)
+    every = save(df, paydays, paydays, amount, fee)
+    return {"since": df.index[0], "rule": float(waited["value"][-1]), "other": float(every["value"][-1])}
+
+
+def run(
+    adjusted: pd.DataFrame,
+    plain: pd.DataFrame,
+    rule: str,
+    fee: float,
+    amount: float,
+    fall: float,
+    interest: pd.Series | None = None,
+) -> dict:
     """`adjusted` has dividends put back in, for the results. `plain` has the prices people saw, for the falls."""
     adjusted, plain, first, paydays = _tested(adjusted, plain)
     df, seen = adjusted.iloc[first:], plain.iloc[first:]
@@ -83,19 +118,21 @@ def run(adjusted: pd.DataFrame, plain: pd.DataFrame, rule: str, fee: float, amou
     total = float(paid[-1])
 
     def waited(size: float) -> dict:
-        return save(df, paydays, fallen(plain["Close"], size)[first:], amount, fee)
+        return save(df, paydays, fallen(plain["Close"], size)[first:], amount, fee, interest)
 
     every = save(df, paydays, paydays, amount, fee)
     monthly = _summary(every["value"], paid, int(paydays.sum()))
     if rule == "monthly":
         mine, result = every, monthly
         other = total / (df["Open"].iloc[0] * (1 + fee)) * df["Close"].to_numpy()
+        arrived = np.r_[total, np.zeros(len(df) - 1)]
         against = _summary(other, np.full(len(df), total), 1)
         sizes = []
     else:
         mine = waited(fall)
         result = _summary(mine["value"], paid, int((mine["spent"] > 0).sum()), float(mine["idle"][-1]))
         other, against = every["value"], monthly
+        arrived = paydays * amount
         sizes = []
         for size in sorted({*SIZES, fall}):
             tried = waited(size)
@@ -107,12 +144,14 @@ def run(adjusted: pd.DataFrame, plain: pd.DataFrame, rule: str, fee: float, amou
                     "waiting": round(float(tried["idle"][-1]), 2),
                 }
             )
+    grown = {"rule": _growth(mine["value"], paydays * amount), "other": _growth(other, arrived)}
     shown = df.index.isin(market.days_to_draw(pd.Series(mine["value"], df.index), df.index[mine["spent"] > 0]))
     dates = [d.date().isoformat() for d in df.index]
     return {
         "strategy": rule,
         "fee_pct": fee * 100,
         "amount": amount,
+        "interest": past.a_year(None if interest is None else interest[df.index]),
         "fall": fall if rule == "fall" else None,
         "paid": total,
         "result": result,
@@ -127,4 +166,5 @@ def run(adjusted: pd.DataFrame, plain: pd.DataFrame, rule: str, fee: float, amou
             for i in np.flatnonzero(mine["spent"])
         ],
         "sizes": sizes,
+        "years": strategy.by_year(pd.DataFrame(grown, df.index).cumprod()),
     }

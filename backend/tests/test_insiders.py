@@ -1,7 +1,8 @@
 import pandas as pd
 import pytest
+from fastapi.testclient import TestClient
 
-from app import alerts, insiders, market
+from app import alerts, insiders, main, market
 
 
 def form(trades: str, owners: str = "", planned: str = "0", footnotes: str = "") -> str:
@@ -168,3 +169,38 @@ def test_a_source_that_fails_is_not_shown_as_no_purchases(monkeypatch, tmp_path)
     monkeypatch.setattr(insiders, "_download", broken)
     with pytest.raises(market.DataUnavailable):
         insiders.insiders("FAIL1")
+
+
+def test_sales_without_a_plan_are_listed_like_purchases():
+    first = filing(
+        "a", [trade(code="S", shares=10.0, after=5.0), trade(code="S", day="2026-06-03", shares=30.0, price=60.0)]
+    )
+    both = filing("b", [trade(), trade(code="S", after=1.0)], cik="2", filed="2026-06-09")
+    planned = filing("c", [trade(code="S", after=2.0)], cik="3", planned=True)
+    out = total(first, both, planned)
+    assert [(s["id"], s["shares"], s["value"]) for s in out["sales"]] == [("a", 40, 2300), ("b", 100, 5000)]
+    assert (out["sellers"], out["sold"]) == (2, 7300) and [b["id"] for b in out["buys"]] == ["b"]
+
+
+def test_looking_back_further_asks_for_the_older_filings_too(monkeypatch):
+    import edgar
+
+    asked = []
+
+    class Company:
+        cik = 1
+
+        def __init__(self, symbol):
+            pass
+
+        def get_filings(self, form, trigger_full_load):
+            asked.append(trigger_full_load)
+            return []
+
+    monkeypatch.setattr(edgar, "Company", Company)
+    monkeypatch.setattr(insiders, "sec_identity", lambda: "Test test@example.org")
+    insiders.insiders.clear()
+    client = TestClient(main.app)
+    year, longer = (client.get(f"/api/company/ZZZ/insiders{q}").json() for q in ("", "?longer=true"))
+    assert asked == [False, True] and longer["since"][:4] == str(int(year["since"][:4]) - 2)
+    insiders.insiders.clear()

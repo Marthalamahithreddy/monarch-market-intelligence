@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from app import saving
+from app import past, saving
 
 FEE = 0.001
 
@@ -82,3 +82,46 @@ def test_every_dollar_is_spent_or_waiting(bars):
 def test_short_history_is_refused(bars):
     with pytest.raises(ValueError, match="3 years"):
         saving.run(bars.iloc[:500], bars.iloc[:500], "monthly", 0, 100, 10)
+
+
+def test_waiting_money_earns_interest_and_spent_money_does_not():
+    price = np.full(900, 100.0)
+    price[600:] = 90
+    bars = flat(price)
+    earned = pd.Series(0.0001, bars.index)
+    out = saving.run(bars, bars, "fall", 0, 100, 10, earned)
+    first = next(i for i in range(saving.YEAR, 900) if bars.index[i].month != bars.index[i - 1].month)
+    cash = 0.0
+    for i in range(first, 602):  # by hand, up to the first purchase
+        cash *= 1.0001
+        cash += 100 * (i == first or bars.index[i].month != bars.index[i - 1].month)
+    assert out["buys"][0]["spent"] == pytest.approx(cash, abs=0.01)
+    assert out["against"]["value"] == saving.run(bars, bars, "fall", 0, 100, 10)["against"]["value"]
+    assert out["interest"] == pytest.approx((1.0001 ** (5 / 7 * 365.25) - 1) * 100, abs=0.02)
+
+
+def test_interest_follows_the_months(monkeypatch):
+    monkeypatch.setattr(past, "returns", lambda: {"2026-01": [9.0, 0.31], "2026-02": [9.0, 0.0], "2026-03": [9.0, 0.2]})
+    days = pd.DatetimeIndex(["2026-01-15", "2026-01-31", "2026-02-10", "2026-03-31", "2026-05-31"])
+    got = past.interest(days)
+    assert list(got) == pytest.approx(
+        [0, 1.0031 ** (16 / 31) - 1, 0, 0.002, 1.002**2 - 1]
+    )  # later months: the latest rate
+    assert past.a_year(got) == pytest.approx((np.prod(1 + got) ** (365.25 / 136) - 1) * 100, abs=0.01)
+
+    def fails():
+        raise OSError("no network")
+
+    monkeypatch.setattr(past, "returns", fails)
+    assert past.interest(days) is None and past.a_year(None) is None
+
+
+def test_new_money_is_not_a_gain_in_the_years(bars):
+    still = flat([50] * 900)
+    out = saving.run(still, still, "fall", 0, 100, 10)
+    assert all(y["rule"] == y["other"] == 0 for y in out["years"])
+    out = saving.run(bars, bars, "monthly", 0, 100, 10)
+    held = bars["Close"].groupby(bars.index.year).last().pct_change() * 100
+    whole = [y for y in out["years"] if y["year"] > out["years"][0]["year"]]
+    assert whole and all(y["other"] == pytest.approx(held[y["year"]], abs=0.01) for y in whole)
+    assert all(y["rule"] == pytest.approx(y["other"], abs=2) for y in whole)  # the same shares, all year

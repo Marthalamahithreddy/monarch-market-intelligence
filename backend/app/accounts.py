@@ -5,6 +5,7 @@ A "scope" says which accounts to show: "all", an account's number, or "person:" 
 
 import logging
 import math
+import re
 from collections import Counter
 from contextlib import closing
 from datetime import date, datetime
@@ -226,10 +227,32 @@ def large(holdings: list[dict], things: list[dict]) -> list[dict]:
     return sorted((f for f in out if f["weight"] >= LARGE[f["group"]]), key=lambda f: -f["weight"])
 
 
-def whole(scope: str) -> list[dict] | None:
-    """`split` for a scope on its own. None while a price is missing."""
+def whole(scope: str, bond_funds: bool = False) -> list[dict] | None:
+    """`split` for a scope on its own. None while a price is missing.
+
+    With `bond_funds`, funds of bonds count as bonds, and funds of Treasury bills and the like as cash.
+    """
     out = portfolio.overview(portfolio.work_out(trades(scope)))
-    return split(out["holdings"], own.saved(within(scope))) if out["complete"] else None
+    if not out["complete"]:
+        return None
+    holdings = out["holdings"]
+    if bond_funds:
+        holdings = [h | {"group": fund_kind(h["name"])} if h["group"] == "fund" else h for h in holdings]
+    return split(holdings, own.saved(within(scope)))
+
+
+# What a fund holds, by its name. One that bets on a fall, or with borrowed money, moves unlike what it is named after.
+BETS = re.compile(r"ultrashort|ultrapro|\b(?:bull|bear|inverse|short (?:\d|high))\b|\d(?:\.\d+)?x\b", re.IGNORECASE)
+NEAR_CASH = re.compile(r"\bt-?bills?\b|\bmoney market\b|\bultra[- ]short\b|\b0-[13] (?:month|year)\b", re.IGNORECASE)
+BONDS = re.compile(
+    r"\bi?bonds?\b|\btreasur(?:y|ies)\b|\bfixed[- ]income\b|\bmuni(?:cipals?)?\b|\baggregate\b", re.IGNORECASE
+)
+
+
+def fund_kind(name: str) -> str:
+    if BETS.search(name):
+        return "fund"
+    return "cash" if NEAR_CASH.search(name) else "bond" if BONDS.search(name) else "fund"
 
 
 def view(scope: str = "all", against: str = "sp500", real: bool = False) -> dict:

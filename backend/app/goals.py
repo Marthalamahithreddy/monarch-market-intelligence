@@ -19,11 +19,11 @@ LARGEST = 1e9
 SAFE = 80  # percent of past starts from which a plan counts as fairly safe, and as ahead
 EVEN = 50  # and as on track
 POINTS = 60  # on the chart, about
-TYPED_IN = ("name", "amount", "until", "monthly", "stocks", "counts", "saved", "fee", "tax")
+TYPED_IN = ("name", "amount", "until", "monthly", "stocks", "counts", "saved", "fee", "tax", "bonds")
 DEAREST, TAXED = 5, 60  # percent: the largest yearly fee, and the largest tax
 # When `saved` was typed in, and where the plan began: the day, whose money `amount` is in, and what there was.
 FIELDS = ("id", *TYPED_IN, "noted", "began", "first")
-PLAN = ("until", "monthly", "stocks", "counts", "fee")  # with the amount. Changing one starts the check afresh
+PLAN = ("until", "monthly", "stocks", "bonds", "counts", "fee")  # with the amount. Changing one starts the check afresh
 TYPED = "typed"  # `counts` is this, "all", or the number of an account
 
 
@@ -57,8 +57,17 @@ def check_costs(fee: float, tax: float) -> None:
         raise BadTrade(f"The tax must be between 0 and {TAXED} percent.")
 
 
+def check_parts(stocks: float, bonds: float) -> None:
+    if not 0 <= stocks <= 100:
+        raise BadTrade("The part in stocks must be between 0 and 100 percent.")
+    if not 0 <= bonds <= 100:
+        raise BadTrade("The part in bonds must be between 0 and 100 percent.")
+    if stocks + bonds > 100 + 1e-9:
+        raise BadTrade("Stocks and bonds together cannot be more than 100 percent.")
+
+
 def _tidy(new: dict) -> dict:
-    new = {"fee": 0.0, "tax": 0.0} | new
+    new = {"fee": 0.0, "tax": 0.0, "bonds": 0.0} | new
     check_costs(new["fee"], new["tax"])
     name = " ".join(new["name"].split())
     if not name:
@@ -67,8 +76,7 @@ def _tidy(new: dict) -> dict:
         raise BadTrade("The amount must be more than zero.")
     if not all(math.isfinite(new[k]) and 0 <= new[k] <= LARGEST for k in ("monthly", "saved")):
         raise BadTrade("What you have and what you add must be zero or more.")
-    if not 0 <= new["stocks"] <= 100:
-        raise BadTrade("The part in stocks must be between 0 and 100 percent.")
+    check_parts(new["stocks"], new["bonds"])
     away = _count(new["until"]) - _count(f"{_today()}")
     if not 1 <= away <= LONGEST:
         raise BadTrade(f"Choose a month from next month to {LONGEST // 12} years from now.")
@@ -132,13 +140,20 @@ def _in_todays_money(goal: dict) -> float:
 
 
 class Plans:
-    """One way of dividing money between stocks and cash, put back in line every month."""
+    """One way of dividing money between stocks, bonds and cash, put back in line every month."""
 
-    def __init__(self, stocks: float, known: past.Past | None = None, fee: float = 0.0):
-        """`fee` is the percent that funds take out of the money each year, whatever the market does."""
+    def __init__(self, stocks: float, known: past.Past | None = None, fee: float = 0.0, bonds: float = 0.0):
+        """`stocks` and `bonds` are percent, and the rest is cash.
+
+        `fee` is the percent that funds take out of the money each year, whatever the market does.
+        """
         known = known or past.past()
-        part, kept = stocks / 100, (1 - fee / 100) ** (1 / 12)
-        self.grown = np.r_[1.0, np.cumprod((1 + part * known.stocks + (1 - part) * known.cash) * kept)]
+        part, held, kept = stocks / 100, bonds / 100, (1 - fee / 100) ** (1 / 12)
+        made = part * known.stocks + (1 - part) * known.cash
+        if held:
+            known = known.with_bonds()
+            made = part * known.stocks + held * known.bonds + max(0.0, 1 - part - held) * known.cash
+        self.grown = np.r_[1.0, np.cumprod((1 + made) * kept)]
         self.bought = np.r_[0.0, np.cumsum(1 / self.grown)]  # units that $1 a month buys
         self.prices = known.prices
 
@@ -181,9 +196,16 @@ def _enough(plans: Plans, months: int, amount: float, have: float, tax: float) -
 
 
 def outcome(
-    amount: float, months: int, monthly: float, have: float, stocks: float, fee: float = 0.0, tax: float = 0.0
+    amount: float,
+    months: int,
+    monthly: float,
+    have: float,
+    stocks: float,
+    fee: float = 0.0,
+    tax: float = 0.0,
+    bonds: float = 0.0,
 ) -> dict:
-    plans = Plans(stocks, fee=fee)
+    plans = Plans(stocks, fee=fee, bonds=bonds)
     ends = plans.after_tax(months, have, monthly, tax)
     reached = _reached(ends, amount)
 
@@ -224,7 +246,8 @@ def expected(goal: dict, today: date) -> float | None:
     months = _count(until) - _count(goal["began"])
     if months < 1:
         return None
-    once, each = Plans(goal["stocks"], fee=goal["fee"]).of(months)  # before tax, like what there is now
+    # Before tax, like what there is now.
+    once, each = Plans(goal["stocks"], fee=goal["fee"], bonds=goal["bonds"]).of(months)
     return float(np.median(goal["first"] * once + goal["monthly"] * each)) * _risen(goal["began"])
 
 
@@ -242,11 +265,14 @@ def standing(have: float, amount: float, months: int, reached: float | None) -> 
 
 def _source(scope: str, name: str) -> dict:
     """A home is left out, because it is not savings."""
-    split = accounts.whole(scope)
+    split = accounts.whole(scope, bond_funds=True)
     parts = None if split is None else {x["group"]: x["value"] for x in split if x["group"] != "property"}
     value = None if parts is None else sum(parts.values())
-    calm = 0.0 if parts is None else parts.get("cash", 0.0) + parts.get("bond", 0.0)
-    return {"counts": scope, "name": name, "value": value, "stocks": 100 * (1 - calm / value) if value else None}
+    out = {"counts": scope, "name": name, "value": value, "stocks": None, "bonds": None}
+    if value:
+        cash, bonds = (100 * parts.get(k, 0.0) / value for k in ("cash", "bond"))
+        out |= {"stocks": 100 - cash - bonds, "bonds": bonds}
+    return out
 
 
 def _sources() -> list[dict]:
@@ -277,7 +303,9 @@ def _one(goal: dict, have: float | None) -> dict:
     if have is None:
         return out
     if months >= 1:
-        out["result"] = r = outcome(amount, months, goal["monthly"], have, goal["stocks"], goal["fee"], goal["tax"])
+        out["result"] = r = outcome(
+            amount, months, goal["monthly"], have, goal["stocks"], goal["fee"], goal["tax"], goal["bonds"]
+        )
         out["expected"] = expected(goal, today)
         now = _count(today.isoformat())
         r["curve"] = [{**p, "month": _month(now + p["month"])} for p in r["curve"]]

@@ -4,6 +4,7 @@ Rules that keep the result honest:
   * A signal on day t uses prices up to the close of day t and is filled at the next day's open.
   * Settings are chosen on three past years, then traded for the next six months they never saw.
   * Every fill pays a fee, and buy and hold pays the same one.
+  * Money outside the market earns interest when that is given, and a rule is only judged by what it made beyond it.
 """
 
 import itertools
@@ -12,7 +13,7 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
-from . import market
+from . import market, past
 from .indicators import atr, rsi, sma
 from .screener import clean
 
@@ -61,8 +62,11 @@ def signals(df: pd.DataFrame, strategy: str, n: int) -> tuple[pd.Series, pd.Seri
     raise ValueError(f"unknown strategy {strategy}")
 
 
-def prepare(df: pd.DataFrame, strategy: str) -> dict:
-    """Signals for every setting on the whole history. Safe, because no signal looks ahead."""
+def prepare(df: pd.DataFrame, strategy: str, interest: pd.Series | None = None) -> dict:
+    """Signals for every setting on the whole history. Safe, because no signal looks ahead.
+
+    `interest` is what $1 of cash earned since the day before. Without it, cash earns nothing.
+    """
     settings = STRATEGIES[strategy]["settings"]
     pairs = {n: signals(df, strategy, n) for n in settings}
     return {
@@ -71,6 +75,7 @@ def prepare(df: pd.DataFrame, strategy: str) -> dict:
         "entries": pd.DataFrame({n: p[0] for n, p in pairs.items()}).shift(fill_value=False),
         "exits": pd.DataFrame({n: p[1] for n, p in pairs.items()}).shift(fill_value=False),
         "atr_pct": (atr(df["High"], df["Low"], df["Close"]) / df["Close"]).shift(),
+        "interest": np.zeros(len(df)) if interest is None else interest.to_numpy(),
         "combos": list(itertools.product(settings, STOPS, TARGETS)),
     }
 
@@ -109,6 +114,7 @@ def simulate(prep: dict, start: int, stop: int, combos: list[tuple], fee: float)
     stops = np.minimum(risk * np.array([c[1] for c in combos]), 0.95)
     targets = risk * np.array([c[2] or np.nan for c in combos])
 
+    earned = prep["interest"][start:stop]
     count = len(combos)
     cash, shares, paid = np.full(count, CASH), np.zeros(count), np.zeros(count)
     floor, goal, since = np.full(count, np.nan), np.full(count, np.nan), np.zeros(count, dtype=int)
@@ -124,6 +130,7 @@ def simulate(prep: dict, start: int, stop: int, combos: list[tuple], fee: float)
         shares[j], floor[j], goal[j] = 0, np.nan, np.nan
 
     for i in range(len(df)):
+        cash *= 1 + earned[i]
         held = shares > 0
         fill = np.where(exits[i] & ~entries[i], price[i], np.nan)
         fill = np.where(high[i] >= goal, np.maximum(opened[i], goal), fill)
@@ -144,13 +151,18 @@ def simulate(prep: dict, start: int, stop: int, combos: list[tuple], fee: float)
     return Simulation(pd.DataFrame(value, index=df.index, columns=columns), trades)
 
 
-def sharpe(returns):
-    """Annualised Sharpe ratio, with cash earning nothing. No trades scores zero."""
+def sharpe(returns: pd.DataFrame, interest: np.ndarray) -> pd.Series:
+    """Annualised Sharpe ratio of what was made beyond the interest on cash. No trades scores zero."""
+    returns = returns.sub(interest, axis=0)
     spread = returns.std()
     return (returns.mean() / spread.where(spread > 1e-12) * np.sqrt(252)).fillna(0.0)
 
 
-def stats(equity: pd.Series) -> dict:
+def _interest(prep: dict, days: pd.DatetimeIndex) -> np.ndarray:
+    return pd.Series(prep["interest"], prep["df"].index)[days].to_numpy()
+
+
+def stats(equity: pd.Series, prep: dict) -> dict:
     """Summary of an equity curve whose first point is the starting money."""
     returns = equity.pct_change().dropna()
     years = max(len(returns) / 252, 1e-9)
@@ -159,7 +171,7 @@ def stats(equity: pd.Series) -> dict:
         "total_return": clean((growth - 1) * 100),
         "annual_return": clean((growth ** (1 / years) - 1) * 100),
         "max_drawdown": clean((equity / equity.cummax() - 1).min() * 100),
-        "sharpe": clean(float(sharpe(returns.to_frame()).iloc[0])),
+        "sharpe": clean(float(sharpe(returns.to_frame(), _interest(prep, returns.index)).iloc[0])),
     }
 
 
@@ -180,7 +192,7 @@ def trades_of(sim: Simulation) -> list[dict]:
 def best(prep: dict, start: int, stop: int, fee: float) -> tuple:
     """The settings with the best return for the risk over bars [start, stop)."""
     train = simulate(prep, start, stop, prep["combos"], fee)
-    return prep["combos"][int(np.argmax(sharpe(train.returns()).to_numpy()))]
+    return prep["combos"][int(np.argmax(sharpe(train.returns(), prep["interest"][start:stop]).to_numpy()))]
 
 
 def walk_forward(prep: dict, fee: float) -> tuple[pd.Series, list[dict], list[dict]]:
@@ -216,10 +228,11 @@ def buy_and_hold(df: pd.DataFrame, fee: float) -> pd.Series:
     return value
 
 
-def run(df: pd.DataFrame, strategy: str, fee: float) -> dict:
+def against_holding(prep: dict, fee: float) -> tuple[pd.Series, pd.Series, list[dict], list[dict]]:
+    """What $1 became with the rule and by holding, over the unseen years. Then the trades and the windows."""
+    df = prep["df"]
     if len(df) < WARMUP + TRAIN_DAYS + TEST_DAYS:
         raise ValueError("This stock needs at least 4.5 years of price history for an unseen test.")
-    prep = prepare(df, strategy)
     returns, trades, windows = walk_forward(prep, fee)
 
     # Both curves start from the close before the first unseen day.
@@ -227,9 +240,26 @@ def run(df: pd.DataFrame, strategy: str, fee: float) -> dict:
     origin = df.index[first - 1]
     equity = pd.concat([pd.Series({origin: 1.0}), (1 + returns).cumprod()])
     hold = pd.concat([pd.Series({origin: 1.0}), buy_and_hold(df.iloc[first:], fee)])
+    return equity, hold, trades, windows
+
+
+def by_year(lines: pd.DataFrame) -> list[dict]:
+    """The gain of each line in each calendar year, in percent. The lines are what $1 became, from 1 on."""
+    ends = lines.groupby(lines.index.year).last()
+    begins = ends.shift()
+    begins.iloc[0] = 1.0
+    gains = (ends / begins - 1) * 100
+    if lines.index.year[1] > lines.index.year[0]:
+        gains = gains.iloc[1:]  # the first day only says where the lines begin
+    return [{"year": int(y)} | {k: clean(float(v)) for k, v in row.items()} for y, row in gains.iterrows()]
+
+
+def run(df: pd.DataFrame, strategy: str, fee: float, interest: pd.Series | None = None) -> dict:
+    prep = prepare(df, strategy, interest)
+    equity, hold, trades, windows = against_holding(prep, fee)
 
     everything = simulate(prep, WARMUP, len(df), prep["combos"], fee)
-    hindsight = sharpe(everything.returns())
+    hindsight = sharpe(everything.returns(), prep["interest"][WARMUP:])
     settings = STRATEGIES[strategy]["settings"]
     grid = [[clean(float(hindsight.xs((n, s), level=("setting", "stop")).median())) for s in STOPS] for n in settings]
 
@@ -239,8 +269,10 @@ def run(df: pd.DataFrame, strategy: str, fee: float) -> dict:
     return {
         "strategy": strategy,
         "fee_pct": fee * 100,
-        "result": stats(equity),
-        "hold": stats(hold),
+        "interest": past.a_year(None if interest is None else interest[equity.index]),
+        "result": stats(equity, prep),
+        "hold": stats(hold, prep),
+        "years": by_year(pd.DataFrame({"rule": equity, "other": hold})),
         "win_rate": clean(len(wins) / len(trades) * 100) if trades else None,
         "curve": [
             {

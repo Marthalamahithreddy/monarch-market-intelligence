@@ -69,7 +69,7 @@ The market map borrows the monarch's wing: cells of colour that shrink to small 
 
 **Warning signs.** Five serious events that US companies must disclose: past results withdrawn, a late report, a stock exchange problem, an auditor resigning, and an auditor's doubt that the company can stay in business. Each shows its date, the company's own words and a link to the filing. There is no score. You can get a message when one appears at a company you follow or own.
 
-**Insider buying.** See when a company's own executives and directors bought its shares, how much they spent, and when, marked on the price chart. Share awards, gifts and tax sales are filtered out, and each purchase links to its SEC filing. You can get a message when someone buys $100,000 or more at a company you follow or own, or when three insiders buy within 30 days.
+**Insider buying.** See when a company's own executives and directors bought its shares, how much they spent, and when, marked on the price chart. Sales that were not planned in advance are listed too, and you can look back three years. Share awards, gifts and tax sales are filtered out, and each trade links to its SEC filing. You can get a message when someone buys $100,000 or more at a company you follow or own, or when three insiders buy within 30 days.
 
 **After earnings.** The last eight results, how the stock moved the next day and over the following month, and what the S&P 500 did over the same days. A chart sets the profit per share against what analysts expected. It describes the past and predicts nothing. The date of the next results stands above it.
 
@@ -101,11 +101,11 @@ The market map borrows the monarch's wing: cells of colour that shrink to small 
 
 ![An example portfolio compared with the same money in an S&P 500 fund](docs/mmi-portfolio.png)
 
-**Goals.** Type what you are saving for, by when, and what you add each month. MMI starts that plan in every month since July 1926 and lives through the market and the rising prices that followed. It shows a poor, a middle and a good result, and the worst one. Fund fees and tax count if you type them in. If the plan falls short, it shows what adding more, waiting longer or aiming for less would have changed. One line on the Overview then says whether you are ahead, on track or behind. It describes the past and promises nothing.
+**Goals.** Type what you are saving for, by when, and what you add each month. MMI starts that plan in every month since July 1926 and lives through the market and the rising prices that followed. It shows a poor, a middle and a good result, and the worst one. Divide the money between stocks, bonds and cash as you really do. Fund fees and tax count if you type them in. If the plan falls short, it shows what adding more, waiting longer or aiming for less would have changed. One line on the Overview then says whether you are ahead, on track or behind. It describes the past and promises nothing.
 
 ![An example goal, with how the same plan would have ended from poor, middle and good starts](docs/mmi-goals.png)
 
-**Will your money last?** The other side of a goal: type what you want to live on each month and for how many years, with fund fees and tax if you like. MMI takes that through the same century of real markets and prices, and shows how often the money lasted, when it ran out from the hardest start, and which amount lasted from 90% of the starts, or from all of them.
+**Will your money last?** The other side of a goal: type what you want to live on each month and for how many years, with your part in stocks and bonds, and with fund fees and tax if you like. MMI takes that through the same century of real markets and prices, and shows how often the money lasted, when it ran out from the hardest start, and which amount lasted from 90% of the starts, or from all of them.
 
 ![How long example savings would have lasted from poor, middle and good starts](docs/mmi-lasting.png)
 
@@ -169,7 +169,11 @@ If you own funds, **What you really own** opens them up. Owning Apple and an S&P
 
 ![A practice account next to the same money in an S&P 500 fund, with an order ready to place](docs/mmi-practice.png)
 
-**Test an idea.** On the same page, see how a simple rule would have done over the past years: buying for the same amount every month, or waiting for a fall of a size you choose. Three rules that trade in and out are tested against holding the stock, after fees. The answer comes first, as one sentence, and the tables are under Details.
+**Test an idea.** On the same page, see how a simple rule would have done over the past years: buying for the same amount every month, or waiting for a fall of a size you choose. Three rules that trade in and out are tested against holding the stock, after fees. The answer comes first, as one sentence, and the tables are under Details, with every single year. One stock can be luck, so a button tries the same rule on 30 companies from every sector, or on what you own or watch. Money outside the market earns what US Treasury bills paid.
+
+**Test a mix.** See what a whole mix would have become, such as 60% stocks and 40% bonds, or what you own today. MMI shows it put back to its parts every January, left alone, and next to an S&P 500 fund, with the worst fall of each and every single year.
+
+![A mix of stocks and bonds next to an S&P 500 fund](docs/mmi-mix.png)
 
 **Practise a rule.** Follow up to three rules from today, each with pretend money of its own. A rule says when to buy or sell and why, and nothing is ordered until you agree. One chart shows your own trades, the rule and an S&P 500 fund, as what each $100 became. After three months it also tells you whether the rule goes as its past test would suggest.
 
@@ -247,7 +251,7 @@ flowchart LR
     SEC[SEC EDGAR]
     Y[Yahoo Finance]
     W[Wikipedia: index members]
-    FR[Federal Reserve: rate decisions]
+    FR[Federal Reserve: interest rates]
     F[FinanceDatabase and Nasdaq: company and fund names]
     BL[Bureau of Labor Statistics: inflation]
     KF[Kenneth French: returns since 1926]
@@ -257,7 +261,7 @@ flowchart LR
     FIN[financials.py]
     M[market.py + about.py]
     SC[screener.py]
-    ST[strategy.py]
+    ST[strategy.py + many.py + blend.py]
     WL[watchlist.py + events.py]
     CH[changes.py + reading.py]
     IN[insiders.py]
@@ -283,8 +287,8 @@ flowchart LR
   MSG[Telegram or email]
   SEC --> FIN & CH & WL & IN & SG & EA
   Y --> M & FIN & EA
-  FR --> EA
-  BL & KF & PF --> GO
+  FR --> EA & GO
+  Y & BL & KF & PF --> GO
   GH --> UP
   SEC & Y --> IV & LI
   WL & PF & IN & SG --> NW
@@ -361,13 +365,14 @@ Yahoo gives the day a price drops for a dividend, but the day it is paid only fo
 
 - Fund fees come off every month, and tax only off the gain at the end, counted in plain dollars as a tax office does. Both are zero until you type them in.
 - Ahead means that at least 80% of the past starts got there from here. On track means at least 50%.
+- Nobody gives away a century of bond returns, so `past.py` works them out from the Federal Reserve's interest rates: buy a ten-year government bond, sell it a month later at the new rate. Since 1987 that made 5.0% a year, and Vanguard's total bond fund 4.9% after its fee. With 60% in stocks and 40% in bonds for 20 years, the middle result is 3% above the one with the real fund. With cash in place of bonds, it was 19% below.
 - I tested it at past dates, using only what was known then. Three to five years ahead, results fell below the poor line about as often as they should, 1 time in 10. Ten years ahead, all in stocks, they did so 1 time in 5. That is why the page always shows the worst start and never speaks of a chance.
 
 ### Money that has to last
 
 `lasting.py` takes the same amount out at the start of every month, raised with the prices of the time, and lives through each stretch of the past. A plain month-by-month walk gives the same results. With everything in stocks, 4% a year lasted 30 years from 96% of the starts, close to what published studies of the same period found.
 
-The amount it names lasted from 90% of the starts, not 80% as for a goal, because running out is worse than being late. I tested it at past dates with only what was known then, for 10, 20 and 30 years: it ran out later in 2% to 16% of the cases.
+The amount it names lasted from 90% of the starts, not 80% as for a goal, because running out is worse than being late. I tested it at past dates with only what was known then, for 10, 20 and 30 years: it ran out later in 2% to 16% of the cases, and in up to 18% with bonds.
 
 ### An outlook that admits what it does not know
 
@@ -415,7 +420,7 @@ While the US market is closed, prices cannot change, so MMI shows the ones it sa
 
 ### Purchases that really were purchases
 
-Most insider filings are share awards, tax withholding or gifts. `insiders.py` lists only trades filed as purchases of ordinary shares by executives and directors.
+Most insider filings are share awards, tax withholding or gifts. `insiders.py` lists only trades filed as purchases of ordinary shares by executives and directors, and apart from them the sales without a plan. I checked it against the SEC's own bulk data for January to March 2026: it found the purchases at all 89 S&P 500 companies that had one. The figures differed only where a trade was older than the 12 months shown, or was in preferred shares.
 
 - A correction replaces the trade it corrects, so one purchase is never counted twice. The same goes for a trade that a director and their fund both report.
 - Each price is checked against the market's that day. Purchases with a missing or impossible price are left out, and the page says how many.
@@ -465,10 +470,14 @@ A filing or headline is matched to a move by the exact time it was published. Ne
 - Settings are chosen on three past years, then traded for the next six months. Only those unseen months count.
 - Every buy and sell pays a fee, and so does buy and hold.
 - A stop loss and a profit target count from the day of the purchase. If one day touches both, the stop loss counts, because daily prices do not show which came first.
+- Money outside the market earns the Treasury bill rate of its month, from Kenneth French's data. A rule is judged only by what it made beyond that, so doing nothing never looks like skill.
+- One good result can be luck, so the same rule can be tried on 30 S&P 500 companies. They are spread evenly over the sectors, without a look at how they did. In December 2026, trend following beat holding in 1 of the 30, and in none of 30 others picked to check the choice.
 
 That is for the rules that trade in and out. The two that save every month have no settings to choose: both get the same money on the same days, a fall is measured to the day before, and what the other sizes of fall would have done is marked as hindsight.
 
 The tests check this. They change future prices and confirm past results stay the same, they compare the tester with a separate simulator across every combination of settings, and they confirm that no strategy finds an edge in random prices.
+
+`blend.py` tests a mix. I compared it with a real one: 60% of Vanguard's total stock fund and 40% of its total bond fund, put back in line every January, against Vanguard's own 60/40 fund. Over the 32 full years from 1994 to 2025, the two were usually within half a point of each other in a year, and never more than two apart.
 
 ## Limits
 
