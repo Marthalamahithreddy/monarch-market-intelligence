@@ -1,6 +1,6 @@
 """Annual financials from SEC filings, with Yahoo Finance as a labelled fallback.
 
-SEC XBRL facts need three corrections before they line up across ten years:
+SEC XBRL facts need three corrections before they line up across the years:
   1. Companies change the tag they use for the same line, so each line has a list of tags.
   2. A year is reported again in later filings, sometimes restated. We keep the newest figure,
      and separately remember when the year was first published so valuations avoid hindsight.
@@ -9,6 +9,7 @@ SEC XBRL facts need three corrections before they line up across ten years:
 
 import logging
 from datetime import date, timedelta
+from statistics import median
 
 import pandas as pd
 import yfinance as yf
@@ -23,6 +24,7 @@ from .spun import divide
 log = logging.getLogger(__name__)
 
 # In order of preference. Balance sheet lines are a point in time; the rest cover a period.
+BUILDING = "PaymentsForConstructionInProcess"
 CONCEPTS = {
     "revenue": [
         "Revenues",
@@ -31,6 +33,12 @@ CONCEPTS = {
         "SalesRevenueNet",
         "RevenueFromContractWithCustomerIncludingAssessedTax",
         "SalesRevenueGoodsNet",
+        "RevenuesExcludingInterestAndDividends",
+        # All sales at companies that sell only this: Equifax, Prologis, Xcel Energy and Chipotle.
+        "SalesRevenueServicesNet",
+        "RealEstateRevenueNet",
+        "RegulatedAndUnregulatedOperatingRevenue",
+        "FoodAndBeverageRevenue",
     ],
     "cost_of_revenue": ["CostOfRevenue", "CostOfGoodsAndServicesSold", "CostOfGoodsSold"],
     "gross_profit": ["GrossProfit"],
@@ -51,6 +59,7 @@ CONCEPTS = {
         "PaymentsToAcquireProductiveAssets",
         "PaymentsToAcquireOtherProductiveAssets",
         "PaymentsToAcquireOtherPropertyPlantAndEquipment",
+        BUILDING,
     ],
     "dividends_paid": ["PaymentsOfDividendsCommonStock", "PaymentsOfOrdinaryDividends", "PaymentsOfDividends"],
     "assets": ["Assets"],
@@ -61,6 +70,7 @@ CONCEPTS = {
         "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents",
     ],
     # Parts used to work out the lines above. They are not shown on their own.
+    "_from_related": ["RevenueFromRelatedParties"],
     "_equity_all": ["StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest"],
     "_equity_others": ["MinorityInterest"],
     "_long_term_total": ["LongTermDebt"],
@@ -68,6 +78,24 @@ CONCEPTS = {
     "_long_term_due": ["LongTermDebtCurrent", "LongTermDebtAndCapitalLeaseObligationsCurrent"],
     "_all_due": ["DebtCurrent"],
     "_short_term": ["ShortTermBorrowings", "CommercialPaper"],
+}
+SHOWN = 10  # years at first. The page has the earlier ones too, back to about 2007, when the SEC's data starts
+FEWEST = 100_000  # shares. No listed company has fewer
+SAME_YEAR = timedelta(days=20)  # the last day of a year can be given in two ways, such as October 31 and November 1
+# Companies whose SEC number changed when a new parent took over the business, and the numbers before, newest first.
+BEFORE = {
+    1744489: (1001039,),  # Disney
+    1652044: (1288776,),  # Alphabet, before that Google
+    2012383: (1364742,),  # BlackRock
+    1730168: (1649338, 1441634),  # Broadcom, before that Avago
+    1739940: (701221,),  # Cigna
+    1707925: (884905,),  # Linde, before that Praxair
+    1613103: (64670,),  # Medtronic
+    1835632: (1058057,),  # Marvell
+    1757898: (1624899, 815065),  # STERIS
+    1792044: (1623613, 69499),  # Viatris, before that Mylan
+    1811074: (97517,),  # Texas Pacific Land
+    2041610: (813828,),  # Paramount
 }
 YAHOO = {
     "revenue": "Total Revenue",
@@ -164,7 +192,9 @@ def fill_gaps(row: dict) -> None:
     if row["shares"] and row["eps"] and row["net_income"]:
         # Some filings, such as McDonald's, give the share count in thousands or millions.
         off_by = row["net_income"] / row["eps"] / row["shares"]
-        row["shares"] *= next((unit for unit in (1e3, 1e6) if 0.8 < off_by / unit < 1.25), 1)
+        row["shares"] *= next((unit for unit in (1e3, 1e6, 1e-3, 1e-6) if 0.8 < off_by / unit < 1.25), 1)
+    if row["shares"] and row["shares"] < FEWEST:
+        row["shares"] = None  # in a unit that nothing confirms
 
 
 def confirm_gross_profit(rows: list[dict], yahoo: list[dict]) -> None:
@@ -182,13 +212,109 @@ def confirm_gross_profit(rows: list[dict], yahoo: list[dict]) -> None:
     if not implied or any(abs(ours - other) > 0.05 * abs(other) for ours, other in implied):
         for r in rows:
             r["cost_of_revenue"] = None
+        return
+    # The second source has only four years. Long before them, the company may have tagged another part of its costs.
+    margins = [1 - r["cost_of_revenue"] / r["revenue"] if r["revenue"] and r["cost_of_revenue"] else None for r in rows]
+    usual = median(m for m in margins[-SHOWN:] if m is not None)
+    for r, margin in zip(rows[:-SHOWN], margins, strict=False):
+        if margin is not None and abs(margin - usual) > 0.15:
+            r["cost_of_revenue"] = None
 
 
-def annual_from_facts(facts, cik: int, splits: pd.Series, years: int = 10) -> list[dict]:
+def _merge_same_years(newest: dict[tuple[str, date], object], first_filed: dict[date, date]) -> None:
+    """Deere's 2016 ended on October 31 in one report and on October 30 in later ones. Keep the later day given."""
+    ends = sorted(first_filed)
+    for one, other in zip(ends, ends[1:], strict=False):
+        if other - one > SAME_YEAR:
+            continue
+        told = {e: max(f.filing_date for (_, d), f in newest.items() if d == e) for e in (one, other)}
+        gone, keep = sorted((one, other), key=lambda e: told[e])
+        for tag in [t for t, end in newest if end == gone]:
+            newest.setdefault((tag, keep), newest.pop((tag, gone)))
+        first_filed[keep] = min(first_filed[keep], first_filed.pop(gone))
+
+
+def _prefer_all_sales(newest: dict[tuple[str, date], object]) -> None:
+    """Some companies file a part of their sales as "Revenues", next to all of them. A part is smaller.
+
+    All sales can also be the smaller figure, as at EQT, which takes away its losses on contracts for gas prices.
+    """
+    contracts = "RevenueFromContractWithCustomerExcludingAssessedTax"
+    last = max((end for tag, end in newest if tag in ("Revenues", contracts)), default=None)
+    all_in_contracts = last is not None and ("Revenues", last) not in newest
+    for tag, end in list(newest):
+        if tag != "Revenues":
+            continue
+        part = newest[tag, end]
+        totals = [newest[t, end] for t in ("SalesRevenueNet", "SalesRevenueGoodsNet") if (t, end) in newest]
+        # Procter & Gamble and Hasbro. A newer report can also give less because a business was sold, and is then right.
+        if any(part.filing_date <= t.filing_date and part.numeric_value < 2 / 3 * t.numeric_value for t in totals):
+            del newest[tag, end]
+            continue
+        # General Mills and BlackRock. Their latest report gives all sales as contracts, and no "Revenues".
+        sales = newest.get((contracts, end))
+        if sales and part.numeric_value < 2 / 3 * sales.numeric_value:
+            related = newest.get(("RevenueFromRelatedParties", end))
+            if all_in_contracts or (related and related.numeric_value == part.numeric_value):
+                del newest[tag, end]
+
+
+def _drop_part_of_spending(facts: dict[tuple[str, date], object]) -> None:
+    """Leave what a company paid for building only where that is all it spends, as at American Electric Power.
+
+    There, what it bought is the smaller figure in some year. A part cannot be larger than all of it. Welltower
+    gives only the building, and other spending under names of its own.
+    """
+    ends = {end for tag, end in facts if tag == BUILDING}
+    others = [t for t in CONCEPTS["capex"] if t != BUILDING]
+    if not any(
+        (t, end) in facts and 0 < facts[t, end].numeric_value < facts[BUILDING, end].numeric_value
+        for end in ends
+        for t in others
+    ):
+        for end in ends:
+            del facts[BUILDING, end]
+
+
+def _all_spending(found: list):
+    """The fact that covers all spending on buildings and equipment, out of a company's own in the usual order.
+
+    Xcel Energy gives 0 for one kind and billions for the other.
+    """
+    fact = next((f for f in found if f.numeric_value), found[0])
+    return next((f for f in found if _concept(f) == BUILDING and f.numeric_value > fact.numeric_value), fact)
+
+
+def _prefer_equity_that_balances(newest: dict[tuple[str, date], object], equities: dict[date, list]) -> None:
+    """The oldest year in a report's table of equity is sometimes only a part of it, or has lost its minus sign.
+
+    If that is the newest figure and it does not fit the balance sheet, an earlier report's figure that does is used.
+    """
+
+    def given(tag: str, end: date) -> float | None:
+        return float(newest[tag, end].numeric_value) if (tag, end) in newest else None
+
+    for end, told in equities.items():
+        assets, liabilities = given("Assets", end), given("Liabilities", end)
+        everyone = given(CONCEPTS["_equity_all"][0], end)
+        if everyone is None and None not in (assets, liabilities):
+            everyone = assets - liabilities
+        if not assets or everyone is None:
+            continue
+        ours = everyone - (given("MinorityInterest", end) or 0)
+        off = {id(f): min(abs(f.numeric_value - ours), abs(f.numeric_value - everyone)) / assets for f in told}
+        if off[id(newest["StockholdersEquity", end])] > 0.05:
+            fits = [f for f in told if off[id(f)] < 0.01]
+            if fits:
+                newest["StockholdersEquity", end] = max(fits, key=lambda f: f.filing_date)
+
+
+def annual_from_facts(facts, cik: int, splits: pd.Series) -> list[dict]:
     """One dict per fiscal year, oldest first. `sources` maps each line to its filing."""
     wanted = {tag for tags in CONCEPTS.values() for tag in tags}
     newest: dict[tuple[str, date], object] = {}
     first_filed: dict[date, date] = {}
+    equities: dict[date, list] = {}
     for f in facts:
         tag = _concept(f)
         if tag not in wanted or not _usable(f):
@@ -201,19 +327,35 @@ def annual_from_facts(facts, cik: int, splits: pd.Series, years: int = 10) -> li
         if days is not None and not 340 <= days <= 380:
             continue
         key = (tag, f.period_end)
+        if tag == "StockholdersEquity":
+            equities.setdefault(f.period_end, []).append(f)
         rank = (annual, f.filing_date)
         if key not in newest or rank > (newest[key].form_type.startswith("10-K"), newest[key].filing_date):
             newest[key] = f
-        if days is not None:
+        if days is not None and tag != "RevenueFromRelatedParties":
             first_filed[f.period_end] = min(f.filing_date, first_filed.get(f.period_end, f.filing_date))
 
     income_tags = CONCEPTS["net_income"] + CONCEPTS["revenue"]
-    ends = sorted(d for d in first_filed if any((tag, d) in newest for tag in income_tags))[-years:]
+    _prefer_equity_that_balances(newest, equities)
+    _merge_same_years(newest, first_filed)
+    _prefer_all_sales(newest)
+    _drop_part_of_spending(newest)
+    ends = sorted(d for d in first_filed if any((tag, d) in newest for tag in income_tags))
     rows = []
+    sales_tag = None
     for end in ends:
         row = {"period_end": end.isoformat(), "filed": first_filed[end].isoformat(), "sources": {}}
+        # Philip Morris counted the tax on cigarettes as sales until 2015. Growth across such a change means nothing.
+        same, before = newest.get((sales_tag, end)), rows[-1]["revenue"] if rows else None
+        sales_tag = next((t for t in CONCEPTS["revenue"] if (t, end) in newest), None)
+        if same and before and before > 0:
+            jumped = not 2 / 3 < newest[sales_tag, end].numeric_value / before < 1.5
+            row["counted_anew"] = jumped and 2 / 3 < same.numeric_value / before < 1.5
         for line, tags in CONCEPTS.items():
-            fact = next((newest[(t, end)] for t in tags if (t, end) in newest), None)
+            found = [newest[t, end] for t in tags if (t, end) in newest]
+            fact = found[0] if found else None
+            if line == "capex" and found:
+                fact = _all_spending(found)
             value = float(fact.numeric_value) if fact else None
             if fact and line in ("shares", "eps"):
                 factor = split_factor(splits, fact.filing_date)
@@ -265,7 +407,7 @@ def add_ratios(rows: list[dict]) -> list[dict]:
         prev = rows[i - 1] if i else None
         # Skip growth across a missing year, or it would be read as one year's growth.
         gap = (date.fromisoformat(r["period_end"]) - date.fromisoformat(prev["period_end"])).days if prev else 0
-        change = _ratio(r["revenue"], prev["revenue"]) if prev and gap < 400 else None
+        change = _ratio(r["revenue"], prev["revenue"]) if prev and gap < 400 and not r.get("counted_anew") else None
         r["revenue_growth"] = change - 100 if change is not None else None
         r["gross_margin"] = _ratio(r["gross_profit"], r["revenue"])
         r["operating_margin"] = _ratio(r["operating_income"], r["revenue"])
@@ -342,6 +484,14 @@ def valuation(rows: list[dict], close: pd.Series, trailing: list[dict] = ()) -> 
     return out
 
 
+def last_years(points: list[dict], years: int) -> list[dict]:
+    """The end of a valuation history. What is usual for a company is judged by its recent years."""
+    if not points:
+        return []
+    since = (pd.Timestamp(points[-1]["date"]) - pd.DateOffset(years=years)).date().isoformat()
+    return [p for p in points if p["date"] > since]
+
+
 def quarter_change(facts, cik: int) -> dict | None:
     """The latest 10-Q quarter next to the same quarter a year earlier."""
     lines = {"revenue": CONCEPTS["revenue"], "net_income": CONCEPTS["net_income"], "eps": CONCEPTS["eps"]}
@@ -380,15 +530,20 @@ def quarter_change(facts, cik: int) -> dict | None:
 def annual_tag(facts, line: str) -> str | None:
     """The tag the latest annual report uses for a line."""
     years = {
-        (f.period_end, _concept(f))
+        (_concept(f), f.period_end): f
         for f in facts
         if _concept(f) in CONCEPTS[line]
         and _usable(f)
         and (f.form_type or "").startswith("10-K")
         and 340 <= (_days(f) or 0) <= 380
     }
-    last = max((end for end, _ in years), default=None)
-    return next((t for t in CONCEPTS[line] if (last, t) in years), None)
+    last = max((end for _, end in years), default=None)
+    if line == "capex":
+        _drop_part_of_spending(years)
+    found = [years[t, last] for t in CONCEPTS[line] if (t, last) in years]
+    if not found:
+        return None
+    return _concept(_all_spending(found) if line == "capex" else found[0])
 
 
 def quarters_from_facts(facts, cik: int, splits: pd.Series) -> list[dict]:
@@ -456,6 +611,29 @@ def latest_pair(data: dict) -> list[dict]:
     return annual[-2:]
 
 
+def _years_before(company, rows: list[dict], splits: pd.Series) -> list[dict]:
+    """The years that were filed under earlier SEC numbers. Without them the rest is still right.
+
+    They are only joined if both numbers give about the same profit for a year that they share. It may be restated.
+    """
+    import edgar
+
+    out: list[dict] = []
+    for number in BEFORE.get(company.cik, ()):
+        try:
+            old = annual_from_facts(list(edgar.Company(number).get_facts() or []), number, splits)
+        except Exception:
+            log.warning("The years under the earlier number %s could not be read", number, exc_info=True)
+            break
+        known = {r["period_end"]: r["net_income"] for r in out + rows}
+        both = [(r["net_income"], known.get(r["period_end"])) for r in old]
+        if not any(a and b and abs(a - b) <= 0.05 * abs(b) for a, b in both):
+            break
+        first = date.fromisoformat(min(known))
+        out = [r for r in old if first - date.fromisoformat(r["period_end"]) > timedelta(days=300)] + out
+    return out
+
+
 def recent_filings(company, limit: int = 6) -> list[dict]:
     # The latest thousand or so are enough. Banks have many thousands more, which take 30 seconds.
     forms = ["8-K", "10-Q", "10-K", "NT 10-Q", "NT 10-K"]
@@ -484,6 +662,7 @@ def _sec(symbol: str) -> dict:
     rows = annual_from_facts(facts, company.cik, splits)
     if not rows:
         raise market.DataUnavailable("no annual 10-K data")
+    rows = _years_before(company, rows, splits) + rows
     try:
         yahoo = annual_from_yahoo(symbol)
     except Exception:
@@ -512,7 +691,7 @@ def _sec(symbol: str) -> dict:
 def financials(symbol: str) -> dict:
     result, note = None, None
     if not sec_identity():
-        note = "Add your SEC contact in Settings to see up to 10 years with links to each filing."
+        note = "Add your SEC contact in Settings to see up to 20 years with links to each filing."
     else:
         try:
             result = {"source": "sec", **_sec(symbol)}
@@ -529,12 +708,13 @@ def financials(symbol: str) -> dict:
             raise market.DataUnavailable(f"No financial statements found for {symbol}.")
         result = {"source": "yahoo", "annual": rows, "quarters": [], "quarter": None, "filings": []}
     # Copy so the cached SEC rows are not modified.
-    result["annual"] = add_ratios([{**r, "sources": dict(r["sources"])} for r in result["annual"]])
+    years = add_ratios([{**r, "sources": dict(r["sources"])} for r in result["annual"]])
+    result["earlier"], result["annual"] = years[:-SHOWN], years[-SHOWN:]
     result["quarters"] = add_ratios([{**r, "sources": dict(r["sources"])} for r in result["quarters"]])
     trailing = result.pop("trailing", [])
     # Figures in another currency cannot be set against a price in dollars.
     foreign = result["source"] == "yahoo" and market.profile(symbol)["currency"] not in (None, "USD")
-    close = as_traded(market.daily(symbol, 5, False), symbol)
-    result["valuation"] = [] if foreign else valuation(result["annual"], close, trailing)
+    close = as_traded(market.daily(symbol, market.ALL_YEARS, False), symbol)
+    result["valuation"] = [] if foreign else valuation(years, close[close.index >= years[0]["filed"]], trailing)
     result["note"] = note
     return result

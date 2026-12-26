@@ -6,6 +6,7 @@ import logging
 import re
 import threading
 import time
+from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime, timedelta
 from functools import lru_cache
@@ -342,6 +343,9 @@ def with_latest_quotes(hist: dict[str, pd.DataFrame], latest: dict[str, dict]) -
     return out
 
 
+ALL_YEARS = 100  # more than Yahoo has of any stock
+
+
 @ttl_cache(30 * 60)
 def daily(symbol: str, years: int, adjusted: bool) -> pd.DataFrame:
     """Daily OHLCV for one stock. `adjusted` also folds in dividends; splits are always applied."""
@@ -570,6 +574,29 @@ def _fetch_profile(symbol: str) -> dict:
         "ex_dividend": str(datetime.fromtimestamp(ex, UTC).date()) if (ex := info.get("exDividendDate")) else None,
         "news": news[:5],
     }
+
+
+def days_to_draw(close: pd.Series, keep: Iterable[pd.Timestamp] = ()) -> pd.DatetimeIndex:
+    """Every day, or one a week of a history of more than ten years, which would be slow to draw.
+
+    It is the day that was lowest, so that no crash looks smaller than it was. The first and the last day, the highest
+    close and the days in `keep` stay too.
+    """
+    if close.index[-1] - close.index[0] <= pd.Timedelta(days=3660):
+        return close.index
+    lowest = close.groupby(close.index.to_period("W")).idxmin()
+    return pd.DatetimeIndex(sorted({close.index[0], *lowest, close.idxmax(), close.index[-1], *keep}))
+
+
+def with_drops(close: pd.Series) -> list[dict]:
+    """Each close to draw, and how far it is below the highest one until then."""
+    drop = (close / close.cummax() - 1) * 100
+    days = days_to_draw(close)
+    close, drop = close.loc[days], drop.loc[days]
+    return [
+        {"date": d.date().isoformat(), "close": round(c, 4), "drawdown": round(p, 2)}
+        for d, c, p in zip(close.index, close, drop, strict=True)
+    ]
 
 
 def closes_to_now(close: pd.Series, price: float | None, price_time: float | None) -> pd.Series:

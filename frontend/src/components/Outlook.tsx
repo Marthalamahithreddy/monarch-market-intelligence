@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import type { Outlook as Data } from "../lib/api";
 import { money, number, percent } from "../lib/format";
 import { useLast, useSettled } from "../lib/typing";
@@ -49,8 +49,8 @@ function Range({ of: g }: { of: Guess }) {
         <i className="now" style={{ left: at(g.yearly.middle) }} />
       </div>
       <div className="reach-marks" aria-hidden="true">
-        <span style={{ left: at(g.safe) }}>Bond {percent(g.safe)}</span>
-        <span style={{ left: at(g.usual_return) }}>S&amp;P 500 {percent(g.usual_return, 0)}</span>
+        <span style={{ "--at": at(g.safe) } as CSSProperties}>Bond {percent(g.safe)}</span>
+        <span style={{ "--at": at(g.usual_return) } as CSSProperties}>S&amp;P 500 {percent(g.usual_return, 0)}</span>
       </div>
     </div>
   );

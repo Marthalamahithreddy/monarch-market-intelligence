@@ -25,8 +25,8 @@ export function Name() {
         <h2>The journey is longer than one life</h2>
         <p className="prose">
           Monarchs migrate up to 3,000 miles, and it takes several generations to complete the round trip. Investing rewards the
-          same patience, so MMI shows ten years of a company, not only today's price.{" "}
-          <Link to="/compare">Compare companies over ten years</Link>
+          same patience, so MMI shows up to 20 years of a company, not only today's price.{" "}
+          <Link to="/compare">Compare companies over the years</Link>
         </p>
       </section>
       <section>

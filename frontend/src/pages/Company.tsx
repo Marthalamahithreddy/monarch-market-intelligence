@@ -26,7 +26,17 @@ import { compact, day, money, number, percent } from "../lib/format";
 import { Help } from "../components/Help";
 
 /** How far each range goes back: trading days for the first two, which come in minutes, then months. */
-const RANGES = { "1 day": 1, "5 days": 5, "1 month": 1, "6 months": 6, "This year": 0, "1 year": 12, "5 years": 60 };
+const RANGES = {
+  "1 day": 1,
+  "5 days": 5,
+  "1 month": 1,
+  "6 months": 6,
+  "This year": 0,
+  "1 year": 12,
+  "5 years": 60,
+  "10 years": 120,
+  "All years": Infinity,
+};
 type RangeName = keyof typeof RANGES;
 const SHORT: Record<RangeName, string> = {
   "1 day": "1D",
@@ -36,13 +46,18 @@ const SHORT: Record<RangeName, string> = {
   "This year": "YTD",
   "1 year": "1Y",
   "5 years": "5Y",
+  "10 years": "10Y",
+  "All years": "All",
 };
 const FULL = Object.fromEntries(Object.keys(RANGES).map((k) => [k, k])) as Record<RangeName, string>;
+
+/** Ranges with prices of their own, which are only asked for when someone picks one. */
+const LONG: Partial<Record<RangeName, string>> = { "10 years": "10", "All years": "all" };
 
 /** The daily prices a range shows. It starts from the close before the first day, as the change does. */
 function daysOf(all: Price[], range: RangeName): Price[] {
   const last = all.at(-1)?.date;
-  if (!last || range === "5 years") return all;
+  if (!last || RANGES[range] >= 60) return all;
   const since = range === "This year" ? `${Number(last.slice(0, 4)) - 1}-12-31` : monthsBefore(last, RANGES[range]);
   return all.slice(Math.max(0, all.findLastIndex((p) => p.date <= since)));
 }
@@ -85,6 +100,9 @@ function PricesWaiting() {
 function Prices({ symbol, buys, normal }: { symbol: string; buys?: Insiders["buys"]; normal?: Normal }) {
   const { data, error, reload } = useApi<Price[]>(`/company/${symbol}/prices`);
   const [range, setRange] = useState<RangeName>(useTheme().preferences.range);
+  const long = useApi<Price[]>(LONG[range] ? `/company/${symbol}/prices?years=${LONG[range]}` : null);
+  const longDip = useApi<Pick<Normal, "dip">>(LONG[range] ? `/company/${symbol}/dip?years=${LONG[range]}` : null);
+  const shown = LONG[range] ? long.data : data;
   const within = range === "1 day" || range === "5 days";
   const minutes = useApi<Intraday>(within ? `/company/${symbol}/intraday?days=${RANGES[range]}` : null);
   const [hours, moved] = useMemo(() => {
@@ -94,7 +112,7 @@ function Prices({ symbol, buys, normal }: { symbol: string; buys?: Insiders["buy
     return [[{ name: "Price", color: moved != null && moved < 0 ? "--down" : "--up", base, points }] as Series[], moved] as const;
   }, [minutes.data]);
   const [price, drawdown, change, since] = useMemo(() => {
-    const points = daysOf(data ?? [], range);
+    const points = daysOf(shown ?? [], range);
     const [first, last] = [points[0], points.at(-1)];
     const change = first && last ? (last.close / first.close - 1) * 100 : null;
     const values = (key: "close" | "drawdown") => points.map((p) => ({ date: p.date, value: p[key] }));
@@ -104,9 +122,10 @@ function Prices({ symbol, buys, normal }: { symbol: string; buys?: Insiders["buy
     if (buys) close[0].markers = marks(buys, points);
     const below: Series[] = [{ name: "Below peak", color: "--down", area: true, points: values("drawdown") }];
     return [close, below, change, first?.date] as const;
-  }, [data, range, buys]);
+  }, [shown, range, buys]);
   if (error) return <Failed message={error} retry={reload} />;
   if (!data) return <PricesWaiting />;
+  const over = range === "All years" ? "ever" : range === "10 years" ? "in 10 years" : "in 5 years";
   return (
     <section>
       <div className="chart-head">
@@ -115,10 +134,12 @@ function Prices({ symbol, buys, normal }: { symbol: string; buys?: Insiders["buy
             <>
               {moved != null && <Change value={moved} />} {range === "1 day" ? "on the last trading day" : "over the last 5 trading days"}
             </>
+          ) : !shown && !long.error ? (
+            "Loading older prices."
           ) : (
             since && (
               <>
-                <Change value={change} digits={1} /> since {day(since)}, without dividends
+                <Change value={change} digits={(change ?? 0) >= 1000 ? 0 : 1} /> since {day(since)}, without dividends
               </>
             )
           )}
@@ -133,11 +154,15 @@ function Prices({ symbol, buys, normal }: { symbol: string; buys?: Insiders["buy
         ) : (
           <div className="ghost-chart one" aria-hidden="true" />
         )
+      ) : long.error ? (
+        <Failed message={long.error} retry={long.reload} />
+      ) : !shown ? (
+        <div className="ghost-chart" aria-hidden="true" />
       ) : (
         <>
           <LineChart label="Share price" series={price} format={money} height={PRICE_HEIGHT} />
-          <LineChart label="Drop from its highest close in 5 years" series={drawdown} format={drop} height={130} />
-          <Dip of={normal} />
+          <LineChart label={`Drop from its highest close ${range === "All years" ? "until then" : over}`} series={drawdown} format={drop} height={130} />
+          <Dip of={LONG[range] ? longDip.data : normal} over={over} />
         </>
       )}
     </section>
@@ -231,13 +256,13 @@ export function Company() {
       {!data.fund && <WarningSigns symbol={symbol} />}
       <Outlook key={symbol} symbol={symbol} />
       <AgainstMarket symbol={symbol} />
+      {!data.fund && <Numbers symbol={symbol} currency={data.currency} />}
       <TryIt key={`try-${symbol}`} symbol={symbol} fund={!!data.fund} currency={data.currency} />
       <Drivers symbol={symbol} />
       <AfterEarnings symbol={symbol} />
       <Dividends symbol={symbol} profile={data} />
       {!data.fund && <InsiderBuying {...insiders} />}
       {!data.fund && <Holders symbol={symbol} />}
-      {!data.fund && <Numbers symbol={symbol} currency={data.currency} />}
       <Reason symbol={symbol} heading={<h2 data-part="Your reason">Your reason to own it <Help id="your-reason" /></h2>} />
       {data.news.length > 0 && (
         <section>

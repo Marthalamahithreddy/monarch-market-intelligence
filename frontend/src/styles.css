@@ -1401,6 +1401,9 @@ h1 .ghost {
 .notices .tag {
   margin-inline: 0.25rem;
 }
+.all-years {
+  margin-bottom: 1.25rem;
+}
 .notice.last-month {
   max-width: 62rem;
   margin-top: 0.75rem;
@@ -2649,16 +2652,16 @@ dl.holds > div:first-child {
   color: var(--muted);
   font-size: 0.875rem;
 }
+/* The two names stand on either side of their marks, inside the edges and apart. */
 .reach-marks span {
   position: absolute;
-  transform: translateX(-50%);
+  left: clamp(5.2rem, var(--at) - 0.2rem, 100% - 5.5rem);
   white-space: nowrap;
 }
 .reach-marks span:first-child {
-  transform: translateX(-90%);
-}
-.reach-marks span:last-child {
-  transform: translateX(-10%);
+  left: clamp(0rem, var(--at) - 4.5rem, 100% - 10.7rem);
+  width: 4.7rem;
+  text-align: right;
 }
 .sides {
   display: grid;
@@ -3783,6 +3786,9 @@ a.sure:hover {
   }
   .segments button {
     padding-inline: 0.5rem;
+  }
+  .chart-head > .segments button {
+    padding-inline: 0.25rem;
   }
   .views {
     width: 100%;

@@ -1,10 +1,35 @@
 import { useState } from "react";
 import type { Line, Year } from "../lib/api";
 import { day, LINES, lineValue } from "../lib/format";
+import { Segments } from "./Segments";
 
 const W = 320;
 const H = 130;
 const BOTTOM = 18;
+
+/** All the years there are, or the last ten. The website's saved figures have no earlier ones. */
+export const yearsOf = (d: { annual: Year[]; earlier?: Year[] }, all: boolean) => (all ? [...(d.earlier ?? []), ...d.annual] : d.annual);
+
+/** Shown only where there is more to see than the `shown` years. `most` is the number of years there are. */
+export function AllYears({ all, most, shown, onChange }: { all: boolean; most: number; shown: number; onChange: (all: boolean) => void }) {
+  if (most <= shown) return null;
+  return (
+    <div className="all-years">
+      <Segments
+        label="Years"
+        options={{ some: `${shown} years`, all: `All ${most} years` }}
+        value={all ? "all" : "some"}
+        onChange={(v) => onChange(v === "all")}
+      />
+      {all && (
+        <p className="fine">
+          The SEC's data starts about 2007. A sudden jump can mean that the company bought or sold a business, or changed what it
+          counts as sales. An empty space means that the figure could not be read safely.
+        </p>
+      )}
+    </div>
+  );
+}
 
 /** One line item over the years. Bars share a zero line, so losses hang below it. */
 export function YearBars({ line, years }: { line: Line; years: Year[] }) {

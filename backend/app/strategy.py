@@ -12,6 +12,7 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
+from . import market
 from .indicators import atr, rsi, sma
 from .screener import clean
 
@@ -227,6 +228,8 @@ def run(df: pd.DataFrame, strategy: str, fee: float) -> dict:
     settings = STRATEGIES[strategy]["settings"]
     grid = [[clean(float(hindsight.xs((n, s), level=("setting", "stop")).median())) for s in STOPS] for n in settings]
 
+    traded = [pd.Timestamp(t[k]) for t in trades for k in ("entry_date", "exit_date")]
+    drawn = market.days_to_draw(equity, traded)
     wins = [t for t in trades if t["return_pct"] > 0]
     return {
         "strategy": strategy,
@@ -241,7 +244,7 @@ def run(df: pd.DataFrame, strategy: str, fee: float) -> dict:
                 "hold": clean(b * 10_000),
                 "price": clean(p),
             }
-            for d, a, b, p in zip(equity.index, equity, hold, df["Close"].loc[origin:], strict=True)
+            for d, a, b, p in zip(drawn, equity[drawn], hold[drawn], df["Close"][drawn], strict=True)
         ],
         "trades": trades,
         "windows": windows,

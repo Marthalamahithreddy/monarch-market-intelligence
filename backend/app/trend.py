@@ -12,7 +12,7 @@ from .screener import clean
 
 log = logging.getLogger(__name__)
 BARS = {1: 5, 5: 15}  # days shown: minutes in each step
-PERIODS = {"year": "This year", "1": "1 year", "3": "3 years", "5": "5 years"}
+PERIODS = {"year": "This year", "1": "1 year", "3": "3 years", "5": "5 years", "10": "10 years", "20": "20 years"}
 GRACE = timedelta(days=7)  # a history asked for from a weekend starts on the next trading day
 
 
@@ -52,12 +52,18 @@ def intraday(symbol: str, days: int) -> dict:
 
 
 def returns(stock: pd.Series, index: pd.Series) -> list[dict]:
-    """How much each grew over the same days, up to the last day that both have."""
+    """How much each grew over the same days, up to the last day that both have. The longest time comes last."""
     both = pd.concat([stock, index], axis=1, keys=["stock", "market"]).dropna()
     if both.empty:
         return []
     last = both.index[-1]
     out = []
+
+    def add(label: str, first: pd.Series) -> None:
+        grew = (both.iloc[-1] / first - 1) * 100
+        out.append({"label": label, "stock": clean(float(grew["stock"])), "market": clean(float(grew["market"]))})
+
+    longest = last
     for key, label in PERIODS.items():
         since = pd.Timestamp(last.year - 1, 12, 31) if key == "year" else last - pd.DateOffset(years=int(key))
         before = both[both.index <= since]
@@ -67,14 +73,18 @@ def returns(stock: pd.Series, index: pd.Series) -> list[dict]:
             first = both.iloc[0]
         else:
             continue  # the company was not listed yet
-        grew = (both.iloc[-1] / first - 1) * 100
-        out.append({"label": label, "stock": clean(float(grew["stock"])), "market": clean(float(grew["market"]))})
+        add(label, first)
+        longest = min(longest, since)
+    if longest - both.index[0] > timedelta(days=90):
+        add(f"Since {both.index[0]:%b %Y}", both.iloc[0])
     return out
 
 
 def _with_dividends(symbol: str) -> pd.Series:
     quote = watchlist.latest_quote(symbol)
-    return market.closes_to_now(market.daily(symbol, 5, True)["Close"], quote["price"], quote["price_time"])
+    return market.closes_to_now(
+        market.daily(symbol, market.ALL_YEARS, True)["Close"], quote["price"], quote["price_time"]
+    )
 
 
 def against_market(symbol: str) -> dict:

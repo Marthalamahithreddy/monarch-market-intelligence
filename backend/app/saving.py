@@ -8,6 +8,8 @@
 import numpy as np
 import pandas as pd
 
+from . import market
+
 YEAR = 252  # trading days. A fall is measured from the highest close of this many.
 SIZES = [5, 10, 15, 20, 30]
 RULES = {
@@ -105,6 +107,7 @@ def run(adjusted: pd.DataFrame, plain: pd.DataFrame, rule: str, fee: float, amou
                     "waiting": round(float(tried["idle"][-1]), 2),
                 }
             )
+    shown = df.index.isin(market.days_to_draw(pd.Series(mine["value"], df.index), df.index[mine["spent"] > 0]))
     dates = [d.date().isoformat() for d in df.index]
     return {
         "strategy": rule,
@@ -116,7 +119,8 @@ def run(adjusted: pd.DataFrame, plain: pd.DataFrame, rule: str, fee: float, amou
         "against": against,
         "curve": [
             {"date": d, "mine": round(float(a), 2), "other": round(float(b), 2), "paid": float(p), "price": float(c)}
-            for d, a, b, p, c in zip(dates, mine["value"], other, paid, seen["Close"], strict=True)
+            for d, a, b, p, c, drawn in zip(dates, mine["value"], other, paid, seen["Close"], shown, strict=True)
+            if drawn
         ],
         "buys": [
             {"date": dates[i], "spent": round(float(mine["spent"][i]), 2), "price": float(seen["Open"].iloc[i])}

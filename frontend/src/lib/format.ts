@@ -18,7 +18,7 @@ export function compact(value: number | null | undefined, currency = ""): string
 
 export function percent(value: number | null | undefined, digits = 1, plus = false): string {
   if (value == null) return DASH;
-  const text = signed(value.toFixed(digits));
+  const text = Math.abs(value) < 1000 ? signed(value.toFixed(digits)) : number(value, digits);
   return `${plus && value > 0 && /[1-9]/.test(text) ? "+" : ""}${text}%`;
 }
 

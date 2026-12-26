@@ -30,7 +30,7 @@ There is no account to create and no key to buy. Your trades and notes stay on y
 A monarch butterfly is a good picture of how markets work, and of what this app tries to do.
 
 - **Small changes matter.** The meteorologist Edward Lorenz asked whether a butterfly's wings in Brazil could set off a tornado in Texas. His point was that tiny changes can have large effects that nobody can predict. So MMI shows you the small changes: a reworded risk, a new debt, a director buying shares. Its one look ahead, the Outlook, is marked as an estimate and says how far off it could be.
-- **The journey is longer than one life.** Monarchs migrate up to 3,000 miles, and it takes several generations to complete the round trip. Investing rewards the same patience, so MMI shows ten years of a company, not only today's price.
+- **The journey is longer than one life.** Monarchs migrate up to 3,000 miles, and it takes several generations to complete the round trip. Investing rewards the same patience, so MMI shows up to 20 years of a company, not only today's price.
 - **Companies change form.** A caterpillar becomes a butterfly out of sight. A company can change just as quietly, in the pages of its reports. The app compares each report with the last one, and checks your own reasons against it.
 
 The market map borrows the monarch's wing: cells of colour that shrink to small spots towards the edge.
@@ -39,7 +39,7 @@ The market map borrows the monarch's wing: cells of colour that shrink to small 
 
 **Market map and screener.** About 4,000 US-listed companies in one table, with the 500 largest matches on a map. Switch to the S&P 500 alone with one press. Orange fell and blue rose. Colour the map by today's change or by distance from the 50-day or 200-day average, choose a sector to see only that one, or filter by size, valuation, trend and momentum with ready-made steps or your own range. If nothing matches, the app names the filter to drop. Save a screen, and the app re-runs it every 15 minutes while it is open and shows which companies joined or left.
 
-**Company pages.** A price chart from the last day to five years, coloured by whether the price is above or below where it started. The stock's return next to the S&P 500's. Up to ten years of statements from SEC filings, margins, free cash flow, share count, and how its valuation has changed. A short profile says what the company does, when it was founded, where it is based and how many people work there, with its products, divisions and customers sorted into lists. Compare up to five companies side by side.
+**Company pages.** A price chart from the last day to all the years there are, for some companies back to 1962, coloured by whether the price is above or below where it started. The stock's return next to the S&P 500's. Up to 20 years of statements from SEC filings, back to about 2007, with margins, free cash flow, share count, and how its valuation has changed. A short profile says what the company does, when it was founded, where it is based and how many people work there, with its products, divisions and customers sorted into lists. Compare up to five companies side by side.
 
 ![Apple's page, with its price to earnings shown as high next to its own past](docs/mmi-company.png)
 
@@ -47,9 +47,9 @@ The market map borrows the monarch's wing: cells of colour that shrink to small 
 
 ![Microsoft's outlook, with the two numbers behind it](docs/mmi-outlook.png)
 
-**What moves this stock.** Whether oil, interest rates or the dollar have really moved it over ten years, after taking out what the whole market did. If there is no steady link, it says so.
+**What moves this stock.** Whether oil, interest rates or the dollar have really moved it since 2007, after taking out what the whole market did. If there is no steady link, it says so.
 
-**Try it.** Three graphs to play with on each company page. Drag to any day in ten years to see what your money would have become, next to an S&P 500 fund, and how low it went on the way. Slide from 1 day to 5 years to see how often waiting paid off. Watch where each $1 of sales goes, penny by penny, through ten years of accounts.
+**Try it.** Three graphs to play with on each company page. Drag to any day since it was listed to see what your money would have become, next to an S&P 500 fund, and how low it went on the way. Slide from 1 day to 15 years to see how often waiting paid off. Watch where each $1 of sales goes, penny by penny, through up to 20 years of accounts.
 
 ![What $1,000 put into Apple five years ago would have become](docs/mmi-try.png)
 
@@ -57,9 +57,9 @@ The market map borrows the monarch's wing: cells of colour that shrink to small 
 
 **Is that normal?** Under the headline numbers, the company page says whether they are usual. The price to earnings is set against the company's own past five years and against similar companies, the day's move against how far the price usually goes, and the company's value against the rest of the S&P 500.
 
-**Dividends.** What $1,000 of shares pays in a year, ten years of payments with one-off extras marked, how many years in a row it raised them, every cut, and how much of its spare cash they take up.
+**Dividends.** What $1,000 of shares pays in a year, every year of payments with one-off extras marked, how many years in a row it raised them, every cut, and how much of its spare cash they take up.
 
-![Coca-Cola's dividends over ten years](docs/mmi-dividends.png)
+![Coca-Cola's dividends over the years](docs/mmi-dividends.png)
 
 **What changed.** Annual reports repeat most of their wording every year. Open it from your watchlist, your portfolio or a company's page. It compares the latest annual and quarterly reports with the ones before, and highlights only the sentences that are new, gone or reworded. It covers risk factors, legal proceedings and management's discussion, next to how the quarter's and the year's numbers moved. Passages about serious subjects, such as lawsuits and debt, come first.
 
@@ -293,17 +293,20 @@ flowchart LR
   AL --> UI
 ```
 
-### Ten years of financials that line up
+### Twenty years of financials that line up
 
 Raw SEC data does not form a clean table. `financials.py` handles these problems:
 
 - **Changing labels.** Companies switch the tag they use for the same line, so each line has an ordered list of tags.
 - **Restatements.** A year is reported again in later filings. The app shows the newest figure and links to the filing it came from. It also keeps the date the year was first published, so past valuations use only reports that were out at the time.
 - **Stock splits.** Old filings show share counts from before later splits. Only splits after each filing are applied. Yahoo also lists spin-offs as splits, and those are left out, because nobody's number of shares changes.
-- **Partial figures.** Some companies tag only part of their costs or debt. A worked-out gross profit is shown only if a second source agrees, and part of a debt is never shown as the whole.
+- **New numbers.** Disney, Alphabet, BlackRock and nine others got a new SEC number when a new parent company took over. Their earlier years are read from the old number, and joined only if both give about the same profit for a year that they share.
+- **Partial figures.** Some companies tag only part of their sales, costs or debt. A worked-out gross profit is shown only if a second source agrees, and part of a debt is never shown as the whole.
 - **Wrong units.** A few filings give share counts in thousands or millions. These are repaired using net income and earnings per share.
 
 I compared the results with Yahoo Finance for 50 large companies over the four years both cover. Net income matched within 2% in 187 of 190 company-years, operating cash flow in 189, and total assets, shareholder equity and share counts in every year both sources had.
+
+For the years before those, I compared 40 large companies with the text of the report that each number links to, for one year from 2010 to 2012. Of 235 figures, 232 were in the report. Two more are the total less what belongs to outside owners, and one, Johnson & Johnson's equity for 2009, was 1% too low. I also read all companies in the S&P 500, which showed where a company's own figures did not fit together. More than 400 of them have 17 years or more.
 
 ### Finding what is new in a 100-page report
 
@@ -360,7 +363,7 @@ The amount it names lasted from 90% of the starts, not 80% as for a goal, becaus
 
 ### Links that are not coincidence
 
-`drivers.py` compares weekly moves with oil, the ten-year interest rate and the dollar, after removing the market's own move. A link must be strong over ten years, hold in each half of them, and show in most of the weeks when oil, rates or the dollar moved a lot. With made-up stocks that follow nothing, it found 5 links in 4,500 chances.
+`drivers.py` compares weekly moves with oil, the ten-year interest rate and the dollar, after removing the market's own move. A link must be strong over all the years since 2007, when the oil price starts, hold in each half of them, and show in most of the weeks when oil, rates or the dollar moved a lot. With made-up stocks that follow nothing, it found 2 links in 4,500 chances.
 
 ### Practice orders that behave like real ones
 

@@ -1,7 +1,8 @@
 """Whether a stock has moved with oil, interest rates or the dollar, beyond what the whole market did.
 
-Weekly moves over up to ten years. With hundreds of stocks, some links appear by chance, so one counts as clear only
-if it is strong over the whole time, points the same way in both halves of it, and shows in most of the big weeks.
+Weekly moves over all the years there are: since 2007, when the oil price starts. With hundreds of stocks, some links
+appear by chance, so one counts as clear only if it is strong over the whole time, points the same way in both halves
+of it, and shows in most of the big weeks.
 """
 
 import logging
@@ -14,7 +15,6 @@ from . import market, portfolio
 from .cache import ttl_cache
 
 log = logging.getLogger(__name__)
-YEARS = 10
 LEAST = 156  # weeks
 STRONG, HALF = 3.0, 1.5  # how many standard errors from zero, overall and in each half
 MOST_WEEKS = 0.58  # of the big weeks, those that went the usual way
@@ -120,12 +120,12 @@ def reason(driver: str, moves_with: bool, sector: str | None, industry: str | No
 @ttl_cache(3600)
 def _factors() -> tuple[pd.DatetimeIndex, pd.Series, dict[str, pd.Series], dict[str, float]]:
     """The market's and each driver's weekly moves, up to the last finished week, and each driver's past month."""
-    index = market.daily(portfolio.MARKET[0], YEARS, True)["Close"]
+    index = market.daily(portfolio.MARKET[0], market.ALL_YEARS, True)["Close"]
     last = market.last_close_time(datetime.now(market.NY)).date()
     fridays = pd.date_range(index.index[0], last, freq="W-FRI")
     moves, month = {}, {}
     for name, (symbol, points, _) in DRIVERS.items():
-        close = market.daily(symbol, YEARS, True)["Close"]
+        close = market.daily(symbol, market.ALL_YEARS, True)["Close"]
         moves[name] = weekly(close, fridays, points)
         now, before = float(close.iloc[-1]), float(close.iloc[-1 - MONTH])
         month[name] = now - before if points else 100 * (now / before - 1)
@@ -143,7 +143,7 @@ def drivers(symbol: str) -> dict:
         log.warning("No oil, rates or dollar history", exc_info=True)
         message = "Prices for oil, interest rates and the dollar did not load. Try again in a minute."
         raise market.DataUnavailable(message) from exc
-    found = links(weekly(market.daily(symbol, YEARS, True)["Close"], fridays), index, moves)
+    found = links(weekly(market.daily(symbol, market.ALL_YEARS, True)["Close"], fridays), index, moves)
     for name, one in found["links"].items():
         if one:
             one["reason"] = reason(name, one["with"], profile["sector"], profile["industry"])

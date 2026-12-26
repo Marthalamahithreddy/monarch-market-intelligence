@@ -42,9 +42,9 @@ def test_returns_cover_the_same_days_and_skip_years_before_the_listing():
     index = pd.Series(100.0, index=days)
     index.iloc[-1] = 110.0
     rows = trend.returns(stock, index)
-    assert [r["label"] for r in rows] == ["This year", "1 year", "3 years"]
-    assert [r["stock"] for r in rows] == pytest.approx([50, 50, 50])
-    assert [r["market"] for r in rows] == pytest.approx([10, 10, 10])
+    assert [r["label"] for r in rows] == ["This year", "1 year", "3 years", "Since Jun 2023"]
+    assert [r["stock"] for r in rows] == pytest.approx([50, 50, 50, 50])
+    assert [r["market"] for r in rows] == pytest.approx([10, 10, 10, 10])
     assert trend.returns(stock.iloc[:-1], index)[0]["market"] == pytest.approx(0)  # the last day both have
 
 

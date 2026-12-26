@@ -1,9 +1,9 @@
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useLayoutEffect, useRef, useState } from "react";
 import { type Financials, type Line, useApi, type Year } from "../lib/api";
 import { day, LINES, lineValue } from "../lib/format";
 import { Change, Failed, Loading } from "./Bits";
 import { Help } from "./Help";
-import { YearBars } from "./YearBars";
+import { AllYears, YearBars, yearsOf } from "./YearBars";
 
 const BARS: Line[] = ["revenue", "free_cash_flow", "gross_margin", "operating_margin", "return_on_equity", "shares"];
 const TABLE: Line[] = [
@@ -33,9 +33,14 @@ const Valuation =
   import.meta.env.MODE === "site" ? () => null : lazy(() => import("./Valuation").then((m) => ({ default: m.Valuation })));
 
 function YearTable({ years, linked, currency }: { years: Year[]; linked: boolean; currency: string | null }) {
+  const box = useRef<HTMLDivElement>(null);
+  // The latest year is on the right, and matters most.
+  useLayoutEffect(() => {
+    box.current!.scrollLeft = box.current!.scrollWidth;
+  }, [years.length]);
   return (
     <>
-      <div className="scroll" tabIndex={0} role="region" aria-label="Financials by year">
+      <div ref={box} className="scroll" tabIndex={0} role="region" aria-label="Financials by year">
         <table className="ledger">
           <thead>
             <tr>
@@ -81,22 +86,25 @@ function YearTable({ years, linked, currency }: { years: Year[]; linked: boolean
   );
 }
 
-/** What the company reported: ten years, the latest quarter and recent filings. */
+/** What the company reported: all the years there are or the last ten, the latest quarter and recent filings. */
 export function Numbers({ symbol, currency }: { symbol: string; currency: string | null }) {
   const { data, error, reload } = useApi<Financials>(`/company/${symbol}/financials`);
+  const [all, setAll] = useState(true);
   if (error) return <Failed message={error} retry={reload} />;
   if (!data) return <Loading>Reading annual reports.</Loading>;
+  const years = yearsOf(data, all);
   return (
     <>
       <section>
-        <h2 data-part="Financials">{data.annual.length} years of financials <Help id="financials" /></h2>
+        <h2 data-part="Financials">{years.length} years of financials <Help id="financials" /></h2>
         {data.note && <p className="notice">{data.note}</p>}
+        <AllYears all={all} most={yearsOf(data, true).length} shown={data.annual.length} onChange={setAll} />
         <div className="bar-grid">
           {BARS.map((line) => (
-            <YearBars key={line} line={line} years={data.annual} />
+            <YearBars key={line} line={line} years={years} />
           ))}
         </div>
-        <YearTable years={data.annual} linked={data.source === "sec"} currency={currency} />
+        <YearTable years={years} linked={data.source === "sec"} currency={currency} />
       </section>
       {data.valuation.length > 0 && (
         <Suspense fallback={null}>

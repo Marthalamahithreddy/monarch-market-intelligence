@@ -10,13 +10,14 @@ from . import financials, market, portfolio
 from .cache import ttl_cache
 
 log = logging.getLogger(__name__)
-SHOWN = 10  # years
+RECENT = 10  # years. How a company pays now is judged by these
 RECORDS = 50
 USUAL = (30, 91, 182, 365)  # days between payments
-ONE_OFF = 2.0  # times the payments around it
+ONE_OFF = 1.9  # times the payments around it
 CUT = 0.97  # smaller drops come from rounding and exchange rates
 SPIN = timedelta(days=200)  # a cut this soon after a spin-off belongs to it
 MOST = 4  # cuts in ten years. With more, falling payments are how it works
+RELIABLE = "1973"  # Yahoo's records from before show cuts that never were, such as GE's in 1967
 PAUSE = 500  # days without a payment
 
 
@@ -70,10 +71,26 @@ def cuts(paid: pd.Series, spun: pd.Series) -> list[dict]:
     return out
 
 
-def paused(paid: pd.Series, since: pd.Timestamp) -> dict | None:
+def paid_less(paid: pd.Series, cut: dict) -> bool:
+    """Whether an old cut is real: each of the two years from it brought less than the year before it.
+
+    In old records a payment can be missing, or not adjusted for a split. Exxon looks as if it cut in 2001, and did not.
+    """
+    day, year = pd.Timestamp(cut["day"]), pd.Timedelta(days=360)
+
+    def brought(start: pd.Timestamp) -> float:
+        return paid[(paid.index >= start) & (paid.index < start + year)].sum()
+
+    before = brought(day - year)
+    if cut["day"] < RELIABLE or cut["before"] > 1.5 * before:  # two payments close together look like a high rate
+        return False
+    return bool(max(brought(day), brought(day + year)) < CUT * before)
+
+
+def paused(paid: pd.Series) -> dict | None:
     """The latest stretch without payments that later started again."""
     for a, b in reversed(list(zip(paid.index, paid.index[1:], strict=False))):
-        if a >= since and (b - a).days > PAUSE:
+        if (b - a).days > PAUSE:
             return {"after": a.date().isoformat(), "until": b.date().isoformat()}
     return None
 
@@ -128,7 +145,7 @@ def describe(paid: pd.Series, spun: pd.Series, price: float, today: date, steady
     """`steady` is False for funds and foreign companies, whose payments change every time."""
     extra = one_offs(paid)
     days = extra.index[extra]
-    since = pd.Timestamp(today - timedelta(days=round(365.25 * SHOWN)))
+    since = pd.Timestamp(today - timedelta(days=round(365.25 * RECENT)))
     if any((b - a).days < 250 for a, b in zip(days, days[1:], strict=False)) or switches(paid[~extra], since) > 1:
         # ConocoPhillips in 2022 and others pay by their results, so nothing stands out as an extra or a cut.
         steady, extra = False, extra & False
@@ -136,11 +153,12 @@ def describe(paid: pd.Series, spun: pd.Series, price: float, today: date, steady
     gap = median([(b - a).days for a, b in zip(regular.index[-5:], regular.index[-4:], strict=False)] or [365])
     stopped = (today - regular.index[-1].date()).days > 1.5 * gap + 45
     year = paid[paid.index > pd.Timestamp(today - timedelta(days=365))]
-    first = max(paid.index[0].year, today.year - SHOWN)
+    first = paid.index[0].year
     sums = {k: s.groupby(s.index.year).sum() for k, s in (("regular", regular), ("extra", paid[extra]))}
-    found = [c for c in cuts(regular, spun) if c["day"] >= since.date().isoformat()] if steady else []
-    if len(found) > MOST:
+    found = cuts(regular, spun) if steady else []
+    if sum(c["day"] >= since.date().isoformat() for c in found) > MOST:
         steady, found = False, []
+    found = [c for c in found if c["day"] >= since.date().isoformat() or paid_less(regular, c)]
     raised, more = raised_in_a_row(regular, today.year) if steady and not stopped else (0, False)
     return {
         "years": [
@@ -158,7 +176,7 @@ def describe(paid: pd.Series, spun: pd.Series, price: float, today: date, steady
         "raised": raised,
         "raised_more": more,  # the records do not go back far enough to count them all
         "cuts": found,
-        "paused": paused(regular, since),
+        "paused": paused(regular),
     }
 
 
@@ -166,7 +184,7 @@ def describe(paid: pd.Series, spun: pd.Series, price: float, today: date, steady
 def dividends(symbol: str) -> dict:
     """`pays` is None for a company that never paid any."""
     profile = market.profile(symbol)
-    history = portfolio.history(symbol, RECORDS)
+    history = portfolio.history(symbol, market.ALL_YEARS)
     paid = history["dividends"]
     out = {"pays": None, "next": None, "cover": None}
     if paid.empty:

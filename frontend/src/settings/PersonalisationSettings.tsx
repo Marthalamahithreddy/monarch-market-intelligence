@@ -38,7 +38,7 @@ export function PersonalisationSettings() {
           <Choose
             of="range"
             title="Price charts start with"
-            options={{ "6 months": "6 months", "1 year": "1 year", "5 years": "5 years" }}
+            options={{ "6 months": "6 months", "1 year": "1 year", "5 years": "5 years", "10 years": "10 years", "All years": "All" }}
           />
         </>
       )}

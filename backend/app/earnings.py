@@ -4,6 +4,7 @@ This describes the past. A company's results are only one of the things that mov
 """
 
 import logging
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta
 from statistics import median
 
@@ -19,7 +20,7 @@ from .screener import clean
 
 log = logging.getLogger(__name__)
 FEED = f"{market.YAHOO}: earnings dates"
-REPORTS = 8
+REPORTS = 8  # that count without a filing to confirm the hour
 MONTH = 21  # trading days
 SAME = timedelta(days=5)  # a company has four business days to file what it announced
 
@@ -28,7 +29,7 @@ SAME = timedelta(days=5)  # a company has four business days to file what it ann
 def _table(symbol: str) -> dict[datetime, tuple[float | None, float | None]]:
     """Yahoo's results dates, each with the profit per share expected and reported."""
     YfData.cache_get.cache_clear()  # yfinance would repeat its first answer until the app restarts
-    found = yf.Ticker(symbol).get_earnings_dates(limit=16)
+    found = yf.Ticker(symbol).get_earnings_dates(limit=100)  # as many as Yahoo gives, back to about 2002
     if found is None:
         return {}
     pairs = zip(found["EPS Estimate"], found["Reported EPS"], strict=True)
@@ -71,6 +72,14 @@ def _dates(symbol: str) -> list[datetime]:
     return out
 
 
+def _time(filing) -> str | None:
+    try:
+        return events._accepted(filing)
+    except Exception:  # the SEC gives no time for a few of them
+        log.warning("No time for filing %s", filing.accession_no)
+        return None
+
+
 def _filed(symbol: str) -> list[dict]:
     """8-K filings that announce results. Some announce other figures, such as Tesla's deliveries."""
     if not sec_identity():
@@ -82,20 +91,28 @@ def _filed(symbol: str) -> list[dict]:
         company = edgar.Company(symbol)
     except edgar.CompanyNotFoundError:
         return []
-    since = date.today() - timedelta(days=800)
+    # The newest thousand filings of any kind, which can be a year at a bank and ten or more years elsewhere.
     listed = company.get_filings(form="8-K", amendments=False, trigger_full_load=False) or []
-    results = [f for f in listed if "2.02" in (f.items or "") and date.fromisoformat(str(f.filing_date)) >= since]
+    results = [f for f in listed if "2.02" in (f.items or "")]
+    with ThreadPoolExecutor(4) as pool:
+        times = list(pool.map(_time, results))
     return [
-        {"at": datetime.fromisoformat(events._accepted(f)), "url": filing_url(company.cik, f.accession_no)}
-        for f in results[: 3 * REPORTS]
+        {"at": datetime.fromisoformat(at), "url": filing_url(company.cik, f.accession_no)}
+        for at, f in zip(times, results, strict=True)
+        if at
     ]
 
 
 def matched(dates: list[datetime], filed: list[dict]) -> list[dict]:
-    """Each announcement with its filing. The filing's time is exact, unless it was sent in later."""
+    """Each announcement with its filing. The filing's time is exact, unless it was sent in later.
+
+    An hour that is wrong would give the move of another day, so older ones without a filing are left out.
+    """
     out = []
-    for d in dates[:REPORTS]:
+    for i, d in enumerate(dates):
         near = min((f for f in filed if abs(f["at"] - d) <= SAME), key=lambda f: abs(f["at"] - d), default=None)
+        if i >= REPORTS and not near:
+            continue
         at = d
         # Midnight means the hour is not known. A filing from the same morning or evening is more precise.
         if near and (d.hour == 0 or near["at"] < d or near["at"] - d < timedelta(hours=3)):
@@ -136,7 +153,9 @@ def reactions(announced: list[dict], close: pd.Series, index: pd.Series) -> list
 
 def _closes(symbol: str) -> pd.Series:
     quote = watchlist.latest_quote(symbol)
-    return market.closes_to_now(market.daily(symbol, 5, False)["Close"], quote["price"], quote["price_time"])
+    return market.closes_to_now(
+        market.daily(symbol, market.ALL_YEARS, False)["Close"], quote["price"], quote["price_time"]
+    )
 
 
 @ttl_cache(3600)

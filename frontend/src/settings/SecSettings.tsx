@@ -46,7 +46,7 @@ export function SecSettings() {
         data && (
           <>
             <p className="prose">
-              Ten years of financials, warning signs, insider buying and What changed come from the SEC, the US regulator. It is free, and
+              Up to 20 years of financials, warning signs, insider buying and What changed come from the SEC, the US regulator. It is free, and
               asks every program for a name and an email. They are kept on this computer and sent only to the SEC.
             </p>
             <form className="filters contact" onSubmit={save}>

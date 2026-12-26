@@ -9,9 +9,8 @@ from . import market, portfolio, watchlist
 from .cache import ttl_cache
 from .financials import financials
 
-YEARS = 10
 DOTS = 100
-GRACE = pd.Timedelta(days=10)  # ten years of prices can start on the first trading day after a weekend
+GRACE = pd.Timedelta(days=10)  # a history can start on the first trading day after a weekend
 HELD = {
     "1 day": pd.DateOffset(days=1),
     "1 week": pd.DateOffset(weeks=1),
@@ -22,6 +21,8 @@ HELD = {
     "2 years": pd.DateOffset(years=2),
     "3 years": pd.DateOffset(years=3),
     "5 years": pd.DateOffset(years=5),
+    "10 years": pd.DateOffset(years=10),
+    "15 years": pd.DateOffset(years=15),
 }
 
 
@@ -59,27 +60,36 @@ def waits(stock: pd.Series, index: pd.Series | None) -> list[dict]:
 
 
 def _closes(symbol: str) -> pd.Series:
-    """Ten years of closes with dividends put back into the share, ending with the latest price."""
+    """All closes with dividends put back into the share, ending with the latest price."""
     quote = watchlist.latest_quote(symbol)
-    return market.closes_to_now(market.daily(symbol, YEARS, True)["Close"], quote["price"], quote["price_time"])
+    return market.closes_to_now(
+        market.daily(symbol, market.ALL_YEARS, True)["Close"], quote["price"], quote["price_time"]
+    )
 
 
 @ttl_cache(5 * 60)
 def past(symbol: str) -> dict:
     fund, name = portfolio.MARKET
     stock, index = _closes(symbol), None
+    fair = stock
     if symbol != fund:
-        both = pd.concat([stock, _closes(fund)], axis=1, keys=["stock", "market"]).dropna()
+        index = _closes(fund)
+        both = pd.concat([stock, index], axis=1, keys=["stock", "market"])
+        # The fund began in 1993. Before that, a stock stands alone.
+        both = both[both["stock"].notna() & (both["market"].notna() | (both.index < index.index[0]))]
         stock, index = both["stock"], both["market"]
-    if len(stock) < 2:
+        fair = stock[index.notna()]
+    if len(fair) < 2:
         raise market.DataUnavailable(f"There are not enough prices for {symbol} yet.")
     return {
         "dates": [d.date().isoformat() for d in stock.index],
         # Old prices can be fractions of a cent after many splits, so decimals would lose them.
         "stock": [float(f"{v:.6g}") for v in stock],
-        "market": None if index is None else [float(f"{v:.6g}") for v in index],
+        "market": None if index is None else [None if pd.isna(v) else float(f"{v:.6g}") for v in index],
         "market_name": name,
-        "waits": waits(stock, index),
+        # Both are judged by the same days, or a good or bad time that only one of them saw would decide.
+        "waits": waits(fair, None if index is None else index.dropna()),
+        "waits_since": fair.index[0].date().isoformat(),
     }
 
 
@@ -114,9 +124,10 @@ def cents(row: dict) -> dict | None:
 
 def dollar(symbol: str) -> dict:
     """Banks and insurers earn from money itself, so splitting their sales this way would mislead."""
-    rows = financials(symbol)["annual"]
+    data = financials(symbol)
+    rows = data["annual"]
     sector = market.profile(symbol)["sector"]
     if sector == "Financial Services" and any(r["operating_income"] is None for r in rows):
         return {"years": [], "why": "bank"}
-    years = [y for y in map(cents, rows) if y]
+    years = [y for y in map(cents, data["earlier"] + rows) if y]
     return {"years": years, "why": None if years else "missing"}

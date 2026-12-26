@@ -422,3 +422,22 @@ def test_saved_lists_are_used_for_half_a_day(tmp_path, monkeypatch):
     market.tickers()
     market.tickers.clear()
     assert len(asked) == 2
+
+
+def test_a_long_history_keeps_every_low_and_both_ends():
+    days = pd.bdate_range("2000-01-03", "2015-01-07")
+    close = pd.Series(100.0, index=days)
+    close["2008-10-08"] = 40.0  # one bad Wednesday
+    close["2010-06-03"] = 200.0
+    close.iloc[-1] = 150.0
+    points = market.with_drops(close)
+    assert len(points) < len(close) / 4
+    assert [p["date"] for p in points] == sorted({p["date"] for p in points})
+    assert (points[0]["date"], points[-1]["date"]) == ("2000-01-03", "2015-01-07")
+    assert min(points, key=lambda p: p["drawdown"]) == {"date": "2008-10-08", "close": 40.0, "drawdown": -60.0}
+    assert max(p["close"] for p in points) == 200.0
+    assert points[-1]["drawdown"] == -25.0
+    # Ten years or less have every day.
+    assert len(market.with_drops(close["2006":])) == len(close["2006":])
+    # A day that a chart marks is always there.
+    assert pd.Timestamp("2003-05-14") in market.days_to_draw(close, [pd.Timestamp("2003-05-14")])

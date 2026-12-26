@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+- **No more ten-year limit:** company pages now use all the years there are.
+  - **Financials and Compare:** up to 20 years, back to about 2007. Each number links to its SEC filing. Press 10 years for a closer look.
+  - **Price chart:** 10Y and All, for some companies back to 1962.
+  - **Against the S&P 500:** 10 and 20 years, and since the stock was listed or the fund began in 1993.
+  - **Try it:** choose any day since the stock was listed, see how waits of 10 and 15 years turned out, and follow each $1 of sales through all its accounts.
+  - **Dividends:** every year of payments and every cut, with the full number of years it has raised them.
+  - **What investors paid for it, What moves this stock and After earnings** go back as far as the reports and prices do.
+  - **Practice:** the strategy tester uses the whole history of a stock.
+- **Financials moved up** on company pages, to just after Against the market.
+- **Fixed:** sales were only a part, or missing, at General Mills, BlackRock, Eaton, Xcel Energy, DTE, Duke, NextEra, American Water and Vertiv in some years.
+- **Fixed:** free cash flow was far too high at American Electric Power and Consolidated Edison, because what they build was not counted.
+- **Fixed:** equity did not fit the balance sheet in one year at a few companies, such as Occidental, and one year of Ciena appeared twice.
+
 ## v2.0.0
 
 This version is about one question: are you on track? If you have v1.9 or older, download MMI.zip once more and start the new copy. It finds your trades and notes by itself.

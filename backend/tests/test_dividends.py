@@ -117,3 +117,16 @@ def test_cover_without_spare_cash_or_a_recent_figure():
     assert d.cover([year("2025-12-31", 10, -5)], None)["share"] is None
     assert d.cover([year("2024-12-31", 10, 5), year("2025-12-31", None, 5)], None) is None
     assert d.cover([], None) is None
+
+
+def test_an_old_cut_is_only_told_if_less_was_paid():
+    """Exxon split its shares in 2001. The old payments look larger, but the year brought more."""
+    days = pd.date_range("1998-02-10", "2026-11-10", freq="91D")
+    paid = pd.Series(1.0, index=days)
+    paid[days >= "2009-01-01"] = 0.5  # a real cut
+    odd = paid.index[paid.index.year == 2004]
+    paid[odd[1]] = 0.8  # one low payment, made good later
+    paid[odd[2]] = 1.4
+    found = d.describe(paid, pd.Series(dtype=float), 100.0, date(2026, 12, 22))
+    assert [c["day"][:4] for c in found["cuts"]] == ["2009"]
+    assert found["steady"] and found["years"][0]["year"] == 1998

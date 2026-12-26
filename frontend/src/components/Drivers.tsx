@@ -41,7 +41,7 @@ export function Drivers({ symbol }: { symbol: string }) {
       {error ? (
         <Failed message={error} retry={reload} />
       ) : !data ? (
-        <Loading>Comparing ten years of weekly moves.</Loading>
+        <Loading>Comparing its weekly moves over the years.</Loading>
       ) : (
         <>
           <div className="drivers">

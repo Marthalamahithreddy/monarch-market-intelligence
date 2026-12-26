@@ -249,7 +249,7 @@ def _try(what: str, symbol: str, work, otherwise=None):
 
 
 def _bond() -> float:
-    close = market.daily(drivers.DRIVERS["rates"][0], drivers.YEARS, True)["Close"]
+    close = market.daily(drivers.DRIVERS["rates"][0], YEARS, True)["Close"]
     return float(close.iloc[-1])
 
 
@@ -280,7 +280,7 @@ def _known(symbol: str) -> dict | None:
     annual = books["annual"]
     past, past_years = sales_growth(annual)
     now, fit = profit_multiple(profile["price"], profile["pe"], ahead)
-    history = [v["pe"] for v in books["valuation"] if v["pe"] is not None]
+    history = [v["pe"] for v in financials.last_years(books["valuation"], YEARS) if v["pe"] is not None]
     if not history or not profile["pe"] or abs(history[-1] / profile["pe"] - 1) > normal.OFF:
         history = []  # counted differently from the figure shown, so it cannot be compared
     rows = _try("companies to compare", symbol, lambda: screener.snapshot()["rows"], [])

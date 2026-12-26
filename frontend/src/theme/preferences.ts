@@ -25,7 +25,7 @@ const CHOICES = {
   letters: ["standard", "plain"],
   help: ["show", "hide"],
   start: ["/", "/watchlist", "/portfolio"],
-  range: ["1 year", "6 months", "5 years"],
+  range: ["1 year", "6 months", "5 years", "10 years", "All years"],
   clock: ["on", "off"],
   clockHours: ["system", "12-hour", "24-hour"],
   clockSeconds: ["show", "hide"],

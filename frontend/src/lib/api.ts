@@ -75,7 +75,7 @@ export type Normal = {
   past: { low: number; high: number; place: "low" | "usual" | "high"; above: number; years: number; gaps: boolean } | null;
   similar: { name: string; typical: number; count: number } | null;
   day: { typical: number; big: boolean } | null;
-  dip?: { below: number; times: number; days: number | null; years: number } | null;
+  dip?: { below: number; times: number; days: number | null } | null;
   /** By company value, within the S&P 500. */
   rank: number | null;
   loss: boolean;
@@ -183,7 +183,10 @@ export type Year = { period_end: string; filed: string; sources: Partial<Record<
 export type Financials = {
   source: "sec" | "yahoo";
   note: string | null;
+  /** The last ten years, oldest first. */
   annual: Year[];
+  /** The years before those. The website's saved figures lack them. */
+  earlier?: Year[];
   valuation: { date: string; pe: number | null; ev_sales: number | null }[];
   quarter: {
     period_end: string;
@@ -205,11 +208,13 @@ export type Past = {
   dates: string[];
   /** Closes with dividends put back in. */
   stock: number[];
-  /** null for the S&P 500 fund itself */
-  market: number[] | null;
+  /** null for the S&P 500 fund itself, and on the days before the fund began */
+  market: (number | null)[] | null;
   market_name: string;
   /** null when the stock has not been listed for twice that long */
   waits: { label: string; stock: Spread | null; market: Spread | null }[];
+  /** The first day that counts for them */
+  waits_since: string;
 };
 export type Dollar = {
   years: { year: string; sales: number; costs: { name: string; cents: number }[]; left: number; other: number }[];
@@ -513,6 +518,7 @@ export type Compared = Partial<Profile> & {
   symbol: string;
   name: string;
   annual: Year[];
+  earlier?: Year[];
   source?: "sec" | "yahoo";
   error: string | null;
 };

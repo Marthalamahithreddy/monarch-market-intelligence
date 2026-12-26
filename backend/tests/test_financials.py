@@ -1,4 +1,5 @@
-from datetime import date
+from datetime import date, timedelta
+from types import SimpleNamespace
 
 import pandas as pd
 import pytest
@@ -68,11 +69,11 @@ def test_only_splits_after_the_filing_are_applied():
     splits = pd.Series([4.0, 10.0], index=pd.to_datetime(["2020-06-01", "2024-06-10"]).tz_localize("America/New_York"))
     facts = [
         year("NetIncomeLoss", 1, 2020),
-        year("WeightedAverageNumberOfDilutedSharesOutstanding", 100, 2020),
+        year("WeightedAverageNumberOfDilutedSharesOutstanding", 1_000_000, 2020),
         year("EarningsPerShareDiluted", 5.0, 2020),
     ]
     (row,) = fin.annual_from_facts(facts, 1, splits)
-    assert row["shares"] == 1000
+    assert row["shares"] == 10_000_000
     assert row["eps"] == 0.5
 
 
@@ -86,6 +87,44 @@ def test_debt_includes_short_term_borrowing():
     assert balance(LongTermDebt=78, LongTermDebtNoncurrent=68, LongTermDebtCurrent=10, CommercialPaper=2)["debt"] == 80
     # DebtCurrent already covers commercial paper, so it must not be added twice.
     assert balance(LongTermDebtNoncurrent=68, DebtCurrent=12, CommercialPaper=2)["debt"] == 80
+
+
+def test_equity_that_does_not_balance_gives_way_to_an_earlier_report():
+    """HCA's debts are larger than what it owns. A later report lost the minus sign."""
+    end = date(2020, 12, 31)
+    facts = [
+        year("NetIncomeLoss", 1, 2020),
+        fact("Assets", 24, end, date(2022, 2, 1)),
+        fact("Liabilities", 36, end, date(2022, 2, 1)),
+        fact("StockholdersEquity", -12, end, date(2021, 2, 1)),
+        fact("StockholdersEquity", 12, end, date(2022, 2, 1)),
+    ]
+    assert fin.annual_from_facts(facts, 1, NO_SPLITS)[0]["equity"] == -12
+    # Without a figure that fits, the newest one stays.
+    assert fin.annual_from_facts(facts[:3] + facts[4:], 1, NO_SPLITS)[0]["equity"] == 12
+
+
+def test_a_zero_for_one_kind_of_equipment_is_not_all_spending():
+    facts = [
+        year("NetIncomeLoss", 1, 2020),
+        year("PaymentsToAcquirePropertyPlantAndEquipment", 0, 2020),
+        year("PaymentsToAcquireProductiveAssets", 3, 2020),
+    ]
+    assert fin.annual_from_facts(facts, 1, NO_SPLITS)[0]["capex"] == 3
+
+
+def test_what_a_utility_builds_counts_as_spending():
+    """American Electric Power bought equipment for 15 million and built for 6 billion."""
+    bought, built = "PaymentsToAcquirePropertyPlantAndEquipment", "PaymentsForConstructionInProcess"
+    facts = [year("NetIncomeLoss", 1, 2020), year(bought, 15, 2020), year(built, 6000, 2020)]
+    assert fin.annual_from_facts(facts, 1, NO_SPLITS)[0]["capex"] == 6000
+    assert fin.annual_tag(facts, "capex") == built
+    facts = [year("NetIncomeLoss", 1, 2020), year(bought, 900, 2020), year(built, 300, 2020)]
+    assert fin.annual_from_facts(facts, 1, NO_SPLITS)[0]["capex"] == 900
+    # Welltower gives only what it builds. Nothing shows that this is all it spends.
+    facts = [year("NetIncomeLoss", 1, 2020), year(built, 300, 2020)]
+    assert fin.annual_from_facts(facts, 1, NO_SPLITS)[0]["capex"] is None
+    assert fin.annual_tag(facts, "capex") is None
 
 
 def test_part_of_the_debt_is_never_shown_as_all_of_it():
@@ -275,3 +314,117 @@ def test_a_spin_off_lowers_past_prices_but_not_the_number_of_shares():
     frame["Stock Splits"] = [0.0, 0.0, 2.0]
     assert list(fin.as_traded(frame)) == [18.0, 18.5, 19.6]  # a real split is already in the prices
     assert list(fin.as_traded(frame[["Close"]])) == [18.0, 18.5, 19.6]
+
+
+def test_a_part_of_the_sales_is_not_taken_for_all_of_them():
+    # Procter & Gamble's report for 2014 gave both.
+    facts = [year("Revenues", 29, 2014), year("SalesRevenueNet", 83, 2014)]
+    facts += [year("Revenues", 80, 2015), year("SalesRevenueNet", 70, 2015)]
+    # DuPont's newer report left out what it had sold since.
+    facts += [year("SalesRevenueNet", 62, 2017), year("Revenues", 12, 2017, filed=date(2020, 2, 1))]
+    assert [r["revenue"] for r in fin.annual_from_facts(facts, 1, NO_SPLITS)] == [83, 80, 12]
+
+
+def test_a_year_whose_last_day_is_given_in_two_ways_is_one_year():
+    def deere(end, tag, value, filed):
+        return fact(tag, value, end, filed, start=end - timedelta(days=364))
+
+    first, later = date(2017, 1, 1), date(2018, 1, 1)
+    facts = [
+        deere(date(2016, 10, 31), "NetIncomeLoss", 10, first),
+        deere(date(2016, 10, 31), "Revenues", 100, first),
+        deere(date(2016, 10, 30), "NetIncomeLoss", 11, later),
+        deere(date(2017, 10, 29), "NetIncomeLoss", 20, later),
+    ]
+    one, two = fin.annual_from_facts(facts, 1, NO_SPLITS)
+    assert (one["period_end"], one["net_income"], one["revenue"], one["filed"]) == ("2016-10-30", 11, 100, "2017-01-01")
+    assert two["net_income"] == 20
+
+
+def company(number, facts):
+    return SimpleNamespace(cik=number, get_facts=lambda: facts)
+
+
+CONTRACTS = "RevenueFromContractWithCustomerExcludingAssessedTax"
+
+
+def test_a_part_of_the_sales_next_to_all_contracts_is_left_out():
+    """General Mills gave 2 billion as "Revenues" and 20 billion of contracts, and later only the contracts."""
+    facts = [year("Revenues", 2, 2020), year(CONTRACTS, 18, 2020), year(CONTRACTS, 20, 2021)]
+    assert [r["revenue"] for r in fin.annual_from_facts(facts, 1, NO_SPLITS)] == [18, 20]
+    # BlackRock's part is the same as what it gives for its own funds.
+    facts = [year("Revenues", 12, 2021), year(CONTRACTS, 19, 2021), year("RevenueFromRelatedParties", 12, 2021)]
+    assert fin.annual_from_facts(facts, 1, NO_SPLITS)[0]["revenue"] == 19
+
+
+def test_all_sales_after_losses_can_be_less_than_the_contracts():
+    """EQT's sales of gas less its losses on contracts for the price."""
+    facts = [year("Revenues", 3, 2021), year(CONTRACTS, 7, 2021), year("Revenues", 8, 2022), year(CONTRACTS, 9, 2022)]
+    assert [r["revenue"] for r in fin.annual_from_facts(facts, 1, NO_SPLITS)] == [3, 8]
+
+
+def test_sales_of_a_single_kind_are_used_where_nothing_else_is_given():
+    """Xcel Energy gives its sales only as those of a utility."""
+    facts = [year("RegulatedAndUnregulatedOperatingRevenue", 14, 2024), year("NetIncomeLoss", 2, 2024)]
+    assert fin.annual_from_facts(facts, 1, NO_SPLITS)[0]["revenue"] == 14
+
+
+def test_no_growth_across_a_change_in_what_is_counted():
+    """Philip Morris counted the tax on cigarettes as sales until 2015."""
+    facts = [
+        year("SalesRevenueNet", 74, 2015),
+        year("SalesRevenueNet", 75, 2016),
+        year(CONTRACTS, 27, 2016),
+        year(CONTRACTS, 29, 2017),
+    ]
+    rows = fin.add_ratios(fin.annual_from_facts(facts, 1, NO_SPLITS))
+    assert [r["revenue"] for r in rows] == [74, 27, 29]
+    assert rows[1]["revenue_growth"] is None
+    assert rows[2]["revenue_growth"] == pytest.approx(200 / 27)
+
+
+def test_years_under_an_earlier_sec_number_are_added(monkeypatch):
+    new = fin.annual_from_facts([year("NetIncomeLoss", y, y) for y in (2018, 2019)], 7, NO_SPLITS)
+    old = [year("NetIncomeLoss", y, y) for y in (2016, 2017, 2018)]
+    monkeypatch.setattr(fin, "BEFORE", {7: (3,)})
+    monkeypatch.setattr("edgar.Company", lambda number: company(number, old))
+    found = fin._years_before(company(7, []), new, NO_SPLITS)
+    assert [r["net_income"] for r in found] == [2016, 2017]  # 2018 is already there
+    assert "/data/3/" in found[0]["sources"]["net_income"]
+    assert fin._years_before(company(8, []), new, NO_SPLITS) == []
+
+    other = [year("NetIncomeLoss", -y, y) for y in (2016, 2017, 2018)]  # not the same business
+    monkeypatch.setattr("edgar.Company", lambda number: company(number, other))
+    assert fin._years_before(company(7, []), new, NO_SPLITS) == []
+
+    def down(number):
+        raise OSError
+
+    monkeypatch.setattr("edgar.Company", down)
+    assert fin._years_before(company(7, []), new, NO_SPLITS) == []
+
+
+def test_ten_years_stay_apart_from_the_earlier_ones(monkeypatch):
+    rows = fin.annual_from_facts([year("Revenues", 100 + y, y) for y in range(2007, 2026)], 1, NO_SPLITS)
+    monkeypatch.setattr(fin, "sec_identity", lambda: "Test test@test.org")
+    saved = {"annual": rows, "quarters": [], "quarter": None, "filings": [], "trailing": []}
+    monkeypatch.setattr(fin, "_sec", lambda symbol: saved)
+    monkeypatch.setattr(fin.market, "daily", lambda *_: pd.DataFrame({"Close": [1.0]}, pd.to_datetime(["2026-06-01"])))
+    out = fin.financials("TENYEARS")
+    assert [r["period_end"][:4] for r in out["annual"]] == [str(y) for y in range(2016, 2026)]
+    assert [r["period_end"][:4] for r in out["earlier"]] == [str(y) for y in range(2007, 2016)]
+    assert out["annual"][0]["revenue_growth"] is not None  # the year before it is known now
+
+
+@pytest.mark.parametrize(("filed", "right"), [(5, 5e6), (5e6, 5e6), (5e9, 5e6), (5e12, 5e6), (77, None)])
+def test_share_counts_in_a_wrong_unit_are_repaired_or_left_out(filed, right):
+    facts = [year("NetIncomeLoss", 10e6, 2010), year("EarningsPerShareDiluted", 2.0, 2010)]
+    facts.append(year("WeightedAverageNumberOfDilutedSharesOutstanding", filed, 2010))
+    assert fin.annual_from_facts(facts, 1, NO_SPLITS)[0]["shares"] == right
+
+
+def test_costs_that_look_different_long_ago_are_left_out():
+    rows = [{"period_end": f"{y}-12-31", "revenue": 100, "cost_of_revenue": 80} for y in range(2010, 2026)]
+    rows[0]["cost_of_revenue"], rows[1]["cost_of_revenue"], rows[-9]["cost_of_revenue"] = 50, 70, 50
+    fin.confirm_gross_profit(rows, [{"period_end": "2025-12-31", "gross_profit": 20}])
+    assert [r["cost_of_revenue"] for r in (rows[0], rows[1], rows[-9])] == [None, 70, 50]  # the ten years stay

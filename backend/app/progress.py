@@ -33,9 +33,9 @@ def growth(curve: list[dict], key: str, paid: list[tuple[datetime, float]]) -> p
 @ttl_cache(24 * 3600)
 def _tested(symbol: str, name: str, fall: float | None) -> pd.Series:
     """The rule's daily growth in its test."""
-    adjusted = market.daily(symbol, 10, True)
+    adjusted = market.daily(symbol, market.ALL_YEARS, True)
     if name in saving.RULES:
-        return saving.daily_growth(adjusted, market.daily(symbol, 10, False), name, FEE, fall)
+        return saving.daily_growth(adjusted, market.daily(symbol, market.ALL_YEARS, False), name, FEE, fall)
     if len(adjusted) < strategy.WARMUP + strategy.TRAIN_DAYS + strategy.TEST_DAYS:
         raise ValueError("This stock's history is too short for the test.")
     return 1 + strategy.walk_forward(strategy.prepare(adjusted, name), FEE)[0]

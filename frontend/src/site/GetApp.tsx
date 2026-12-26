@@ -11,7 +11,7 @@ const HOW = "https://github.com/Marthalamahithreddy/monarch-market-intelligence#
 
 /** What the app has and this website cannot, because it needs prices of its own or a place to keep yours. */
 const PARTS = [
-  { picture: company, title: "Every US stock", text: "Its price, whether that is normal for it, and ten years of accounts on one page." },
+  { picture: company, title: "Every US stock", text: "Its price, whether that is normal for it, and up to 20 years of accounts on one page." },
   { picture: outlook, title: "An outlook with reasons", text: "Bullish or bearish, how sure that is, and what could prove it wrong. Marked as an estimate." },
   { picture: portfolio, title: "Your own portfolio", text: "Add your trades and see how they did against an S&P 500 fund. They stay on your computer." },
   { picture: falls, title: "What if it falls", text: "What a crash like 2008 or 2020 could do to the shares you own." },

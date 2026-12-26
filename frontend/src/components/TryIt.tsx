@@ -26,10 +26,11 @@ function Slider({ label, value, max, text, onChange }: { label: string; value: n
   );
 }
 
-/** Points for a line in a box of 1000 by 100. Every third day is enough at this size. */
+/** Points for a line in a box of 1000 by 100. More than about 900 cannot be told apart at this size. */
 function path(values: number[], from: number, to: number, count: number, scale: (v: number) => number): string {
   const out: string[] = [];
-  for (let i = from; i <= to; i = i === to ? to + 1 : Math.min(i + 3, to)) {
+  const step = Math.max(1, Math.round(count / 900));
+  for (let i = from; i <= to; i = i === to ? to + 1 : Math.min(i + step, to)) {
     out.push(`${((i / (count - 1)) * 1000).toFixed(1)} ${scale(values[i]).toFixed(2)}`);
   }
   return out.length > 1 ? `M${out.join("L")}` : "";
@@ -42,7 +43,7 @@ function Invested({ symbol, past }: { symbol: string; past: Past }) {
     const day = `${Number(dates[last].slice(0, 4)) - n}${dates[last].slice(4)}`;
     return dates.findLastIndex((d) => d <= day);
   };
-  const [start, setStart] = useState(() => Math.max(0, yearsBack(5)));
+  const [start, setStart] = useState(() => Math.max(0, ...[20, 10, 5].map(yearsBack).filter((i) => i >= 0).slice(0, 1)));
   const [typed, setTyped] = useState("1000");
   const amount = Math.min(1e9, Math.max(1, Number(typed) || 1000));
 
@@ -54,7 +55,9 @@ function Invested({ symbol, past }: { symbol: string; past: Past }) {
   }, [past]);
 
   const mine = stock.map((v) => (amount * v) / stock[start]);
-  const theirs = market?.map((v) => (amount * v) / market[start]);
+  // The S&P 500 fund began in 1993. A purchase before that has nothing to be set against.
+  const other = market?.[start];
+  const theirs = other ? market.map((v) => (amount * (v ?? 0)) / other) : null;
   let low = start;
   let top = amount;
   for (let i = start; i <= last; i++) {
@@ -74,7 +77,8 @@ function Invested({ symbol, past }: { symbol: string; past: Past }) {
     setStart(Math.round(Math.min(1, Math.max(0, (e.clientX - box.left) / box.width)) * (last - 1)));
   }
   const presets: [string, number][] = [
-    ...([1, 5] as const).map((n): [string, number] => [n === 1 ? "1 year ago" : `${n} years ago`, yearsBack(n)]),
+    ...[1, 5, 10, 20].map((n): [string, number] => [n === 1 ? "1 year ago" : `${n} years ago`, yearsBack(n)]),
+    ["First day", 0],
     ["Luckiest day", lucky],
     ["Unluckiest day", unlucky],
   ];
@@ -107,6 +111,7 @@ function Invested({ symbol, past }: { symbol: string; past: Past }) {
             S&amp;P 500 fund {whole(theirs[last])}
           </span>
         )}
+        {market && !theirs && <span className="fine">The S&amp;P 500 fund only began in {day(dates[market.findIndex((v) => v != null)], "month")}</span>}
       </div>
       <div className="try-plot" onPointerDown={drag} onPointerMove={drag}>
         <svg viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
@@ -229,8 +234,8 @@ function Waited({ symbol, past }: { symbol: string; past: Past }) {
         )}
       </dl>
       <p className="fine">
-        Each dot is one in 100 of the days you could have bought since {day(past.dates[0], "month")}, with dividends.
-        {past.dates[0] > "2009-06" && " Those years leave out the crash of 2008, so waiting looks safer here than it is."} Long waits overlap, so they
+        Each dot is one in 100 of the days you could have bought since {day(past.waits_since, "month")}, with dividends.
+        {past.waits_since > "2009-06" && " Those years leave out the crash of 2008, so waiting looks safer here than it is."} Long waits overlap, so they
         count the same good or bad years many times.
         {missing > 0 && ` Longer waits need more history than ${symbol} has.`}
       </p>

@@ -10,7 +10,7 @@ import pandas as pd
 
 from . import market, screener
 from .cache import ttl_cache
-from .financials import financials
+from .financials import financials, last_years
 
 log = logging.getLogger(__name__)
 WEEKS = 150  # about three years. With less, there is no telling what is usual
@@ -86,7 +86,7 @@ def dip(close: pd.Series) -> dict | None:
         if len(deep):
             back = high.index[high == number + 1][0]
             waits.append((back - deep.index[0]).days)
-    return {"below": 100 * now, "times": len(waits), "days": median(waits) if waits else None, "years": YEARS}
+    return {"below": 100 * now, "times": len(waits), "days": median(waits) if waits else None}
 
 
 def rank(symbol: str, rows: list[dict]) -> int | None:
@@ -118,7 +118,7 @@ def normal(symbol: str) -> dict:
         log.warning("No usual move for %s", symbol, exc_info=True)
     if not profile.get("fund"):
         try:
-            history = [v["pe"] for v in financials(symbol)["valuation"]]
+            history = [v["pe"] for v in last_years(financials(symbol)["valuation"], YEARS)]
             if pe:
                 out["past"] = against_past(pe, history, len(history))
             else:

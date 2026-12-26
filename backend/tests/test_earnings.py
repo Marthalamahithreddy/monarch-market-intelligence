@@ -50,3 +50,11 @@ def test_a_month_that_is_not_over_and_a_day_without_a_close_are_left_open(prices
     [recent] = earnings.reactions([{"at": at(str(stock.index[-5].date()), 7), "url": None}], stock, index)
     assert recent["day"] is not None and recent["month"] is None and recent["market_month"] is None
     assert earnings.reactions([{"at": at("2026-12-01", 7), "url": None}], stock, index) == []
+
+
+def test_older_results_need_a_filing_to_confirm_the_hour():
+    dates = [datetime(2026 - i // 4, 12 - 3 * (i % 4), 5, 16, tzinfo=market.NY) for i in range(12)]
+    filed = [{"at": dates[10].replace(hour=7), "url": "x"}]
+    out = earnings.matched(dates, filed)
+    assert len(out) == earnings.REPORTS + 1
+    assert out[-1] == {"at": filed[0]["at"], "url": "x"}

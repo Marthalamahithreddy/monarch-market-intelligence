@@ -884,14 +884,20 @@ def company(symbol: Ticker):
 
 
 @app.get("/api/company/{symbol}/prices")
-def prices(symbol: Ticker):
+def prices(symbol: Ticker, years: Literal["5", "10", "all"] = "5"):
+    """Daily closes, or one a week where there are more than ten years."""
     quote = market.profile(symbol.upper())
-    close = market.closes_to_now(market.daily(symbol.upper(), 5, False)["Close"], quote["price"], quote["price_time"])
-    peak = close.cummax()
-    return [
-        {"date": d.date().isoformat(), "close": round(c, 4), "drawdown": round((c / p - 1) * 100, 2)}
-        for d, c, p in zip(close.index, close, peak, strict=True)
-    ]
+    close = market.daily(symbol.upper(), market.ALL_YEARS if years == "all" else int(years), False)["Close"]
+    close = market.closes_to_now(close, quote["price"], quote["price_time"])
+    return market.with_drops(close)
+
+
+@app.get("/api/company/{symbol}/dip")
+def company_dip(symbol: Ticker, years: Literal["10", "all"]):
+    """How usual a fall this deep was over a longer time than the five years that come with the page."""
+    quote = market.profile(symbol.upper())
+    close = market.daily(symbol.upper(), market.ALL_YEARS if years == "all" else int(years), False)["Close"]
+    return {"dip": normal.dip(market.closes_to_now(close, quote["price"], quote["price_time"]))}
 
 
 @app.get("/api/company/{symbol}/intraday")
@@ -1091,10 +1097,16 @@ def save_contact(body: Contact):
 def _compare_one(symbol: str) -> dict:
     try:
         data = financials.financials(symbol)
-        return {**market.profile(symbol), "source": data["source"], "annual": data["annual"], "error": None}
+        return {
+            **market.profile(symbol),
+            "source": data["source"],
+            "annual": data["annual"],
+            "earlier": data["earlier"],
+            "error": None,
+        }
     except Exception:
         log.warning("Compare failed for %s", symbol, exc_info=True)
-        return {"symbol": symbol, "name": symbol, "annual": [], "error": f"No data found for {symbol}."}
+        return {"symbol": symbol, "name": symbol, "annual": [], "earlier": [], "error": f"No data found for {symbol}."}
 
 
 @app.get("/api/compare")
@@ -1111,12 +1123,12 @@ def list_strategies():
 
 @ttl_cache(3600)
 def _backtest(symbol: str, name: str, fee_pct: float) -> dict:
-    return strategy.run(market.daily(symbol, 10, True), name, fee_pct / 100)
+    return strategy.run(market.daily(symbol, market.ALL_YEARS, True), name, fee_pct / 100)
 
 
 @ttl_cache(3600)
 def _saving(symbol: str, name: str, fee_pct: float, amount: float, fall: float) -> dict:
-    adjusted, plain = (market.daily(symbol, 10, a) for a in (True, False))
+    adjusted, plain = (market.daily(symbol, market.ALL_YEARS, a) for a in (True, False))
     return saving.run(adjusted, plain, name, fee_pct / 100, amount, fall)
 
 

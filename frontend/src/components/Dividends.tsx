@@ -11,6 +11,7 @@ const OF = {
 } as const;
 type Pays = NonNullable<Data["pays"]>;
 
+const MOST = 4; // cuts told one by one
 const W = 640;
 const H = 150;
 const BOTTOM = 20;
@@ -20,7 +21,8 @@ function Years({ years, stopped }: { years: Pays["years"]; stopped: boolean }) {
   const [hover, setHover] = useState<number | null>(null);
   const top = Math.max(...years.map((y) => y.regular + y.extra)) || 1;
   const step = W / years.length;
-  const bar = Math.min(step - 6, 40);
+  const bar = Math.min(step - Math.min(6, step * 0.3), 40);
+  const every = years.length > 11 ? Math.ceil(years.length / 9) : 1; // years that fit side by side under the bars
   const size = (v: number) => (v / top) * (H - BOTTOM - 6);
   const shown = hover ?? years.length - 1;
   const now = years[shown];
@@ -46,13 +48,15 @@ function Years({ years, stopped }: { years: Pays["years"]; stopped: boolean }) {
             <g key={y.year} onPointerEnter={() => setHover(i)}>
               <title>{`${y.year}: ${money(y.regular + y.extra)}`}</title>
               <rect x={i * step} y={0} width={step} height={H} fill="transparent" />
-              {extra > 0 && <rect className="extra" x={x} y={H - BOTTOM - regular - extra} width={bar} height={extra - 2} rx={3} />}
+              {extra > 0 && <rect className="extra" x={x} y={H - BOTTOM - regular - extra} width={bar} height={Math.max(0, extra - 2)} rx={Math.min(3, bar / 2)} />}
               {regular > 0 && (
-                <rect className={i === shown ? "bar" : "bar rest"} x={x} y={H - BOTTOM - regular} width={bar} height={regular} rx={3} />
+                <rect className={i === shown ? "bar" : "bar rest"} x={x} y={H - BOTTOM - regular} width={bar} height={regular} rx={Math.min(3, bar / 2)} />
               )}
-              <text x={x + bar / 2} y={H - 4} textAnchor="middle">
-                {y.year}
-              </text>
+              {(years.length - 1 - i) % every === 0 && (
+                <text x={x + bar / 2} y={H - 4} textAnchor={every > 1 && i === years.length - 1 ? "end" : "middle"} dx={every > 1 && i === years.length - 1 ? bar / 2 : 0}>
+                  {y.year}
+                </text>
+              )}
             </g>
           );
         })}
@@ -76,11 +80,13 @@ function points(name: string, pays: Pays, data: Data): string[] {
         : `${span} it paid out ${compact(cover.paid, "$")}, more than the ${compact(cover.of, "$")} of ${OF[cover.kind]} it had.`,
     );
   }
-  for (const c of [...pays.cuts].reverse()) {
+  const cuts = [...pays.cuts].reverse();
+  for (const c of cuts.slice(0, MOST)) {
     out.push(
       `Cut in ${day(c.day, "month")}, from ${money(c.before)} to ${money(c.after)} a year${c.spun ? ", around the time it split off part of its business" : ""}.`,
     );
   }
+  if (cuts.length > MOST) out.push(`It also cut its dividend ${cuts.length - MOST === 1 ? "once" : `${cuts.length - MOST} times`} before that, first in ${day(cuts.at(-1)!.day, "month")}.`);
   if (pays.paused) out.push(`Paid nothing between ${day(pays.paused.after, "month")} and ${day(pays.paused.until, "month")}.`);
   if (pays.last12_extra > 0 && !pays.stopped) {
     out.push(`Paid an extra ${money(pays.last12_extra)} a share in the past year. The figures above leave it out, because it may not come again.`);

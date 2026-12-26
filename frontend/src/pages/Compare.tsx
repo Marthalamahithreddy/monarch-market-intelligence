@@ -1,8 +1,8 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Change, Failed, Loading } from "../components/Bits";
 import { Search } from "../components/Search";
-import { YearBars } from "../components/YearBars";
+import { AllYears, YearBars, yearsOf } from "../components/YearBars";
 import { type Compared, type Line, SITE, useApi } from "../lib/api";
 import { compact, day, LINES, lineValue, money, number } from "../lib/format";
 import { Help } from "../components/Help";
@@ -28,6 +28,7 @@ export function Compare() {
   useEffect(() => {
     document.title = "Compare companies | MMI";
   }, []);
+  const [all, setAll] = useState(true);
   const good = data?.filter((c) => !c.error) ?? [];
 
   return (
@@ -142,6 +143,12 @@ export function Compare() {
             </table>
           </div>
           <p className="fine">Statement figures are in each company's reporting currency.</p>
+          <AllYears
+            all={all}
+            most={Math.max(...good.map((c) => yearsOf(c, true).length))}
+            shown={Math.max(...good.map((c) => c.annual.length))}
+            onChange={setAll}
+          />
           {(["revenue", "operating_margin"] as Line[]).map((line) => (
             <section key={line}>
               <h2>{LINES[line].label} by year</h2>
@@ -149,7 +156,7 @@ export function Compare() {
                 {good.map((c) => (
                   <div key={c.symbol}>
                     <h3>{c.name}</h3>
-                    <YearBars line={line} years={c.annual} />
+                    <YearBars line={line} years={yearsOf(c, all)} />
                   </div>
                 ))}
               </div>

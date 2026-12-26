@@ -60,6 +60,20 @@ def parts(row):
     return {c["name"]: c["cents"] for c in out["costs"]}, out["left"], out["other"]
 
 
+def test_a_stock_older_than_the_fund_stands_alone_at_first(monkeypatch):
+    days = pd.bdate_range("1990-01-01", "1996-01-01")
+    stock = pd.Series(np.arange(1.0, len(days) + 1), days)
+    closes = {"KO": stock, "SPY": stock["1993-01-29":]}
+    monkeypatch.setattr(tryit, "_closes", closes.__getitem__)
+    tryit.past.clear()
+    out = tryit.past("KO")
+    tryit.past.clear()
+    began = out["dates"].index("1993-01-29")
+    assert out["dates"][0] == "1990-01-01" and out["market"][began - 1] is None and out["market"][began] is not None
+    assert out["waits_since"] == "1993-01-29"  # the waits compare the same days
+    assert next(w for w in out["waits"] if w["label"] == "3 years")["stock"] is None
+
+
 def test_a_dollar_of_sales_always_adds_up():
     assert parts(year(200, 90, 60, 50)) == ({"make": 55, "run": 15, "rest": 5}, 25, 0)
     assert parts(year(100, None, 30, 20)) == ({"work": 70, "rest": 10}, 20, 0)
@@ -78,8 +92,8 @@ def test_losses_and_income_from_elsewhere():
 
 def test_banks_are_not_split(monkeypatch):
     rows = [year(100, None, None, 20)]
-    monkeypatch.setattr(tryit, "financials", lambda _: {"annual": rows})
+    monkeypatch.setattr(tryit, "financials", lambda _: {"annual": rows, "earlier": [year(100, 80, 60, 40)]})
     monkeypatch.setattr(market, "profile", lambda _: {"sector": "Financial Services"})
     assert tryit.dollar("JPM") == {"years": [], "why": "bank"}
     rows[0] = year(100, 80, 60, 50)  # a card network, for example
-    assert tryit.dollar("V")["years"][0]["left"] == 50
+    assert [y["left"] for y in tryit.dollar("V")["years"]] == [40, 50]
