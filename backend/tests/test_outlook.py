@@ -110,6 +110,7 @@ def test_the_readers_own_numbers_replace_ours(known):
     ("changes", "why"),
     [
         ({"now": None, "loss": True}, "loss"),
+        ({"now": None}, "figures"),
         ({"property": True}, "property"),
         ({"usual": None, "alike": None}, "figures"),
     ],

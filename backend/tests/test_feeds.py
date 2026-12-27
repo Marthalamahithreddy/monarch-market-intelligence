@@ -86,6 +86,13 @@ def test_an_older_backup_is_ignored(monkeypatch):
     assert out["price"] == 50.0 and out["old"]
 
 
+def test_the_backup_does_not_replace_a_price_from_the_same_day(monkeypatch):
+    """On Christmas Eve trading ends at 1 PM. The backup names only the day, which counts as 4 PM."""
+    monkeypatch.setattr(market, "backup_quote", lambda _: {**NEWER, "price_time": at(1, 16)})
+    out = market.freshest({**OLD, "price_time": at(1, 13)}, "ACME")
+    assert (out["price"], out["pe"], out["market_cap"]) == (50.0, 20.0, 5e9)
+
+
 def test_the_backup_key_never_reaches_an_error(monkeypatch):
     monkeypatch.setenv("ALPHA_VANTAGE_KEY", "SECRET")
 

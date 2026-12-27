@@ -307,7 +307,7 @@ def _known(symbol: str) -> dict | None:
         "sales": _grew(sold["now"], sold["year_ago"]) if sold else None,
         "pays": (pays["pays"]["yield"] or 0.0) if steady else 0.0,
         "cover": pays["cover"]["share"] if pays["cover"] else None,
-        "loss": profile["pe"] is None,
+        "loss": bool(profile.get("loss")),
         "losses": any((y["net_income"] or 0) < 0 for y in annual[-5:]),
         "short": past_years < 4,
         "debt": _debt(annual, profile["sector"]),
@@ -331,7 +331,7 @@ def outlook(symbol: str, growth: float | None = None, later: float | None = None
         "later": our_multiple(now, facts["usual"], facts["alike"]) if now else None,
     }
     if not now or ours["growth"] is None or ours["later"] is None:
-        return out | {"why_not": "figures" if now else "loss"}
+        return out | {"why_not": "loss" if facts["loss"] and not now else "figures"}
     if facts["property"]:
         # Wear on buildings, which costs no cash, makes its profit look far smaller than what it earns.
         return out | {"why_not": "property"}

@@ -248,6 +248,17 @@ def test_profile_names_the_exchange(monkeypatch, code, full, shown):
     assert market._fetch_profile("AAA")["exchange"] == shown
 
 
+@pytest.mark.parametrize(("earned", "loss"), [(-0.4, True), (2.0, False), (None, False)])
+def test_a_missing_price_to_earnings_is_not_taken_for_a_loss(monkeypatch, earned, loss):
+    class Ticker:
+        news = []
+        info = {"regularMarketPrice": 10.0, "trailingEps": earned}
+
+    monkeypatch.setattr(market.yf, "Ticker", lambda symbol: Ticker)
+    found = market._fetch_profile("AAA")
+    assert found["pe"] is None and found["loss"] is loss
+
+
 def test_the_list_of_companies_leaves_out_what_is_gone_or_not_american(tmp_path, monkeypatch):
     def table(**columns):
         return pd.DataFrame(columns | {"summary": "Long words that are not read"})
