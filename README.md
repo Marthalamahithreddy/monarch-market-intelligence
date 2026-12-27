@@ -71,7 +71,7 @@ The market map borrows the monarch's wing: cells of colour that shrink to small 
 
 **Insider buying.** See when a company's own executives and directors bought its shares, how much they spent, and when, marked on the price chart. Sales that were not planned in advance are listed too, and you can look back three years. Share awards, gifts and tax sales are filtered out, and each trade links to its SEC filing. You can get a message when someone buys $100,000 or more at a company you follow or own, or when three insiders buy within 30 days.
 
-**After earnings.** The last eight results, how the stock moved the next day and over the following month, and what the S&P 500 did over the same days. A chart sets the profit per share against what analysts expected. It describes the past and predicts nothing. The date of the next results stands above it.
+**After earnings.** The past results, for many companies more than ten years of them: how the stock moved the next day and over the following month, and what the S&P 500 did over the same days. A chart sets the last eight profits per share against what analysts expected. It describes the past and predicts nothing. The date of the next results stands above it.
 
 ![What moves Apple's stock, and its profit next to analysts' forecasts](docs/mmi-against.png)
 
@@ -89,7 +89,7 @@ The market map borrows the monarch's wing: cells of colour that shrink to small 
 
 **Fed decisions.** The first line of Coming up says when the US central bank next decides on interest rates, and whether it last raised, cut or kept them. Both come from the Fed's own website. You can ask for one reminder before each decision, which is also off at first. MMI never predicts what the Fed will do.
 
-**Price alerts and notifications.** Pick a stock and a price, and MMI tells you once when it gets there. It checks every minute of trading, so a price touched while your computer was off is noticed when you start it again. The bell at the top right keeps one list of everything MMI told you, including what your practice rules want.
+**Price alerts and notifications.** Pick a stock and a price, and MMI tells you once when it gets there. It looks at every minute of trading, so it also notices a price that was touched while your computer was off, once you start it again. The bell at the top right keeps one list of everything MMI told you, including what your practice rules want.
 
 ![Price alerts, and the list of notifications](docs/mmi-alerts.png)
 
@@ -272,10 +272,10 @@ flowchart LR
     TR[trend.py]
     NW[news.py]
     PF[portfolio.py + regular.py + match.py + spinoffs.py + journal.py]
-    PR[practice.py]
+    PR[practice.py + rules.py]
     FU[funds.py + costs.py]
     NO[normal.py + dividends.py]
-    OU[outlook.py + drivers.py]
+    OU[outlook.py + drivers.py + tryit.py]
     PL[falls.py + income.py + selling.py + year.py + mix.py]
     GO[goals.py + lasting.py + past.py + inflation.py]
     UP[update.py]
@@ -452,7 +452,7 @@ The ten were picked because people know them and their reports were up to date. 
 
 ### What the Fed decided
 
-The Fed's calendar calls each date tentative until the meeting before it, so `fed.py` marks a date Confirmed only once that meeting's statement is out. It reads a decision only when the statement says it in the usual words. If it cannot, it says so and links the statement, and never shows an older decision as the latest. All 47 regular decisions from January 2021 to December 2026 were read this way.
+The Fed's calendar calls each date tentative until the meeting before it, so `fed.py` marks a date Confirmed only once that meeting's statement is out. It reads a decision only when the statement says it in the usual words. If it cannot, it says so and links the statement, and never shows an older decision as the latest. All 48 regular decisions from January 2021 to December 2026 were read this way.
 
 ### One place for every colour
 
