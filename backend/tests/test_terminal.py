@@ -131,7 +131,8 @@ COMMANDS += ["search coca cola", "doctor"]
 
 
 @pytest.mark.parametrize("line", COMMANDS)
-def test_every_command_answers_and_only_reads(line, server, capsys):
+def test_every_command_answers_and_only_reads(line, server, capsys, monkeypatch):
+    monkeypatch.setattr(doctor.versions, "of", lambda folder: "9.9.9")  # the pages may not be built here
     assert mmi.run(line.split()) == 0
     said = capsys.readouterr().out
     assert said.strip() and "None" not in said and "\033" not in said
@@ -396,7 +397,10 @@ def test_the_windows_file_is_one_that_windows_can_read(home, monkeypatch):
     monkeypatch.setattr(shortcut, "python", lambda: Path("C:/50% off/python.exe"))
     text = shortcut.text()
     assert shortcut.place().name == "mmi.cmd" and "50%% off" in text
-    assert text.count("\r\n") == text.count("\n") == 4 and text.endswith("%* & exit /b\r\n")
+    assert text.count("\r\n") == text.count("\n") == 7
+    # "mmi uninstall" deletes this file, so Windows must have stopped reading it by then
+    assert text.splitlines()[-2] == ":remove" and text.splitlines()[-1].startswith("(goto) 2>nul & ")
+    assert all(line.endswith(("%* & exit /b", "%*")) for line in text.splitlines() if "runpy" in line)
     assert not set('"%!^&|<>\n') & set(shortcut.RUN)
 
 

@@ -77,8 +77,13 @@ jobs:
           .venv\Scripts\python.exe mmi.py install || exit /b 1
           call "%LOCALAPPDATA%\Microsoft\WindowsApps\mmi.cmd" --version || exit /b 1
           call "%LOCALAPPDATA%\Microsoft\WindowsApps\mmi.cmd" doctor || exit /b 1
-          call "%LOCALAPPDATA%\Microsoft\WindowsApps\mmi.cmd" uninstall || exit /b 1
+          rem Removed the way a person does it, from a window of its own. It deletes its own file without a complaint.
+          cmd /c "cd /d C:\ && mmi uninstall" > said.txt 2>&1 || (type said.txt & exit /b 1)
+          type said.txt
+          findstr /c:"The mmi command is gone" said.txt || exit /b 1
+          findstr /c:"cannot be found" said.txt && exit /b 1
           if exist "%LOCALAPPDATA%\Microsoft\WindowsApps\mmi.cmd" exit /b 1
+          exit /b 0
         shell: cmd
   # A downloaded copy updates itself from a pretend GitHub, to good versions and to bad ones.
   # Then the first version with an Update button and the latest release, full of data, update to this one.

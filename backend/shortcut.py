@@ -47,9 +47,12 @@ def text() -> str:
     own, home = str(python()), str(versions.HOME / "backend")
     if sys.platform == "win32":
         own, home = own.replace("%", "%%"), home.replace("%", "%%")
-        # All on one line, because "mmi uninstall" deletes this file while Windows is still reading it.
-        run = f'"{own}" -I -X utf8 -c "{RUN}" "{home}" %* & exit /b'
-        return f'@echo off\r\nrem {MADE}\r\nif not exist "{own}" echo {GONE} & exit /b 1\r\n{run}\r\n'
+        run = f'"{own}" -I -X utf8 -c "{RUN}" "{home}" %*'
+        lines = ["@echo off", f"rem {MADE}", f'if not exist "{own}" echo {GONE} & exit /b 1']
+        lines += ['if /i "%~1"=="uninstall" goto remove', f"{run} & exit /b"]
+        # This deletes the file. A goto without a name makes Windows stop reading it first, and still finish the line.
+        lines += [":remove", f"(goto) 2>nul & {run}"]
+        return "".join(f"{line}\r\n" for line in lines)
     check = f'if [ ! -x "$python" ]; then echo {shlex.quote(GONE)} >&2; exit 1; fi'
     run = f'exec "$python" -I -X utf8 -c {shlex.quote(RUN)} {shlex.quote(home)} "$@"'
     return f"#!/bin/sh\n# {MADE}\npython={shlex.quote(own)}\n{check}\n{run}\n"
