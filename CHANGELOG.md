@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## v2.2.0
+
+This version helps you find companies, look back at your own choices and practise more like with a real broker. It also answers in a terminal window. If you have v2.0.0 or v2.1.0, press **Update** in MMI. If you have v1.9 or older, download MMI.zip once more and start the new copy. It finds your trades and notes by itself.
 
 - **Find strong companies:** the Market page can now search about 3,400 companies by their business: sales growth, profit, years of profit in a row, spare cash and debt. Five ready-made lists, such as Steady earners and Profit without debt, give you a start. The figures come from the SEC once a week and need your free SEC contact.
 - **Today:** Portfolio now shows what each thing you own gained or lost on the last trading day, in dollars, next to the S&P 500. The largest changes come first. Dividends and shares you bought that day are counted properly.
