@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **Fixed: updates on a slow internet.** MMI tries a new version before it switches to it. If Yahoo or the SEC did not answer, the trial and the restart waited for them for minutes, and MMI could refuse a good version. Now both end at once. When you update from v2.1.0 or older, the older version still does the waiting. If MMI says "Starting the new version" for more than a minute, close it and start it again. The new version then runs, with all your data.
+- **Fixed: "It made a loss over the past year" about companies that made a profit.** After a day on which the market closed early, such as Christmas Eve, MMI could take the same price from its backup source for a newer one. The company's value and its price compared to profit were then missing too.
+
 ## v2.1.0
 
 This version is about one question: does it match my real account? It also uses all the years there are instead of ten, and lets you test more ideas before you try them. If you have v2.0.0, press **Update** in MMI. If you have v1.9 or older, download MMI.zip once more and start the new copy. It finds your trades and notes by itself.

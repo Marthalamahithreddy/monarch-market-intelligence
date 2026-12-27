@@ -416,7 +416,7 @@ While the US market is closed, prices cannot change, so MMI shows the ones it sa
 
 ### Updates that can be undone
 
-`update.py` puts each version in a folder of its own and never changes the running one. The download must match the fingerprint GitHub gives for it, and the new version must start and read a copy of your data before `launch.py` switches to it. If it then fails to start, going back means changing one small file. A test script, `.github/try-update.py`, rehearses this with good, damaged and broken versions.
+`update.py` puts each version in a folder of its own and never changes the running one. The download must match the fingerprint GitHub gives for it, and the new version must start and read a copy of your data before `launch.py` switches to it. If it then fails to start, going back means changing one small file. A test script, `.github/try-update.py`, rehearses this with good, damaged and broken versions. It also fills older releases with data in every table, updates them to the newest code while the internet does not answer, and checks that nothing is lost.
 
 ### Purchases that really were purchases
 

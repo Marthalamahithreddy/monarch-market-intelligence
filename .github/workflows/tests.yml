@@ -64,14 +64,19 @@ jobs:
         run: call "Monarch Market Intelligence\Start MMI.cmd" --check
         shell: cmd
   # A downloaded copy updates itself from a pretend GitHub, to good versions and to bad ones.
+  # Then the first version with an Update button and the latest release, full of data, update to this one.
   update:
     needs: frontend
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
+        from: [this version, released versions]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.2
@@ -80,4 +85,11 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: download
-      - run: uv run --no-project python .github/try-update.py MMI.zip
+      - if: matrix.from == 'this version'
+        run: uv run --no-project python .github/try-update.py MMI.zip
+      - if: matrix.from == 'released versions'
+        run: |
+          releases="https://github.com/$GITHUB_REPOSITORY/releases"
+          curl -fsSL --retry 5 -o first.zip "$releases/download/v2.0.0/MMI.zip"
+          curl -fsSL --retry 5 -o latest.zip "$releases/latest/download/MMI.zip"
+          uv run --no-project python .github/try-update.py MMI.zip first.zip latest.zip

@@ -7,6 +7,7 @@ This program only starts the version to use, which can be an update in a folder 
 """
 
 import argparse
+import asyncio
 import json
 import os
 import socket
@@ -147,9 +148,14 @@ def serve(args: argparse.Namespace) -> None:
         threading.Thread(target=stop_with, args=(0,), daemon=True).start()
     job = (check, (url, server)) if args.check else (open_when_ready, (url, args.again))
     threading.Thread(target=job[0], args=job[1], daemon=True).start()
-    server.run(sockets=[place])
-    if again.is_set():
-        os._exit(RESTART)  # without waiting for a download that is still going on
+
+    async def answer() -> None:
+        await server.serve(sockets=[place])
+        if args.check or again.is_set():
+            # Now. Python would first wait for every download that is still going on, for minutes on a slow internet.
+            os._exit(RESTART if again.is_set() else 0)
+
+    asyncio.run(answer(), loop_factory=server.config.get_loop_factory())
 
 
 def run(root: Path, options: list[str]) -> tuple[int, bool]:
