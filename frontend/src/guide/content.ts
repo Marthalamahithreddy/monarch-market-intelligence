@@ -1197,7 +1197,7 @@ export const CHAPTERS: Chapter[] = [
         short: "Compares a company's newest report with the one before, and highlights only the sentences that are new, gone or reworded.",
         why: "Reports are over 100 pages and mostly repeat last year's words. The new sentences are where the news is.",
         how: ["Pick a company under What changed in their reports, in your Watchlist or Portfolio, or open it from a company's page.", "Start with the passages at the top. Lawsuits, debt and similar subjects come first."],
-        read: ["New wording is not always a new risk. Companies also rewrite for clarity.", "What comes first is chosen by simple word lists, so look through the rest too."],
+        read: ["New wording is not always a new risk. Companies also rewrite for clarity.", "What comes first is chosen by simple word lists, so look through the rest too.", "The words are the company's own. Only long dashes are shown as a comma, a colon or a hyphen."],
         kind: "real",
         words: ["annual report", "quarterly report", "risk factors", "10-K", "10-Q"],
         covers: ["What changed", "Annual report", "Quarterly report", "Numbers"],
@@ -1321,11 +1321,11 @@ export const CHAPTERS: Chapter[] = [
         how: [
           "Keep the small window that opens. Closing it stops MMI.",
           "Once, add your name and email under Settings, then SEC filings. The SEC asks every program for them, and gives its filings for free.",
-          "A note at the top says when a new version is out. To update, download it and start that copy. Your trades and notes are kept outside the folder, so they stay.",
+          "A note at the top says when a new version is out. Press Update there, and your trades and notes stay as they are.",
         ],
         read: [
           "Once a day, MMI asks GitHub for the number of the newest version. It sends nothing about you. You can turn this off in Settings, under Updates.",
-          "When a new version is out, press Update. MMI backs up your data, checks the download, and tries the new version on a copy of your data before it switches. If the new version does not start, MMI goes back by itself. Nothing is installed unless you press it.",
+          "After you press Update, MMI backs up your data, checks the download, and tries the new version on a copy of your data before it switches. If the new version does not start, MMI goes back by itself. Nothing is installed unless you press it.",
           "The page loads again by itself once the new version runs. The first time can take a few minutes, because the new version gets its own packages.",
           "Prices are read while MMI runs. Alerts need it running too, unless you set up the background check described in the README.",
         ],

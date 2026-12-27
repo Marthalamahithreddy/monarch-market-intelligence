@@ -4,6 +4,8 @@ A stock research app for everyday investors, with live US prices. It runs on you
 
 See what moves a stock, what it could return and why that may be wrong, what a company changed in its latest SEC reports, what your own shares would have lost in the last four big falls, and whether you are on track for what you are saving for.
 
+**Look around first:** the [website](https://marthalamahithreddy.github.io/monarch-market-intelligence/) needs no download and works on phones. It shows 48 large companies from their SEC filings: their accounts, what changed in their reports, warning signs and Compare. Live prices, your portfolio and Practice are only in the app.
+
 ## Get the live app
 
 1. Download [**MMI.zip**](https://github.com/Marthalamahithreddy/monarch-market-intelligence/releases/latest/download/MMI.zip) for a Mac with an Apple chip (M1 or newer) or for Windows, and unzip it.
@@ -213,7 +215,7 @@ A clock at the top right shows your own time. Settings can add up to three more 
 
 ![Settings, with a colour wheel and ready-made themes](docs/mmi-settings.png)
 
-Press ⌘K, or Ctrl K, to find any company, page or setting. The same box does things: "watch KO", "compare KO PEP", "dark mode" or "backup". Press **?** for the keyboard shortcuts. The app works on phones.
+Press ⌘K, or Ctrl K, to find any company, page or setting. The same box does things: "watch KO", "compare KO PEP", "dark mode" or "backup". Press **?** for the keyboard shortcuts.
 
 ![Watchlist, with groups, price alerts and the next Fed decision](docs/mmi-watchlist.png)
 
@@ -260,7 +262,7 @@ uv run python check_feeds.py    # calls every data source once
 
 ### The website
 
-The app's prices come from Yahoo, which may not be republished, so the website shows none. Its map, charts and tables are drawn from SEC filings saved in `frontend/site-data`, made by the same Python code as the app's. Nothing on it loads from another service, and it has no cookies and no visitor counting. Its Privacy and Terms pages are linked at the bottom of every page.
+The app's prices come from Yahoo, which may not be republished, so the [website](https://marthalamahithreddy.github.io/monarch-market-intelligence/) shows none. Its map, charts and tables are drawn from SEC filings saved in `frontend/site-data`, made by the same Python code as the app's. Nothing on it loads from another service, and it has no cookies and no visitor counting. Its Privacy and Terms pages are linked at the bottom of every page.
 
 ```sh
 cd backend && uv run python make_site.py     # rebuild the data. Add --companies, --changes, --insiders or --signs for one part
