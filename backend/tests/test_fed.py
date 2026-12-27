@@ -131,7 +131,7 @@ def test_the_reminder_is_off_until_chosen_and_apart_from_the_others(site, monkey
     upcoming.set_reminders(False, False, True)
     [m] = upcoming.messages([], at("2027-01-26", 9))
     assert (m["id"], m["title"]) == ("fed 2027-01-27", "Fed decision on Jan 27")
-    assert "decides on interest rates on Wednesday, Jan 27. Its rate is now 4–4.25%." in m["text"]
+    assert "decides on interest rates on Wednesday, Jan 27. Its rate is now 4-4.25%." in m["text"]
     upcoming.set_reminders(True, False)  # an older page does not know this choice
     assert upcoming.reminders() == {"remind": True, "reason": False, "fed": True}
 

@@ -9,7 +9,7 @@ from . import market, watchlist
 
 KEPT = timedelta(days=90)
 SHOWN = 100
-OWN = ("price", "rule")  # what the user asked to be told, as opposed to news about companies
+OWN = ("price", "rule", "order")  # what the user asked to be told, as opposed to news about companies
 FIELDS = ("id", "at", "kind", "symbol", "title", "text", "seen")
 
 
@@ -42,7 +42,7 @@ def keep(items: list[dict], whole: bool = True) -> None:
             if i.get("covered"):
                 continue
             kind = i.get("kind", "news")
-            values = (i["id"], i["at"] if kind == "price" else stamp, kind, i.get("symbol"), i["title"])
+            values = (i["id"], i["at"] if kind in ("price", "order") else stamp, kind, i.get("symbol"), i["title"])
             seen = first and kind not in OWN
             con.execute(
                 "INSERT OR IGNORE INTO notices VALUES (?, ?, ?, ?, ?, ?, ?)",

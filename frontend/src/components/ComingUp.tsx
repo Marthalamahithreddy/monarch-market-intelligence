@@ -44,7 +44,7 @@ function FedLine({ of: f }: { of: Fed }) {
         {when && (
           <small className="last-time">
             {!missing && last?.action
-              ? `On ${day(when)} the Fed ${DID[last.action]} ${last.low}–${last.high}%. `
+              ? `On ${day(when)} the Fed ${DID[last.action]} ${last.low}-${last.high}%. `
               : `The decision of ${day(when)} could not be read yet. `}
             <a href={url} target="_blank" rel="noreferrer">
               {!missing ? "Read the statement" : "See the Fed's website"}

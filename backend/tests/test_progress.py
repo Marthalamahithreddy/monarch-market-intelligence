@@ -78,10 +78,13 @@ def test_the_past_of_a_saving_rule_ends_where_its_test_ends(bars):
 
 
 def test_the_past_of_a_trading_rule_is_the_unseen_part(bars, monkeypatch):
+    """With the same interest on cash as the test and the practice account."""
+    interest = pd.Series(0.0002, index=bars.index)
     monkeypatch.setattr(progress.market, "daily", lambda *_: bars)
+    monkeypatch.setattr(progress.past, "interest", lambda days: interest)
     progress._tested.clear()
     daily = progress._tested("ZZZ", "breakout", None)
-    result = strategy.run(bars, "breakout", progress.FEE)["result"]["total_return"]
+    result = strategy.run(bars, "breakout", progress.FEE, interest)["result"]["total_return"]
     assert (daily.prod() - 1) * 100 == pytest.approx(result)
 
 

@@ -215,6 +215,8 @@ def at(text):
         ("2026-12-23 10:00", "2026-12-22 16:30"),
         ("2026-12-23 17:00", "2026-12-23 16:30"),
         ("2026-12-21 09:00", "2026-12-18 16:30"),  # Monday morning looks back to Friday
+        ("2026-12-28 09:00", "2026-12-24 16:30"),  # and over Christmas, which was a Friday, to Thursday
+        ("2026-11-27 09:00", "2026-11-25 16:30"),  # Thanksgiving
     ],
 )
 def test_last_close_time(now, expected):
@@ -453,6 +455,35 @@ def test_a_long_history_keeps_every_low_and_both_ends():
     assert len(market.with_drops(close["2006":])) == len(close["2006":])
     # A day that a chart marks is always there.
     assert pd.Timestamp("2003-05-14") in market.days_to_draw(close, [pd.Timestamp("2003-05-14")])
+
+
+def test_shares_traded_leave_out_a_day_that_is_not_over(monkeypatch):
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime(2026, 12, 22, 15, 0, tzinfo=market.NY)
+
+    monkeypatch.setattr(market, "datetime", Clock)
+    days = pd.to_datetime(["2026-12-18", "2026-12-21", "2026-12-22"])
+    bars = pd.DataFrame({"Close": [1.0, 2.0, 4.0], "Volume": [300, 0, 50]}, index=days)
+    points = market.with_volume(market.with_drops(bars["Close"]), market.traded(bars, "AAA"))
+    assert [p["volume"] for p in points] == [300, None, None]
+    assert market.traded(bars, "BTC-USD") is None and market.traded(bars.assign(Volume=0), "VTSAX") is None
+    assert market.traded(bars[["Close"]], "AAA") is None
+    assert "volume" not in market.with_volume(market.with_drops(bars["Close"]), None)[0]
+
+
+def test_a_bar_for_a_week_is_its_usual_day():
+    days = pd.bdate_range("2000-01-03", "2015-01-07")
+    close = pd.Series(100.0, index=days)
+    volume = pd.Series(range(len(days)), index=days, dtype=float)
+    points = market.with_volume(market.with_drops(close), volume)
+    counted, before = 0, -1
+    for p in points:
+        at = days.get_loc(p["date"])
+        assert p["volume"] == round(volume.iloc[before + 1 : at + 1].mean())
+        counted, before = counted + at - before, at
+    assert counted == len(days) and len(points) < len(days) / 4
 
 
 def test_the_smallest_companies_are_there_only_when_asked_for():

@@ -1,5 +1,6 @@
 /** What a person has chosen, kept in this browser. Nothing here touches the page: theme.ts does that. */
 import { cleanClocks, type Clock, LOCAL } from "../lib/clock";
+import { plainText } from "../lib/plain";
 import { isHex } from "./color";
 import { DEFAULT_LOOK, type Look } from "./engine";
 
@@ -24,6 +25,7 @@ const CHOICES = {
   spacing: ["normal", "relaxed"],
   letters: ["standard", "plain"],
   help: ["show", "hide"],
+  keys: ["on", "off"],
   start: ["/", "/watchlist", "/portfolio"],
   range: ["1 year", "6 months", "5 years", "10 years", "All years"],
   clock: ["on", "off"],
@@ -56,7 +58,7 @@ export function clean(saved: unknown): Preferences {
   const themes = (Array.isArray(from.themes) ? from.themes : [])
     .filter((t) => typeof t?.name === "string" && t.name.trim())
     .slice(0, MOST_THEMES)
-    .map((t) => ({ name: t.name.slice(0, 30), accent: accent(t.accent), ...pick(t, ["surface", "rail"]) }) as SavedTheme);
+    .map((t) => ({ name: plainText(t.name).slice(0, 30), accent: accent(t.accent), ...pick(t, ["surface", "rail"]) }) as SavedTheme);
   return { ...(pick(from, KEYS) as Choices), accent: accent(from.accent), themes, clocks: cleanClocks(from.clocks) };
 }
 

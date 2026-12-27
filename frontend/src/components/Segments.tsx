@@ -7,6 +7,7 @@ export function Segments<T extends string>({
   value,
   onChange,
   names,
+  numbers,
 }: {
   label: string;
   options: Record<T, string>;
@@ -14,6 +15,8 @@ export function Segments<T extends string>({
   onChange: (value: T) => void;
   /** In full, for labels that are shortened. */
   names?: Record<T, string>;
+  /** The keys 1 to 9 choose here too. One place on a page at most. */
+  numbers?: boolean;
 }) {
   const keys = Object.keys(options) as T[];
   return (
@@ -21,6 +24,7 @@ export function Segments<T extends string>({
       className="segments"
       role="group"
       aria-label={label}
+      data-numbers={numbers}
       style={{ "--n": keys.length, "--i": keys.indexOf(value) } as CSSProperties}
     >
       {keys.map((key) => (

@@ -16,6 +16,7 @@ from app import (
     practice,
     screens,
     space,
+    strength,
     watchlist,
 )
 
@@ -25,10 +26,15 @@ def never_the_real_data(tmp_path, monkeypatch):
     """No test may read or write the user's own files."""
     for module in (events, feeds, filed, insiders, portfolio, practice, screens, watchlist):
         monkeypatch.setattr(module, "DB", tmp_path / module.DB.name)
+    monkeypatch.setattr(practice, "_no_rates", 0.0)
+    monkeypatch.setattr(practice, "_seen", None)
     monkeypatch.setattr(backup, "FOLDER", tmp_path / "backups")
     monkeypatch.setattr(feeds, "SAVED", tmp_path / "saved")
     monkeypatch.setattr(newer, "FILE", tmp_path / "newer.json")
     monkeypatch.setattr(space, "FOLDER", tmp_path / "sec")
+    monkeypatch.setattr(strength, "SAVED", tmp_path / "saved" / "strength.json")
+    monkeypatch.setattr(strength, "_kept", (0.0, {}))
+    monkeypatch.setattr(strength, "_tried", 0.0)
 
 
 @pytest.fixture(autouse=True)

@@ -63,6 +63,23 @@ jobs:
       - if: runner.os == 'Windows'
         run: call "Monarch Market Intelligence\Start MMI.cmd" --check
         shell: cmd
+      # The mmi command: set up, used in a new shell, and removed again.
+      - if: runner.os == 'Linux'
+        working-directory: Monarch Market Intelligence/backend
+        run: |
+          SHELL=/bin/bash .venv/bin/python mmi.py install
+          env -u PATH /bin/bash -ic "cd / && mmi --version && mmi doctor"
+          "$HOME/.local/bin/mmi" uninstall
+          test ! -e "$HOME/.local/bin/mmi"
+      - if: runner.os == 'Windows'
+        working-directory: Monarch Market Intelligence\backend
+        run: |
+          .venv\Scripts\python.exe mmi.py install || exit /b 1
+          call "%LOCALAPPDATA%\Microsoft\WindowsApps\mmi.cmd" --version || exit /b 1
+          call "%LOCALAPPDATA%\Microsoft\WindowsApps\mmi.cmd" doctor || exit /b 1
+          call "%LOCALAPPDATA%\Microsoft\WindowsApps\mmi.cmd" uninstall || exit /b 1
+          if exist "%LOCALAPPDATA%\Microsoft\WindowsApps\mmi.cmd" exit /b 1
+        shell: cmd
   # A downloaded copy updates itself from a pretend GitHub, to good versions and to bad ones.
   # Then the first version with an Update button and the latest release, full of data, update to this one.
   update:

@@ -13,8 +13,11 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 
+import shortcut
+
 from . import (
     accounts,
+    afterwards,
     alerts,
     backup,
     blend,
@@ -53,6 +56,7 @@ from . import (
     pricealerts,
     progress,
     regular,
+    replay,
     rules,
     saving,
     screener,
@@ -62,7 +66,9 @@ from . import (
     space,
     spinoffs,
     strategy,
+    strength,
     tables,
+    together,
     trend,
     tryit,
     upcoming,
@@ -169,6 +175,18 @@ async def look_for_newer():
         await asyncio.sleep(60 * 60)
 
 
+async def know_the_strong():
+    """The yearly figures of all companies. They come once a week, and soon after an SEC contact is added."""
+    await asyncio.sleep(15)  # prices first
+    while True:
+        try:
+            if await asyncio.to_thread(strength.keep_current):
+                screener.snapshot.clear()
+        except Exception:
+            log.warning("The figures of all companies did not arrive; trying again in an hour", exc_info=True)
+        await asyncio.sleep(60)
+
+
 async def save_space():
     while True:
         try:
@@ -191,6 +209,7 @@ def protect() -> None:
 async def lifespan(_: FastAPI):
     await asyncio.to_thread(protect)
     jobs = (load_names, every_15_minutes, watch_prices, keep_reports_ready, back_up_daily, save_space, look_for_newer)
+    jobs = (*jobs, know_the_strong)
     tasks = [asyncio.create_task(job()) for job in jobs]
     yield
     for task in tasks:
@@ -220,6 +239,11 @@ async def cannot_update(_: Request, exc: update.CannotUpdate):
     return JSONResponse({"detail": str(exc)}, status_code=409)
 
 
+@app.exception_handler(shortcut.Cannot)
+async def cannot_set_up(_: Request, exc: shortcut.Cannot):
+    return JSONResponse({"detail": str(exc)}, status_code=409)
+
+
 @app.exception_handler(backup.BadBackup)
 async def bad_backup(_: Request, exc: backup.BadBackup):
     return JSONResponse({"detail": str(exc)}, status_code=422)
@@ -231,6 +255,8 @@ async def unavailable(_: Request, exc: market.DataUnavailable):
 
 
 @app.exception_handler(portfolio.BadTrade)
+@app.exception_handler(watchlist.WatchlistFull)
+@app.exception_handler(watchlist.BadGroup)
 @app.exception_handler(tables.BadFile)
 async def bad_trade(_: Request, exc: Exception):
     return JSONResponse({"detail": str(exc)}, status_code=422)
@@ -291,8 +317,16 @@ class Answer(BaseModel):
 
 
 class PriceAlert(BaseModel):
+    """At a price, or at a percentage from the price now or from what the user paid."""
+
     symbol: str = Field(pattern=TICKER)
-    price: float = Field(gt=0, le=10_000_000, allow_inf_nan=False)
+    price: float | None = Field(None, gt=0, le=10_000_000, allow_inf_nan=False)
+    percent: float | None = Field(None, allow_inf_nan=False)
+    start: Literal["now", "cost"] | None = None
+
+
+class Group(BaseModel):
+    name: str = Field(max_length=40)
 
 
 class Shown(BaseModel):
@@ -429,6 +463,18 @@ class Order(BaseModel):
     shares: float | None = Field(None, allow_inf_nan=False)
     dollars: float | None = Field(None, allow_inf_nan=False)
     limit: float | None = Field(None, allow_inf_nan=False)
+    stop: float | None = Field(None, allow_inf_nan=False)
+    then_stop: float | None = Field(None, allow_inf_nan=False)
+    then_target: float | None = Field(None, allow_inf_nan=False)
+
+
+class Weeks(BaseModel):
+    """On from `week` of a round of Replay the past, with this percentage of the money in the stock."""
+
+    round: int
+    week: int = Field(ge=0, lt=replay.WEEKS)
+    part: Literal[0, 50, 100]
+    weeks: int = Field(1, ge=1, le=replay.WEEKS)
 
 
 class Trades(BaseModel):
@@ -455,7 +501,8 @@ class Note(BaseModel):
 
 @app.get("/api/market")
 def get_market():
-    return JSONResponse(screener.snapshot())  # plain values already, and too many to look through again
+    # Plain values already, and too many to look through again
+    return JSONResponse({**screener.snapshot(), "strength": strength.state()})
 
 
 @app.post("/api/screen")
@@ -481,7 +528,7 @@ def delete_screen(screen_id: int):
 
 @app.get("/api/watchlist")
 def get_watchlist():
-    return watchlist.view()
+    return {**watchlist.view(), "groups": watchlist.groups(), "alerts": pricealerts.marks()}
 
 
 @app.get("/api/watchlist/events")
@@ -501,7 +548,8 @@ def get_upcoming():
 
 @app.get("/api/alerts")
 def get_alerts():
-    return {"prices": pricealerts.view(), **notices.view(), "channels": list(alerts.channels())}
+    found = {"prices": pricealerts.view(), "history": pricealerts.history()}
+    return {**found, **notices.view(), "channels": list(alerts.channels())}
 
 
 @app.get("/api/alerts/unseen")
@@ -516,13 +564,54 @@ def set_seen(shown: Shown):
 
 @app.post("/api/alerts/prices", status_code=204)
 def add_price_alert(alert: PriceAlert):
-    pricealerts.add(alert.symbol.upper().replace(".", "-"), alert.price)
+    pricealerts.add(alert.symbol.upper().replace(".", "-"), alert.price, alert.percent, alert.start)
+
+
+@app.put("/api/alerts/prices/{alert_id}", status_code=204)
+def change_price_alert(alert_id: int, alert: PriceAlert):
+    symbol = alert.symbol.upper().replace(".", "-")
+    if not pricealerts.add(symbol, alert.price, alert.percent, alert.start, instead_of=alert_id):
+        raise HTTPException(404, "That alert is no longer waiting.")
 
 
 @app.delete("/api/alerts/prices/{alert_id}", status_code=204)
 def remove_price_alert(alert_id: int):
     if not pricealerts.remove(alert_id):
-        raise HTTPException(404, "That alert is no longer waiting.")
+        raise HTTPException(404, "That alert no longer exists.")
+
+
+@app.get("/api/alerts/cost/{symbol}")
+def get_cost(symbol: Ticker):
+    """What the user paid for a share on average, or null."""
+    return {"cost": portfolio.average_cost(symbol.upper().replace(".", "-"))}
+
+
+@app.post("/api/groups", status_code=201)
+def add_group(body: Group):
+    return {"id": watchlist.add_group(body.name)}
+
+
+@app.put("/api/groups/{group}", status_code=204)
+def rename_group(group: int, body: Group):
+    if not watchlist.rename_group(group, body.name):
+        raise HTTPException(404, "That group no longer exists.")
+
+
+@app.delete("/api/groups/{group}", status_code=204)
+def delete_group(group: int):
+    if not watchlist.delete_group(group):
+        raise HTTPException(404, "That group no longer exists.")
+
+
+@app.put("/api/groups/{group}/{symbol}", status_code=204)
+def join_group(group: int, symbol: Ticker):
+    if not watchlist.join(group, symbol.upper()):
+        raise HTTPException(404, "That group no longer exists.")
+
+
+@app.delete("/api/groups/{group}/{symbol}", status_code=204)
+def leave_group(group: int, symbol: Ticker):
+    watchlist.leave(group, symbol.upper())
 
 
 @app.get("/api/reminders")
@@ -549,10 +638,7 @@ def set_watchlist_threshold(body: Threshold):
 
 @app.put("/api/watchlist/{symbol}", status_code=204)
 def watch(symbol: Ticker):
-    try:
-        watchlist.add(symbol.upper())
-    except watchlist.WatchlistFull as exc:
-        raise HTTPException(422, str(exc)) from exc
+    watchlist.add(symbol.upper())
 
 
 @app.delete("/api/watchlist/{symbol}", status_code=204)
@@ -765,6 +851,12 @@ def sell_check(
     return selling.check(symbol.upper().replace(".", "-"), shares, scope)
 
 
+@app.get("/api/portfolio/sold")
+def what_was_sold(scope: Scope = "all", against: Literal["sp500", "nasdaq", "dow"] = "sp500"):
+    """What the shares that were sold did afterwards."""
+    return afterwards.view(scope, against)
+
+
 @app.post("/api/accounts", status_code=201)
 def add_account(body: Account):
     return {"id": accounts.add(body.name, body.owner, body.retirement)}
@@ -848,13 +940,34 @@ def practice_ticket(symbol: Ticker):
 @app.post("/api/practice/orders", status_code=201)
 def place_order(order: Order):
     symbol = order.symbol.upper().replace(".", "-")
-    return practice.place(symbol, order.side, order.shares, order.dollars, order.limit)
+    after = {"stop": order.stop, "then_stop": order.then_stop, "then_target": order.then_target}
+    return practice.place(symbol, order.side, order.shares, order.dollars, order.limit, **after)
 
 
 @app.delete("/api/practice/orders/{order_id}", status_code=204)
 def cancel_order(order_id: int):
     if not practice.cancel(order_id):
         raise HTTPException(409, "That order is no longer waiting.")
+
+
+@app.get("/api/practice/replay")
+def get_replay():
+    return replay.view()
+
+
+@app.post("/api/practice/replay", status_code=201)
+def new_replay():
+    return replay.begin()
+
+
+@app.post("/api/practice/replay/weeks")
+def play_weeks(body: Weeks):
+    return replay.play(body.round, body.week, body.part, body.weeks)
+
+
+@app.get("/api/practice/replay/business")
+def replay_business():
+    return replay.business()
 
 
 @app.get("/api/practice/rules")
@@ -936,11 +1049,11 @@ def company(symbol: Ticker):
 
 @app.get("/api/company/{symbol}/prices")
 def prices(symbol: Ticker, years: Literal["5", "10", "all"] = "5"):
-    """Daily closes, or one a week where there are more than ten years."""
+    """Daily closes, or one a week where there are more than ten years, with how many shares changed hands."""
     quote = market.profile(symbol.upper())
-    close = market.daily(symbol.upper(), market.ALL_YEARS if years == "all" else int(years), False)["Close"]
-    close = market.closes_to_now(close, quote["price"], quote["price_time"])
-    return market.with_drops(close)
+    bars = market.daily(symbol.upper(), market.ALL_YEARS if years == "all" else int(years), False)
+    close = market.closes_to_now(bars["Close"], quote["price"], quote["price_time"])
+    return market.with_volume(market.with_drops(close), market.traded(bars, symbol.upper()))
 
 
 @app.get("/api/company/{symbol}/dip")
@@ -1079,6 +1192,21 @@ def ask_for_newer(body: Asking):
     newer.set_asking(body.ask)
 
 
+@app.get("/api/terminal")
+def get_command():
+    return shortcut.view()
+
+
+@app.post("/api/terminal")
+def add_command():
+    return {"said": shortcut.add()}
+
+
+@app.delete("/api/terminal")
+def remove_command():
+    return {"said": shortcut.remove()}
+
+
 @app.get("/api/space")
 def saved_files():
     return {"used": space.used(), "limit": space.LIMIT}
@@ -1167,6 +1295,24 @@ def compare(tickers: Annotated[list[Annotated[str, Query(pattern=TICKER)]], Quer
     unique = list(dict.fromkeys(t.upper() for t in tickers))
     with ThreadPoolExecutor(3) as pool:
         return list(pool.map(_compare_one, unique))
+
+
+@app.get("/api/compare/past")
+def compare_past(tickers: Annotated[list[Annotated[str, Query(pattern=TICKER)]], Query(min_length=1, max_length=5)]):
+    return together.past(tuple(dict.fromkeys(t.upper() for t in tickers)))
+
+
+@app.get("/api/compare/mine")
+def compare_mine():
+    try:
+        return together.mine()
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+@app.get("/api/compare/similar/{symbol}")
+def compare_similar(symbol: Ticker):
+    return together.similar(symbol.upper())
 
 
 @app.get("/api/strategies")

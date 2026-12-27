@@ -1,9 +1,9 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { type Holding, type Income as Data, useApi } from "../lib/api";
-import { day, money, percent } from "../lib/format";
+import { day, percent } from "../lib/format";
 import { Failed, Loading } from "./Bits";
-import { dollars } from "./Owned";
+import { cents, dollars } from "./Owned";
 import { Help } from "./Help";
 
 const W = 640;
@@ -23,7 +23,7 @@ function Months({ months }: { months: NonNullable<Data>["months"] }) {
     <figure className="bars payments" onPointerLeave={() => setHover(null)}>
       <figcaption>
         <strong>Expected by month</strong>
-        <span>{now ? `${now.amount ? money(now.amount) : "Nothing"} in ${month(now.month, "long")}` : "\u00a0"}</span>
+        <span>{now ? `${now.amount ? cents(now.amount) : "Nothing"} in ${month(now.month, "long")}` : "\u00a0"}</span>
       </figcaption>
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Dividends expected each month">
         {months.map((m, i) => {
@@ -31,7 +31,7 @@ function Months({ months }: { months: NonNullable<Data>["months"] }) {
           const tall = (m.amount / top) * (H - BOTTOM - 6);
           return (
             <g key={m.month} onPointerEnter={() => setHover(i)}>
-              <title>{`${month(m.month, "long")}: ${money(m.amount)}`}</title>
+              <title>{`${month(m.month, "long")}: ${cents(m.amount)}`}</title>
               <rect x={i * step} y={0} width={step} height={H} fill="transparent" />
               {tall > 0 && (
                 <rect className={hover == null || hover === i ? "bar" : "bar rest"} x={x} y={H - BOTTOM - tall} width={bar} height={tall} rx={3} />
@@ -80,7 +80,7 @@ export function Income({ holdings, scope }: { holdings: Holding[]; scope: string
                       {p.announced ? "" : "about "}
                       {day(p.day)} <span className={p.announced ? "sure" : "sure not"}>{p.announced ? "announced" : "expected"}</span>
                     </span>
-                    <strong>{money(p.amount)}</strong>
+                    <strong>{cents(p.amount)}</strong>
                   </li>
                 ))}
               </ul>

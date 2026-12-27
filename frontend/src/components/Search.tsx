@@ -1,10 +1,13 @@
 import { useEffect, useId, useRef, useState } from "react";
+import type { Action } from "../lib/actions";
 import { request } from "../lib/api";
+import { isTaken } from "../lib/keys";
 import { Icon } from "./Icons";
 import { type Company, forget, recent } from "../lib/recent";
+import { useTheme } from "../theme/theme";
 
-type Page = { to: string; full: string; words?: string[] };
-type Item = { key: string; company?: Company; page?: Page; kind?: string };
+type Page = { to: string; full: string; words?: string[]; kind?: string };
+type Item = { key: string; company?: Company; page?: Page; action?: Action };
 const find = (text: string, signal?: AbortSignal) =>
   request<Company[]>(`/search?q=${encodeURIComponent(text)}`, { signal });
 const EXPLAINED = 3;
@@ -15,8 +18,10 @@ export function Search({
   placeholder,
   pages,
   guide = [],
+  actions,
   onPick,
   onPage,
+  onAction,
 }: {
   label: string;
   placeholder: string;
@@ -24,8 +29,11 @@ export function Search({
   pages?: readonly Page[];
   /** Parts of the guide. They come last, so that they never stand between a ticker and its company. */
   guide?: readonly Page[];
+  /** What can be done from here, for what was typed. */
+  actions?: (typed: string) => Action[];
   onPick: (symbol: string) => void;
   onPage?: (to: string) => void;
+  onAction?: (action: Action) => void;
 }) {
   const [text, setText] = useState("");
   /** `for` is the text these were found with, so old results are never taken for new ones. */
@@ -37,13 +45,13 @@ export function Search({
   const input = useRef<HTMLInputElement>(null);
   const main = pages !== undefined;
   const typed = text.trim();
+  const slashes = useTheme().preferences.keys === "on";
 
   useEffect(() => {
     if (!main) return;
     const jump = (e: KeyboardEvent) => {
       const command = (e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === "k";
-      const typing = (e.target as HTMLElement).closest?.("input, select, textarea");
-      const slash = e.key === "/" && !typing && !e.metaKey && !e.ctrlKey && !e.altKey;
+      const slash = slashes && e.key === "/" && !isTaken(e);
       if (!command && !slash) return;
       e.preventDefault();
       input.current?.focus();
@@ -51,7 +59,7 @@ export function Search({
     };
     document.addEventListener("keydown", jump);
     return () => document.removeEventListener("keydown", jump);
-  }, [main]);
+  }, [main, slashes]);
 
   useEffect(() => {
     if (!typed) return;
@@ -73,18 +81,31 @@ export function Search({
   const matching = typed.length > 1 ? (pages ?? []).filter((p) => p.full.toLowerCase().includes(typed.toLowerCase())) : [];
   const says = (text: string) => text.toLowerCase().includes(typed.toLowerCase());
   const explained = typed.length > 2 ? guide.filter((g) => says(g.full) || g.words?.some(says)).slice(0, EXPLAINED) : [];
-  const companies = typed ? found.companies : lately;
+  const possible = actions?.(typed) ?? [];
+  /** Some symbols are words, such as HIDE and DISK. In small letters, one means what can be done. */
+  const meant = possible.some((a) => a.full.toLowerCase().split(" ")[0] === typed);
+  /** Otherwise a symbol typed in full means its company. What can be done comes before what only sounds alike. */
+  function order(companies: Company[]): Item[] {
+    const exact = companies[0]?.symbol === typed.toUpperCase() && !meant ? 1 : 0;
+    const found = companies.map((company) => ({ key: company.symbol, company }));
+    return [
+      ...matching.map((page) => ({ key: page.to, page })),
+      ...found.slice(0, exact),
+      ...possible.map((action) => ({ key: `do ${action.id}`, action })),
+      ...found.slice(exact),
+    ];
+  }
   const items: Item[] = [
-    ...matching.map((page) => ({ key: page.to, page })),
-    ...companies.map((company) => ({ key: company.symbol, company })),
-    ...explained.map((page) => ({ key: page.to, page, kind: "Guide" })),
+    ...order(typed ? found.companies : lately),
+    ...explained.map((page) => ({ key: page.to, page: { ...page, kind: "Guide" } })),
   ];
 
   function choose(item: Item) {
     setText("");
     setFound({ for: "", companies: [] });
     setOpen(false);
-    if (item.page) onPage?.(item.page.to);
+    if (item.action) onAction?.(item.action);
+    else if (item.page) onPage?.(item.page.to);
     else onPick(item.company!.symbol);
     if (main) input.current?.blur();
   }
@@ -95,9 +116,9 @@ export function Search({
       if (item && open) return choose(item);
     } else {
       // Enter was pressed before the results for this text arrived.
-      const [first] = await find(typed).catch(() => []);
+      const [first] = order(await find(typed).catch(() => []));
       if (input.current?.value.trim() !== typed) return;
-      if (first) return choose({ key: first.symbol, company: first });
+      if (first) return choose(first);
     }
     const ticker = typed.toUpperCase();
     if (/^[A-Z][A-Z0-9.-]{0,9}$/.test(ticker)) choose({ key: ticker, company: { symbol: ticker, name: "" } });
@@ -108,6 +129,7 @@ export function Search({
     <form
       className="search"
       role="search"
+      aria-label={label}
       data-tip={main ? `${label} (${SHORTCUT})` : undefined}
       onSubmit={(e) => {
         e.preventDefault();
@@ -139,7 +161,14 @@ export function Search({
         }}
         onBlur={() => setOpen(false)}
         onKeyDown={(e) => {
-          if (e.key === "Escape") setOpen(false);
+          if (e.key === "Escape") {
+            setOpen(false);
+            // A second Escape leaves the box, so the shortcuts work again
+            if (main && !showing) {
+              setText("");
+              e.currentTarget.blur();
+            }
+          }
           if ((e.key === "ArrowDown" || e.key === "ArrowUp") && items.length) {
             e.preventDefault();
             setOpen(true);
@@ -177,9 +206,9 @@ export function Search({
                 onMouseEnter={() => setActive(i)}
                 onClick={() => choose(item)}
               >
-                {item.page ? (
+                {item.page || item.action ? (
                   <>
-                    <strong>{item.page.full}</strong> <span>{item.kind ?? "Page"}</span>
+                    <strong>{(item.page ?? item.action)!.full}</strong> <span>{(item.page ?? item.action)!.kind ?? "Page"}</span>
                   </>
                 ) : (
                   <>

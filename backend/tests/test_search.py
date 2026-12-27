@@ -12,6 +12,8 @@ def listed(monkeypatch):
         ("AVD", "American Vanguard Corporation", False),
         ("SPYG", "SPDR Portfolio S&P 500 Growth ETF", True),
         ("SPY", "SPDR S&P 500 ETF Trust", True),
+        ("KO", "The Coca-Cola Company", False),
+        ("MCD", "McDonald\u2019s Corp.", False),
         ("VOO", "Vanguard S&P 500 ETF", True),
         ("VAW", "Vanguard Materials Index Fund", True),
     ]
@@ -34,3 +36,9 @@ def test_well_known_funds_come_first():
 
 def test_companies_come_before_funds():
     assert found("app") == ["AAPL"]
+
+
+def test_marks_inside_a_name_need_not_be_typed():
+    assert found("coca cola") == found("coca-cola") == found("Coca, Cola") == ["KO"]
+    assert found("mcdonalds") == found("McDonald's") == ["MCD"]
+    assert found("&&&") == found("---") == []

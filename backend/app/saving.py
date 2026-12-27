@@ -74,11 +74,18 @@ def _tested(adjusted: pd.DataFrame, plain: pd.DataFrame) -> tuple[pd.DataFrame, 
     return adjusted.loc[days], plain.loc[days], first, np.r_[True, month[1:] != month[:-1]][first:]
 
 
-def daily_growth(adjusted: pd.DataFrame, plain: pd.DataFrame, rule: str, fee: float, fall: float | None) -> pd.Series:
+def daily_growth(
+    adjusted: pd.DataFrame,
+    plain: pd.DataFrame,
+    rule: str,
+    fee: float,
+    fall: float | None,
+    interest: pd.Series | None = None,
+) -> pd.Series:
     """What each dollar became from one day to the next, so that money that arrives does not count as growth."""
     adjusted, plain, first, paydays = _tested(adjusted, plain)
     buy = paydays if rule == "monthly" else fallen(plain["Close"], fall)[first:]
-    value = save(adjusted.iloc[first:], paydays, buy, 1.0, fee)["value"]
+    value = save(adjusted.iloc[first:], paydays, buy, 1.0, fee, interest)["value"]
     return pd.Series(_growth(value, paydays), index=adjusted.index[first:])
 
 

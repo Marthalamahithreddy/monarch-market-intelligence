@@ -1,7 +1,7 @@
 import { type FundCosts as Data, type Holding, useApi } from "../lib/api";
-import { money, number, percent } from "../lib/format";
+import { number, percent } from "../lib/format";
 import { Help } from "./Help";
-import { dollars } from "./Owned";
+import { cents, dollars } from "./Owned";
 
 const list = new Intl.ListFormat("en-US");
 /** Fees are small, so 0.015% must not become 0.02%. */
@@ -24,7 +24,7 @@ export function FundCosts({ holdings, scope }: { holdings: Holding[]; scope: str
       {data.funds.length > 0 && (
         <>
           <p className="prose">
-            Your funds take about <strong>{money(data.yearly)} a year</strong>, or {fee(data.fee!)} of the money in them. No bill comes for
+            Your funds take about <strong>{cents(data.yearly)} a year</strong>, or {fee(data.fee!)} of the money in them. No bill comes for
             it: the fee is taken out of the fund’s price, a little every day.
           </p>
           <div className="scroll" tabIndex={0} role="region" aria-label="Yearly fee of each fund">
@@ -50,7 +50,7 @@ export function FundCosts({ holdings, scope }: { holdings: Holding[]; scope: str
                     </th>
                     <td>{dollars(f.value)}</td>
                     <td>{fee(f.fee)}</td>
-                    <td>{money(f.yearly)}</td>
+                    <td>{cents(f.yearly)}</td>
                     {f.later.map((amount, i) => (
                       <td key={later[i].years}>{dollars(amount)}</td>
                     ))}
@@ -63,7 +63,7 @@ export function FundCosts({ holdings, scope }: { holdings: Holding[]; scope: str
                     <th scope="row">Together</th>
                     <td />
                     <td />
-                    <td>{money(data.yearly)}</td>
+                    <td>{cents(data.yearly)}</td>
                     {later.map((l) => (
                       <td key={l.years}>{dollars(l.amount)}</td>
                     ))}

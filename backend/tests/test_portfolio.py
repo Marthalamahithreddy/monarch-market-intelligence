@@ -72,6 +72,16 @@ def test_a_split_after_the_purchase_changes_shares_but_not_cost(world):
     assert sold["gain"] == pytest.approx(0)
 
 
+def test_the_average_cost_is_the_one_on_the_page(world):
+    world["AAA"] = bars(25.0, splits={"2025-06-10": 4.0})
+    assert portfolio.average_cost("AAA") is None
+    portfolio.add([trade(fee=2.0), trade(day="2025-07-01", shares=20, price=40.0)])
+    portfolio.add([trade(day="2025-09-01", side="sell", shares=15, price=30.0)])
+    assert portfolio.average_cost("AAA") == pytest.approx(portfolio.view()["holdings"][0]["average_cost"])
+    portfolio.add([trade(day="2025-10-01", side="sell", shares=45, price=30.0)])
+    assert portfolio.average_cost("AAA") is None
+
+
 def test_a_spin_off_does_not_create_shares(world):
     # Yahoo lowers the old prices by the odd ratio: a real $128.10 is shown as $100.
     world["AAA"] = bars(100.0, splits={"2025-06-10": 1.281})
@@ -253,3 +263,83 @@ def test_importing_the_same_file_twice_adds_nothing(world):
 def test_impossible_trades_are_refused(bad):
     with pytest.raises(portfolio.BadTrade):
         trade(**bad)
+
+
+@pytest.fixture
+def days(world, monkeypatch):
+    """The day before the last one, for a price that has not arrived yet, and the change in percent, by ticker."""
+    late, change, plain = {}, {}, watchlist.latest_quote
+
+    def quote(symbol):
+        q = plain(symbol)
+        return q | {"price_time": q["price_time"] + 86400 * late.get(symbol, 0), "change_pct": change.get(symbol, 1.0)}
+
+    monkeypatch.setattr(watchlist, "latest_quote", quote)
+    return late, change
+
+
+def test_the_last_day_by_holding(world, days):
+    _, change = days
+    change |= {"AAA": -2.0, "BBB": 4.0, "SPY": 0.5}
+    portfolio.add([trade(shares=10), trade("BBB", shares=2, price=50)])
+    out = portfolio.view()
+    today = out["today"]
+    a, b = 1000 - 1000 / 0.98, 100 - 100 / 1.04
+    assert [(r["symbol"], r["change"], r["pct"]) for r in today["rows"]] == [
+        ("AAA", pytest.approx(a), pytest.approx(-2)),
+        ("BBB", pytest.approx(b), pytest.approx(4)),
+    ]
+    assert today["change"] == pytest.approx(a + b) == out["total"]["day_change"]
+    assert today["pct"] == pytest.approx(100 * (a + b) / (1000 / 0.98 + 100 / 1.04))
+    assert today["market"] == {"name": portfolio.MARKET[1], "pct": pytest.approx(0.5)}
+    assert today["day"] == END.date().isoformat() and today["late"] == [] and not today["now"]
+
+
+def test_a_price_from_the_day_before_does_not_count_as_today(world, days):
+    late, change = days
+    late["BBB"], change["BBB"] = -1, 30.0
+    portfolio.add([trade(shares=10), trade("BBB", shares=2, price=50)])
+    out = portfolio.view()
+    assert [r["symbol"] for r in out["today"]["rows"]] == ["AAA"] and out["today"]["late"] == ["BBB"]
+    assert out["today"]["pct"] == pytest.approx(1) and out["total"]["day_change"] == out["today"]["change"]
+    change["AAA"] = None  # and one whose change is not known
+    late["BBB"] = 0
+    today = portfolio.view()["today"]
+    assert [r["symbol"] for r in today["rows"]] == ["BBB"] and today["late"] == ["AAA"]
+
+
+def test_bitcoin_at_a_weekend_does_not_push_shares_aside(world, days):
+    late, _ = days
+    world["BTC-USD"] = bars(100_000.0)
+    late["BTC-USD"] = 2
+    portfolio.add([trade(shares=10), trade("BTC-USD", shares=0.1, price=100_000)])
+    today = portfolio.view()["today"]
+    assert today["day"] == END.date().isoformat() and today["late"] == []
+    sunday = (END + pd.Timedelta(days=2)).date().isoformat()
+    assert {r["symbol"]: r["day"] for r in today["rows"]} == {"AAA": today["day"], "BTC-USD": sunday}
+
+
+def test_the_last_day_with_a_dividend_a_purchase_and_a_sale(world, days):
+    last = END.date().isoformat()
+    _, change = days
+    # Both paid 1% that day, and their prices fell by as much.
+    world["AAA"], world["SPY"] = bars(99.0, dividends={last: 1.0}), bars(396.0, dividends={last: 4.0})
+    change |= {"AAA": -1.0, "SPY": -1.0}
+    portfolio.add([trade(shares=10)])
+    today = portfolio.view()["today"]
+    assert today["change"] == pytest.approx(0, abs=1e-9) and today["market"]["pct"] == pytest.approx(0, abs=1e-9)
+    portfolio.add([trade("BBB", day=last, shares=4, price=40), trade("BBB", day=last, side="sell", shares=4, price=44)])
+    (bbb,) = (r for r in portfolio.view()["today"]["rows"] if r["symbol"] == "BBB")
+    assert bbb["change"] == pytest.approx(16) and bbb["pct"] == pytest.approx(10)
+
+
+def test_no_last_day_without_holdings(world, days):
+    portfolio.add([trade(shares=10), trade(day="2025-02-03", side="sell", shares=10, price=101.0)])
+    assert portfolio.view()["today"] is None
+
+
+def test_the_last_day_without_its_index(world, days):
+    late, _ = days
+    late["SPY"] = -1
+    portfolio.add([trade(shares=10)])
+    assert portfolio.view()["today"]["market"] is None

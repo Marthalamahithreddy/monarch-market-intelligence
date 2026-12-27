@@ -7,6 +7,7 @@ const PARTS = {
   account: { to: "/practice", name: "Your trades", help: "practice" },
   rules: { to: "/practice/rules", name: "Your rules", help: "rules" },
   test: { to: "/practice/test", name: "Test an idea", help: "tester" },
+  replay: { to: "/practice/replay", name: "Replay", help: "replay" },
 };
 type Part = keyof typeof PARTS;
 
@@ -22,7 +23,7 @@ export function TestKinds({ kind }: { kind: "rule" | "mix" }) {
   );
 }
 
-/** The top of each part of the Practice page: own trades, practised rules, and testing a rule on the past. */
+/** The top of each part of the Practice page: own trades, practised rules, testing a rule, and replaying the past. */
 export function PracticeHead({ part, help, children }: { part: Part; help?: string; children: ReactNode }) {
   const asking = useRulesWaiting();
   return (
@@ -31,7 +32,7 @@ export function PracticeHead({ part, help, children }: { part: Part; help?: stri
         <h1>
           Practice {part !== "test" && <span className="sure not">pretend money</span>} <Help id={help ?? PARTS[part].help} />
         </h1>
-        <nav className="segments" aria-label="Practice" style={{ "--n": 3, "--i": Object.keys(PARTS).indexOf(part) } as CSSProperties}>
+        <nav className="segments" aria-label="Practice" data-numbers style={{ "--n": 4, "--i": Object.keys(PARTS).indexOf(part) } as CSSProperties}>
           {Object.entries(PARTS).map(([key, { to, name }]) => (
             <Link key={to} to={to} aria-current={key === part ? "page" : undefined}>
               {name}

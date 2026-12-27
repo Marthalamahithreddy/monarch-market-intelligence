@@ -100,9 +100,9 @@ export function Parts({ data, link }: { data: Portfolio; link: (scope: string) =
                       {a.owner && <small>{a.owner}</small>}
                     </Link>
                   </th>
-                  <td>{p.value == null ? "–" : dollars(p.value)}</td>
-                  <td>{p.day_change == null ? "–" : <Gain value={p.day_change} />}</td>
-                  <td>{p.gain == null ? "–" : <Gain value={p.gain} />}</td>
+                  <td>{p.value == null ? "-" : dollars(p.value)}</td>
+                  <td>{p.day_change == null ? "-" : <Gain value={p.day_change} />}</td>
+                  <td>{p.gain == null ? "-" : <Gain value={p.gain} />}</td>
                   {things && <td>{dollars(p.own)}</td>}
                 </tr>
               );

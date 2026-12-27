@@ -15,6 +15,7 @@ export function Mark() {
 const PATHS = {
   market: "M3 3h8v11H3zM14 3h7v6h-7zM14 12h7v9h-7zM3 17h8v4H3z",
   watchlist: "M2 12c3-5 6-7 10-7s7 2 10 7c-3 5-6 7-10 7s-7-2-10-7zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z",
+  unseen: "M2 12c3-5 6-7 10-7s7 2 10 7c-3 5-6 7-10 7s-7-2-10-7zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM4 20 20 4",
   portfolio: "M12 3a9 9 0 1 0 9 9h-9zM16 3.500A9 9 0 0 1 20.500 8H16z",
   changes: "M5 3h10l4 4v14H5zM8.500 11h7M8.500 15h4",
   compare: "M5 20V10M10 20V4M15 20v-7M20 20V8",

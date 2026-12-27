@@ -16,6 +16,7 @@ import shutil
 import subprocess
 import sys
 import tomllib
+from collections.abc import Mapping
 from pathlib import Path
 
 HOME = Path(os.environ.get("MMI_HOME") or Path(__file__).resolve().parent.parent)
@@ -23,6 +24,19 @@ FOLDER = HOME / "versions"
 CURRENT = FOLDER / "current.json"
 READY = FOLDER / "ready"  # a version writes this once it answers
 NUMBER = re.compile(r"\d{1,4}\.\d{1,4}\.\d{1,4}")
+
+
+def data_folder(root: Path, home: Path, platform: str, env: Mapping[str, str]) -> Path:
+    """Where trades and notes are kept: outside a downloaded copy, so that a newer one can replace it."""
+    if env.get("MMI_DATA"):
+        return Path(env["MMI_DATA"])
+    if (root / "data").is_dir() or (root / ".git").exists():
+        return root / "data"
+    if platform == "darwin":
+        return home / "Library" / "Application Support" / "MMI"
+    if platform == "win32":
+        return Path(env.get("LOCALAPPDATA") or home / "AppData" / "Local") / "MMI"
+    return Path(env.get("XDG_DATA_HOME") or home / ".local" / "share") / "mmi"
 
 
 def parts(version: str) -> tuple[int, ...]:

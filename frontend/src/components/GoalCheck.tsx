@@ -1,10 +1,11 @@
 import { Link } from "react-router-dom";
 import { type CheckedGoal, useApi } from "../lib/api";
 import { day, monthName, percent } from "../lib/format";
+import { DOTS, isHidden } from "../lib/hide";
 import { dollars } from "./Owned";
 
 /** Cents say nothing about a sum years from now. */
-export const whole = (value: number) => `$${Math.round(value).toLocaleString("en-US")}`;
+export const whole = (value: number) => isHidden() ? `$${DOTS}` : `$${Math.round(value).toLocaleString("en-US")}`;
 
 /** As in "60% in stocks and 30% in bonds". */
 export const divided = ({ stocks, bonds }: { stocks: number; bonds: number }) =>

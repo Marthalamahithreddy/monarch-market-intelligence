@@ -2,8 +2,28 @@
 
 ## Unreleased
 
+- **Find strong companies:** the Market page can now search about 3,400 companies by their business: sales growth, profit, years of profit in a row, spare cash and debt. Five ready-made lists, such as Steady earners and Profit without debt, give you a start. The figures come from the SEC once a week and need your free SEC contact.
+- **Today:** Portfolio now shows what each thing you own gained or lost on the last trading day, in dollars, next to the S&P 500. The largest changes come first. Dividends and shares you bought that day are counted properly.
+- **Hide amounts:** one press on Portfolio turns your dollar amounts and share counts into dots, so that you can show someone your screen. Percentages and charts stay. MMI remembers the choice.
+- **Did selling help?** Under Portfolio, then Selling, see what the shares you sold did afterwards: the money you got, what they would be worth now, and the same money in an S&P 500 fund. Dividends, splits and spin-offs since the sale are counted.
+- **Watchlist groups:** sort the stocks you follow into groups, such as Dividends or Tech, and look at one group at a time. A stock can be in several.
+- **Better price alerts:** set one at a price, at a percentage from today's price, or at a percentage from what you paid. The last kind moves along when you buy more. You can now change an alert, see the ones that were reached and set them again. A bell marks each stock with an alert, on the watchlist and in your portfolio.
+- **Stop loss and target in Practice:** set both when you buy, or later for shares you own. When one sells, the other is cancelled. MMI shows what you would lose or gain, works out what happened while it was closed, and tells you in your notifications.
+- **Interest on practice cash:** it earns what US Treasury bills pay, on the first of each month, as in a money-market fund. Accounts you already have start to earn it on the day you update, and what they did before stays the same.
+- **Replay the past:** a new part of Practice. You get a real stock with its name and dates hidden, and decide week by week whether to be in it. After a year you see what it was, and how you did next to holding it and to an S&P 500 fund. MMI keeps your score.
+- **A much richer Compare page:** what $1,000 in each company became, next to an S&P 500 fund. Every company as a dot on the same line for growth, profit, price, returns and falls. The best figure in each row is marked, sales and margins share one chart, and MMI says how alike the companies move. Start from a ready-made group, what you own, your watchlist or similar companies.
+- **MMI in the terminal:** type `mmi today`, `mmi portfolio`, `mmi stock AAPL` or `mmi compare KO PEP`, and get a short answer, with a chart, in well under a second. It only reads. `--json` gives the data to a script, `--hide` turns your amounts into dots, and `mmi doctor` finds out what is wrong when MMI does not work. One press under Settings, then Terminal, sets it up.
+- **Shares traded:** grey bars under the price chart show how many shares changed hands each day, and a sentence says how the last day compares with a usual one.
+- **Keyboard shortcuts:** press **?** on any page to see them. G and then a letter opens a page, and 1 to 9 change the range of a chart. You can turn them off in Settings, under Accessibility.
+- **The search box does things:** type "dark mode", "backup", "hide", "watch KO" or "compare KO PEP", and press Enter. It finds settings too.
+- **No long dashes:** filings, headlines and names from elsewhere are full of them. MMI now shows a comma, a colon or a hyphen instead. The words stay the same, and the links still open the originals.
+- **Search forgives more:** "coca cola" now finds Coca-Cola, and "mcdonalds" finds McDonald's.
+- **Better website:** it has Privacy and Terms pages, a picture when someone shares its link, a sitemap for search engines, its own page for wrong addresses and a button that downloads MMI at once. The page no longer jumps while it loads, and most pictures are less than half their old size.
 - **Fixed: updates on a slow internet.** MMI tries a new version before it switches to it. If Yahoo or the SEC did not answer, the trial and the restart waited for them for minutes, and MMI could refuse a good version. Now both end at once. When you update from v2.1.0 or older, the older version still does the waiting. If MMI says "Starting the new version" for more than a minute, close it and start it again. The new version then runs, with all your data.
 - **Fixed: "It made a loss over the past year" about companies that made a profit.** After a day on which the market closed early, such as Christmas Eve, MMI could take the same price from its backup source for a newer one. The company's value and its price compared to profit were then missing too.
+- **Fixed: far too little debt at eight companies.** Marriott, Domino's, Tractor Supply, CoStar and four others name one small loan as their long-term debt. Company pages took it for all of it. Marriott's is now $16 billion instead of $23 million.
+- **Fixed: practice orders and price alerts around a spin-off.** Yahoo lowers the prices from before a spin-off, which could have filled an order or set off an alert at a price that nobody had seen.
+- **Fixed: a slow Portfolio after a US holiday.** If you set up a backup source for prices, MMI asked it about every share on every page, because it took the holiday for a trading day. In a test with ten holdings, the page took 9 seconds instead of less than one, and the 25 free requests a day were soon used up.
 
 ## v2.1.0
 

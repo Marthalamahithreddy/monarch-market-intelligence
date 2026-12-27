@@ -178,9 +178,9 @@ def _summary(accounts: list[dict], real: bool = False) -> list[dict]:
     every = _all_trades()
     prices = inflation.try_money_of(datetime.now(market.NY).date()) if real else None
     out = []
-    for a in accounts:
-        mine = [t for t in every if t["account"] == a["id"]]
-        found = portfolio.work_out(mine)
+    each = [portfolio.work_out([t for t in every if t["account"] == a["id"]]) for a in accounts]
+    day = portfolio.last_day(*each)  # the same for all, so that they add up
+    for a, found in zip(accounts, each, strict=True):
         if prices:
             found = {s: f and portfolio.after_inflation(f, prices[0]) for s, f in found.items()}
         known = all(found.values())
@@ -191,7 +191,7 @@ def _summary(accounts: list[dict], real: bool = False) -> list[dict]:
                 "own": sum(x["value"] for x in own.saved({a["id"]})),
                 "value": sum(r["value"] for r in rows) if known else None,
                 "gain": sum(r["gain"] for r in rows) if known else None,
-                "day_change": sum(f["day_change"] for f in found.values()) if known else None,
+                "day_change": portfolio.day_change(found, day) if known else None,
             }
         )
     return out

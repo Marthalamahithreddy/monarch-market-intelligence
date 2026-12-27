@@ -41,7 +41,15 @@ The market map borrows the monarch's wing: cells of colour that shrink to small 
 
 **Market map and screener.** About 4,000 US-listed companies in one table, with the 500 largest matches on a map. Switch to the S&P 500 alone, or to about 5,000 with the smallest ones, with one press. Orange fell and blue rose. Colour the map by today's change or by distance from the 50-day or 200-day average, choose a sector to see only that one, or filter by size, valuation, trend and momentum with ready-made steps or your own range. If nothing matches, the app names the filter to drop. Save a screen, and the app re-runs it every 15 minutes while it is open and shows which companies joined or left.
 
-**Company pages.** A price chart from the last day to all the years there are, for some companies back to 1962, coloured by whether the price is above or below where it started. The stock's return next to the S&P 500's. Up to 20 years of statements from SEC filings, back to about 2007, with margins, free cash flow, share count, and how its valuation has changed. A short profile says what the company does, when it was founded, where it is based and how many people work there, with its products, divisions and customers sorted into lists. Compare up to five companies side by side.
+**Find strong companies.** Search about 3,400 companies by how their business does: sales growth, profit, years of profit in a row, spare cash and debt. Five ready-made lists, such as Steady earners and Profit without debt, give you a start, and you can change every filter. The figures come from the companies' reports to the SEC and are renewed once a week. A figure that is missing or does not fit the others is left out.
+
+![Steady earners: companies with ten years of profit and little debt](docs/mmi-strong.png)
+
+**Company pages.** A price chart from the last day to all the years there are, for some companies back to 1962, coloured by whether the price is above or below where it started, with the shares traded each day under it. The stock's return next to the S&P 500's. Up to 20 years of statements from SEC filings, back to about 2007, with margins, free cash flow, share count, and how its valuation has changed. A short profile says what the company does, when it was founded, where it is based and how many people work there, with its products, divisions and customers sorted into lists.
+
+**Compare.** Put up to five companies next to each other. See what $1,000 in each would have become, who grows the most, who keeps the most profit, what each one costs and how far it fell. The best figure in each row is marked, and MMI says how alike the companies move. Start from a ready-made group, what you own, your watchlist or companies in the same business.
+
+![Coca-Cola, PepsiCo and Microsoft next to each other](docs/mmi-compare.png)
 
 ![Apple's page, with its price to earnings shown as high next to its own past](docs/mmi-company.png)
 
@@ -75,7 +83,7 @@ The market map borrows the monarch's wing: cells of colour that shrink to small 
 
 ![What moves Apple's stock, and its profit next to analysts' forecasts](docs/mmi-against.png)
 
-**Watchlist.** Opens with one short list of what is new since you last looked: reports, results, insider purchases, big moves, and any reason of yours that turned out wrong. Each stock has a small chart of its past month. Follow any US-listed stock and choose what counts as a big move, from 2% to 10%. For each big move, the app shows what else happened that day: SEC filings, headlines, and how the typical stock in the same sector did. Alerts can arrive in the browser, by Telegram or by email.
+**Watchlist.** Opens with one short list of what is new since you last looked: reports, results, insider purchases, big moves, and any reason of yours that turned out wrong. Each stock has a small chart of its past month. Follow any US-listed stock, sort your stocks into groups such as Dividends or Tech, and choose what counts as a big move, from 2% to 10%. A bell marks each stock with a price alert. For each big move, the app shows what else happened that day: SEC filings, headlines, and how the typical stock in the same sector did. Alerts can arrive in the browser, by Telegram or by email.
 
 **Coming up.** Under that list, the results due in the next 30 days from companies you follow or own. Each date is marked Confirmed or Expected, and anything less than certain is Expected. In Settings you can ask for one Telegram or email reminder on the last trading day before a company you own reports. A second switch adds your own reason for owning it. Both are off until you turn them on.
 
@@ -89,7 +97,7 @@ The market map borrows the monarch's wing: cells of colour that shrink to small 
 
 **Fed decisions.** The first line of Coming up says when the US central bank next decides on interest rates, and whether it last raised, cut or kept them. Both come from the Fed's own website. You can ask for one reminder before each decision, which is also off at first. MMI never predicts what the Fed will do.
 
-**Price alerts and notifications.** Pick a stock and a price, and MMI tells you once when it gets there. It looks at every minute of trading, so it also notices a price that was touched while your computer was off, once you start it again. The bell at the top right keeps one list of everything MMI told you, including what your practice rules want.
+**Price alerts and notifications.** Pick a stock and a price, a percentage from today's price, or a percentage from what you paid, and MMI tells you once when it gets there. An alert from what you paid moves along when you buy more. You can change an alert, and set one again after it was reached. It looks at every minute of trading, so it also notices a price that was touched while your computer was off, once you start it again. The bell at the top right keeps one list of everything MMI told you, including what your practice rules want.
 
 ![Price alerts, and the list of notifications](docs/mmi-alerts.png)
 
@@ -100,6 +108,8 @@ The market map borrows the monarch's wing: cells of colour that shrink to small 
 **Portfolio.** See your true yearly return with dividends and fees, and what the same money would be worth in a fund that follows the S&P 500, the NASDAQ or the Dow. Keep each broker, retirement account or family member apart, or look at everything together. The page has eight parts: Overview, Goals, Your year, Risk, Dividends, Buying, Selling and Trades.
 
 ![An example portfolio compared with the same money in an S&P 500 fund](docs/mmi-portfolio.png)
+
+**Today.** What each thing you own gained or lost on the last trading day, in dollars, next to the S&P 500. **Hide amounts** turns your dollars and share counts into dots before you show someone your screen.
 
 **Goals.** Type what you are saving for, by when, and what you add each month. MMI starts that plan in every month since July 1926 and lives through the market and the rising prices that followed. It shows a poor, a middle and a good result, and the worst one. Divide the money between stocks, bonds and cash as you really do. Fund fees and tax count if you type them in. If the plan falls short, it shows what adding more, waiting longer or aiming for less would have changed. One line on the Overview then says whether you are ahead, on track or behind. It describes the past and promises nothing.
 
@@ -122,6 +132,10 @@ The market map borrows the monarch's wing: cells of colour that shrink to small 
 **Sell or remove a stock.** A link beside each stock writes down a sale, with your shares and the latest price filled in, or removes a stock you added by mistake. MMI never sells anything at your broker.
 
 ![Writing down a sale, or removing a stock](docs/mmi-selling.png)
+
+**Did selling help?** For everything you sold, MMI shows the money you got, what the shares would be worth now, and what the same money would be in an S&P 500 fund. Dividends, splits and spin-offs since the sale are counted. One sale says little, but several years of them show whether you tend to sell too early.
+
+![Example sales, with what the shares did afterwards](docs/mmi-sold.png)
 
 **Spin-offs.** When a company splits off a part of itself, its share price drops and you receive shares of the new company. If those are missing, it looks as if you lost money. MMI notices, says how many shares you should have received, and adds them when you agree.
 
@@ -165,15 +179,19 @@ If you own funds, **What you really own** opens them up. Owning Apple and an S&P
 
 ![An example portfolio with its funds opened up](docs/mmi-inside.png)
 
-**Practice.** Start with pretend money and trade US stocks and funds at real prices. Choose dollars or shares, the market price or your own limit. Orders placed at night get the next opening price, and you see what the same money would be worth in an S&P 500 fund. Nothing reaches a broker.
+**Practice.** Start with pretend money and trade US stocks and funds at real prices. Choose dollars or shares, the market price or your own limit. Add a stop loss and a target, and MMI sells when the price gets to one of them and cancels the other. Orders placed at night get the next opening price. Cash earns what US Treasury bills pay. You see what the same money would be worth in an S&P 500 fund. Nothing reaches a broker.
 
-![A practice account next to the same money in an S&P 500 fund, with an order ready to place](docs/mmi-practice.png)
+![A practice account next to the same money in an S&P 500 fund, with a purchase, its stop loss and its target ready to place](docs/mmi-practice.png)
 
 **Test an idea.** On the same page, see how a simple rule would have done over the past years: buying for the same amount every month, or waiting for a fall of a size you choose. Three rules that trade in and out are tested against holding the stock, after fees. The answer comes first, as one sentence, and the tables are under Details, with every single year. One stock can be luck, so a button tries the same rule on 30 companies from every sector, or on what you own or watch. Money outside the market earns what US Treasury bills paid.
 
 **Test a mix.** See what a whole mix would have become, such as 60% stocks and 40% bonds, or what you own today. MMI shows it put back to its parts every January, left alone, and next to an S&P 500 fund, with the worst fall of each and every single year.
 
 ![A mix of stocks and bonds next to an S&P 500 fund](docs/mmi-mix.png)
+
+**Replay the past.** You get a real stock with its name and dates hidden, two years of its prices, and what its reports said by then. Decide week by week whether to be in it. After a year, MMI shows which company it was, and how you did next to holding it and to an S&P 500 fund.
+
+![A round of Replay the past, with the price until this week and what was known by then](docs/mmi-replay.png)
 
 **Practise a rule.** Follow up to three rules from today, each with pretend money of its own. A rule says when to buy or sell and why, and nothing is ordered until you agree. One chart shows your own trades, the rule and an S&P 500 fund, as what each $100 became. After three months it also tells you whether the rule goes as its past test would suggest.
 
@@ -185,15 +203,19 @@ If you own funds, **What you really own** opens them up. Owning Apple and an S&P
 
 ![The guide](docs/mmi-guide.png)
 
+**MMI in the terminal.** For people who like to type: `mmi today`, `mmi portfolio`, `mmi stock AAPL`, `mmi compare KO PEP`, `mmi goals` and more give a short answer in a terminal window. It only reads. Add `--hide` to show your own amounts as dots, or `--json` to use the data in a script. When something does not work, `mmi doctor` checks the program, your data, your backups and the data sources, and says what to do. One press under Settings, then Terminal, sets it up, and another takes it away.
+
+![Apple in the terminal, with a chart, and what an example portfolio holds of it](docs/mmi-terminal.png)
+
 **Make it your own.** Fold the sidebar down to icons, or move it to the right. In Settings, pick a theme or any colour on the wheel, and set the background, spacing, text size, corners, animation and contrast. MMI works out readable shades for light and dark, whatever colour you choose. Prices keep their own colours, and two of the three pairs suit red-green colour blindness.
 
 A clock at the top right shows your own time. Settings can add up to three more places, or replace it with one: someone in California can keep New York time in view. It never changes the times shown with stocks, which are always New York's.
 
 ![Settings, with a colour wheel and ready-made themes](docs/mmi-settings.png)
 
-Press ⌘K, or Ctrl K, to find any company or page. The app works on phones.
+Press ⌘K, or Ctrl K, to find any company, page or setting. The same box does things: "watch KO", "compare KO PEP", "dark mode" or "backup". Press **?** for the keyboard shortcuts. The app works on phones.
 
-![Watchlist, with the latest big moves and the next Fed decision](docs/mmi-watchlist.png)
+![Watchlist, with groups, price alerts and the next Fed decision](docs/mmi-watchlist.png)
 
 ![Nvidia's financials, each number linked to its SEC filing](docs/mmi-financials.png)
 
@@ -206,6 +228,8 @@ You need [uv](https://docs.astral.sh/uv/) and [Bun](https://bun.sh).
 ```
 
 Add your SEC contact in Settings, or copy `.env.example` to `.env` and put it there. Without one, the app uses Yahoo Finance's shorter history and says so. A copy made with git keeps its trades and notes in its own `data` folder. A downloaded one keeps them in `~/Library/Application Support/MMI` on a Mac and `%LOCALAPPDATA%\MMI` on Windows.
+
+The terminal command works from the code as well, without setting it up: `cd backend && uv run python mmi.py today`.
 
 ### Updates
 
@@ -236,7 +260,7 @@ uv run python check_feeds.py    # calls every data source once
 
 ### The website
 
-The app's prices come from Yahoo, which may not be republished, so the website shows none. Its map, charts and tables are drawn from SEC filings saved in `frontend/site-data`, made by the same Python code as the app's. Nothing on it loads from another service.
+The app's prices come from Yahoo, which may not be republished, so the website shows none. Its map, charts and tables are drawn from SEC filings saved in `frontend/site-data`, made by the same Python code as the app's. Nothing on it loads from another service, and it has no cookies and no visitor counting. Its Privacy and Terms pages are linked at the bottom of every page.
 
 ```sh
 cd backend && uv run python make_site.py     # rebuild the data. Add --companies, --changes, --insiders or --signs for one part
@@ -260,7 +284,7 @@ flowchart LR
   subgraph Backend [FastAPI backend]
     FIN[financials.py]
     M[market.py + about.py]
-    SC[screener.py]
+    SC[screener.py + strength.py]
     ST[strategy.py + many.py + blend.py]
     WL[watchlist.py + events.py]
     CH[changes.py + reading.py]
@@ -269,14 +293,14 @@ flowchart LR
     IV[investors.py]
     LI[listings.py]
     EA[earnings.py + upcoming.py + fed.py]
-    TR[trend.py]
+    TR[trend.py + together.py]
     NW[news.py]
     PF[portfolio.py + regular.py + match.py + spinoffs.py + journal.py]
-    PR[practice.py + rules.py]
+    PR[practice.py + rules.py + replay.py]
     FU[funds.py + costs.py]
     NO[normal.py + dividends.py]
     OU[outlook.py + drivers.py + tryit.py]
-    PL[falls.py + income.py + selling.py + year.py + mix.py]
+    PL[falls.py + income.py + selling.py + afterwards.py + year.py + mix.py]
     GO[goals.py + lasting.py + past.py + inflation.py]
     UP[update.py]
     AL[alerts.py + pricealerts.py + notices.py + monthly.py]
@@ -285,7 +309,7 @@ flowchart LR
   end
   UI[React app]
   MSG[Telegram or email]
-  SEC --> FIN & CH & WL & IN & SG & EA
+  SEC --> FIN & CH & WL & IN & SG & EA & SC
   Y --> M & FIN & EA
   FR --> EA & GO
   Y & BL & KF & PF --> GO
@@ -305,6 +329,7 @@ flowchart LR
   FIN & SC & ST & WL & CH & PF & IN & IV & LI & SG & EA & NW & TR & PR & FU & NO & OU & PL & GO & UP --> UI
   WL & PF & IN & SG & EA & M & PR & PL & GO --> AL --> MSG
   AL --> UI
+  WL & PF & PR & GO & M & TR --> CL[mmi.py: the terminal]
 ```
 
 ### Twenty years of financials that line up
@@ -394,6 +419,10 @@ The amount it names lasted from 90% of the starts, not 80% as for a goal, becaus
 
 - While the market is open that is the latest price, if it is under five minutes old. While it is closed, it is the next opening price, whatever the screen showed the evening before.
 - A limit order fills only when the price goes past the limit. Touching it is not enough, because others may have been ahead in the queue. It lapses after 90 days.
+- A stop loss sells at the next price once it was touched, so after a bad night that is the opening price, however low. If one step in the prices touches the stop loss and the target, the stop loss counts. For days up to 58 days back, 5-minute prices usually show which came first.
+- What a purchase sets up starts to wait one second after it is filled. A price from before the purchase can never set it off.
+- A split while an order waits changes its shares and prices. The lower prices that Yahoo shows from before a spin-off are put right first.
+- Interest is counted on the cash at the end of each day, at the rate of US Treasury bills, and paid on the first of the month. What was paid never changes afterwards.
 - A purchase costs slightly more than the last price and a sale brings slightly less: 0.01% for the largest companies and for funds, up to 0.2% for small companies. These are estimates, because Yahoo's bid and ask prices are not usable.
 - Money for waiting orders is set aside. A purchase that the cash no longer covers at the opening is refused.
 - Orders are worked out from the prices of the time whenever the page opens, so the app need not be running.
@@ -458,6 +487,10 @@ The Fed's calendar calls each date tentative until the meeting before it, so `fe
 
 `theme/engine.ts` turns a person's choices into CSS variables, and nothing else in the app sets a colour. It moves a colour lighter or darker until it reaches a contrast of 4.5 for text and 3 for buttons, the usual accessibility limits. I checked this with 300 random accents, plus black, white and pure colours, in every combination of background, sidebar, contrast and mode.
 
+### A terminal command that cannot do harm
+
+`mmi.py` asks the app that is already running, over the same addresses as its pages, and has no way to send anything but a question. A test runs every command against a stand-in for the app and fails if one does more than read. It uses only Python's own library, so an answer takes about a tenth of a second once the app has the data. Company names and news come from elsewhere, so characters that could steer a terminal are taken out. After an update, the same command runs the new version, and files that happen to lie in the folder where you type it are never loaded. `mmi doctor` opens your data for reading only, and never opens the file with your keys.
+
 ### What else happened that day
 
 A filing or headline is matched to a move by the exact time it was published. News after 4 PM in New York belongs to the next trading day. The page lists these as facts from the same day and does not say that one caused the other.
@@ -476,6 +509,8 @@ A filing or headline is matched to a move by the exact time it was published. Ne
 That is for the rules that trade in and out. The two that save every month have no settings to choose: both get the same money on the same days, a fall is measured to the day before, and what the other sizes of fall would have done is marked as hindsight.
 
 The tests check this. They change future prices and confirm past results stay the same, they compare the tester with a separate simulator across every combination of settings, and they confirm that no strategy finds an edge in random prices.
+
+`replay.py` hides a stock's name, dates and later prices until a round is over. A test plays a round and checks everything the page receives for them. Another changes later prices and confirms that what was already played stays the same. Six random rounds match a separate walk through the calendar.
 
 `blend.py` tests a mix. I compared it with a real one: 60% of Vanguard's total stock fund and 40% of its total bond fund, put back in line every January, against Vanguard's own 60/40 fund. Over the 32 full years from 1994 to 2025, the two were usually within half a point of each other in a year, and never more than two apart.
 

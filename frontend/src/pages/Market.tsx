@@ -8,9 +8,10 @@ import { MarketMap, type Plan } from "../components/MarketMap";
 import { NoMatch } from "../components/NoMatch";
 import { Ghost, GhostRows } from "../components/Skeleton";
 import { type Filters, type Market as MarketData, request, type Row, type Screen, useApi } from "../lib/api";
-import { active, inScope, matching, toFilters, toParams } from "../lib/filters";
+import { aboutBusiness, active, inScope, matching, toFilters, toParams } from "../lib/filters";
 import { compact, moment, money, number, percent } from "../lib/format";
 import { Help } from "../components/Help";
+import { Segments } from "../components/Segments";
 
 /** The app's map. A price sits further from its average than it moves in a day, so those colours start later. */
 const PRICES: Plan<Row> = {
@@ -59,7 +60,8 @@ const largest = (rows: Row[]) =>
     .slice(0, CELLS);
 const count = (n: number) => n.toLocaleString("en-US");
 
-const COLUMNS: { key: keyof Row; label: string; show: (r: Row) => React.ReactNode }[] = [
+type Column = { key: keyof Row; label: string; show: (r: Row) => React.ReactNode };
+const COLUMNS: Column[] = [
   { key: "price", label: "Price", show: (r) => money(r.price) },
   { key: "change_pct", label: "Today", show: (r) => <Change value={r.change_pct} /> },
   { key: "market_cap", label: "Value", show: (r) => compact(r.market_cap, "$") },
@@ -67,11 +69,31 @@ const COLUMNS: { key: keyof Row; label: string; show: (r: Row) => React.ReactNod
   { key: "vs_sma50", label: "vs 50-day", show: (r) => percent(r.vs_sma50, 1, true) },
   { key: "vs_sma200", label: "vs 200-day", show: (r) => percent(r.vs_sma200, 1, true) },
   { key: "rsi14", label: "RSI", show: (r) => number(r.rsi14, 0) },
-  { key: "rel_volume", label: "Volume", show: (r) => (r.rel_volume == null ? "\u2013" : `${number(r.rel_volume, 1)}x`) },
+  { key: "rel_volume", label: "Volume", show: (r) => (r.rel_volume == null ? "-" : `${number(r.rel_volume, 1)}x`) },
   { key: "from_high", label: "From high", show: (r) => percent(r.from_high) },
 ];
+const dollars = (n: number | null) => (n === null ? "-" : `${n < 0 ? "\u2212" : ""}$${Math.abs(n).toFixed(1)}`);
+const BUSINESS: Column[] = [
+  ...COLUMNS.filter((c) => c.key === "market_cap" || c.key === "pe"),
+  { key: "sales_growth", label: "Sales growth", show: (r) => percent(r.sales_growth, 1, true) },
+  { key: "sales_growth_3y", label: "Over 3 years", show: (r) => percent(r.sales_growth_3y, 1, true) },
+  { key: "margin", label: "Profit / $100", show: (r) => dollars(r.margin) },
+  { key: "profit_run", label: "Years of profit", show: (r) => (r.profit_run === 10 ? "10+" : (r.profit_run ?? "-")) },
+  { key: "cash_margin", label: "Spare / $100", show: (r) => dollars(r.cash_margin) },
+  {
+    key: "debt_years",
+    label: "Debt, years",
+    show: (r) => (r.debt_years === 0 ? "None" : number(r.debt_years, 1)),
+  },
+];
+const ABOUT = { price: "Price", business: "Business" };
 
-function Table({ rows }: { rows: Row[] }) {
+
+function Table({ rows, business }: { rows: Row[]; business: boolean | null }) {
+  const [chosen, setChosen] = useState<keyof typeof ABOUT | null>(null);
+  // Until someone chooses, the columns follow the filters. `business` is null while there are no such figures.
+  const about = business === null ? "price" : (chosen ?? (business ? "business" : "price"));
+  const columns = about === "business" ? BUSINESS : COLUMNS;
   const [sort, setSort] = useState<{ key: keyof Row; down: boolean }>({ key: "market_cap", down: true });
   const [count, setCount] = useState(50);
   const sorted = useMemo(
@@ -93,12 +115,17 @@ function Table({ rows }: { rows: Row[] }) {
   );
   return (
     <>
+      {business !== null && (
+        <div className="columns">
+          <Segments label="Columns" options={ABOUT} value={about} onChange={setChosen} />
+        </div>
+      )}
       <div className="scroll" tabIndex={0} role="region" aria-label="Matching companies">
         <table className="ledger">
           <thead>
             <tr>
               {header("name", "Company")}
-              {COLUMNS.map((c) => header(c.key, c.label))}
+              {columns.map((c) => header(c.key, c.label))}
             </tr>
           </thead>
           <tbody>
@@ -109,7 +136,7 @@ function Table({ rows }: { rows: Row[] }) {
                     <strong>{r.symbol}</strong> {r.name}
                   </Link>
                 </th>
-                {COLUMNS.map((c) => (
+                {columns.map((c) => (
                   <td key={c.key}>{c.show(r)}</td>
                 ))}
               </tr>
@@ -282,11 +309,19 @@ export function Market() {
     document.title = "Market map and screener | MMI";
   }, []);
 
+  const ready = data?.strength.state === "ready";
+  const coming = data?.strength.state === "coming";
+  useEffect(() => {
+    if (!coming) return;
+    const timer = setInterval(reload, 15_000);
+    return () => clearInterval(timer);
+  }, [coming]);
+
   if (error) return <Failed message={error} retry={reload} />;
   return (
     <>
       {data && all ? <Day data={data} rows={all} wide={wide} /> : <DayWaiting />}
-      <FilterBar rows={all} filters={filters} onChange={change} />
+      <FilterBar rows={all} strength={data?.strength.state ?? null} filters={filters} onChange={change} />
       <MarketMap
         plan={PRICES}
         rows={cells}
@@ -302,7 +337,7 @@ export function Market() {
       {!data ? (
         <GhostRows count={12} />
       ) : rows.length ? (
-        <Table rows={rows} />
+        <Table rows={rows} business={ready ? aboutBusiness(filters) : null} />
       ) : (
         <>
           <p className="notice">No company matches every filter.</p>

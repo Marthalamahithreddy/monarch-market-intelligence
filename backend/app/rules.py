@@ -97,6 +97,7 @@ def start(symbol: str, name: str, amount: float, fall: float, fee: float) -> int
 def stop(rule_id: int) -> bool:
     with practice.LOCK, closing(practice._connect()) as con, con:
         con.execute("DELETE FROM rule_orders WHERE rule=?", (rule_id,))
+        con.execute("DELETE FROM interest WHERE account=?", (rule_id,))
         return con.execute("DELETE FROM rules WHERE id=?", (rule_id,)).rowcount > 0
 
 

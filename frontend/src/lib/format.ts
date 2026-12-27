@@ -1,7 +1,7 @@
 import type { Line } from "./api";
 
 const MINUS = "\u2212";
-const DASH = "\u2013";
+const DASH = "-";
 /** Uses a real minus sign, and drops it when the number rounds to zero. */
 const signed = (text: string) => (/[1-9]/.test(text) ? text.replace("-", MINUS) : text.replace("-", ""));
 

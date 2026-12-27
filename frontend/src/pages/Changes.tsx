@@ -121,7 +121,7 @@ function Section({ section, report }: { section: ChangedSection; report: Report 
 }
 
 function size(l: NumberChange): string {
-  if (l.change == null) return "\u2013";
+  if (l.change == null) return "-";
   const text = percent(l.change, 1, true);
   return l.unit === "points" ? `${text.replace("%", "")} points` : text;
 }

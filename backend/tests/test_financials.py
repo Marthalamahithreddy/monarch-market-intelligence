@@ -133,6 +133,11 @@ def test_part_of_the_debt_is_never_shown_as_all_of_it():
     assert "debt" not in row["sources"]
 
 
+def test_one_small_loan_is_not_all_of_the_debt():
+    """Marriott gives 23 million as its long-term debt, next to 15 billion that is due later."""
+    assert balance(LongTermDebt=23, LongTermDebtNoncurrent=14995, LongTermDebtCurrent=1209)["debt"] == 16204
+
+
 def test_reclassified_short_term_debt_is_not_counted_twice():
     row = balance(
         LongTermDebtAndCapitalLeaseObligations=40, DebtCurrent=11, ShortTermBorrowings=1, LongTermDebtCurrent=2

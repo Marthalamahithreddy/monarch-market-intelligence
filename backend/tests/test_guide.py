@@ -41,6 +41,13 @@ def test_every_link_in_the_guide_opens_a_page_that_exists():
     assert links and all(any(k.match(to) for k in known) for to in links)
 
 
+def test_every_shortcut_opens_a_page_that_exists_and_no_two_are_the_same():
+    text = (SRC / "lib" / "keys.ts").read_text()
+    keys, places = zip(*re.findall(r'key: "(.)", to: "([^"]+)"', text), strict=True)
+    assert len(keys) == len(set(keys)) == len(set(places)) > 5
+    assert set(places) <= set(re.findall(r'<Route path="(/[^"]*)"', FILES["main.tsx"]))
+
+
 def test_no_two_entries_share_a_name():
     assert len(IDS) == len(set(IDS)) > 40
 

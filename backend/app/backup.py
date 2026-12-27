@@ -27,7 +27,7 @@ BIGGEST = 50_000_000  # bytes, for one file inside a copy
 NAME = re.compile(r"mmi-backup-\d{4}-\d\d-\d\d-\d{9}-(daily|change|manual)\.zip")
 TABLES = {
     "portfolio.db": {"trades", "notes", "conditions", "accounts", "moves", "own", "mix", "goals", "regular"},
-    "practice.db": {"account", "orders", "rules", "rule_orders"},
+    "practice.db": {"account", "orders", "rules", "rule_orders", "interest", "replays"},
     "watchlist.db": {
         "stocks",
         "settings",
@@ -38,6 +38,8 @@ TABLES = {
         "price_alerts",
         "notices",
         "monthly",
+        "groups",
+        "members",
     },
     "screens.db": {"screens"},
 }
@@ -48,6 +50,8 @@ COUNTS |= {"price_alerts": "watchlist.db", "goals": "portfolio.db"}
 NEWER = {("trades", "account"), ("trades", "source"), ("trades", "part")}
 NEWER |= {("goals", "noted"), ("goals", "began"), ("goals", "first"), ("goals", "fee"), ("goals", "tax")}
 NEWER |= {("goals", "bonds")}
+NEWER |= {("price_alerts", "percent"), ("price_alerts", "start"), ("price_alerts", "base")}
+NEWER |= {(table, column) for table in ("orders", "rule_orders") for column in practice.NEWER}
 _lock = threading.RLock()
 
 
@@ -250,18 +254,23 @@ CREATE TABLE regular (id, symbol, account, amount, every, since, done);
 CREATE TABLE notes (symbol, text, written);
 CREATE TABLE conditions (id, symbol, kind, value, met_since, known);
 CREATE TABLE account (id, cash, started, fund_price);
-CREATE TABLE orders (id, symbol, side, shares, dollars, limit_price, placed, status, at, price, filled, reason);
+CREATE TABLE orders (id, symbol, side, shares, dollars, limit_price, placed, status, at, price, filled, reason,
+    stop_price, then_stop, then_target);
 CREATE TABLE rules (id, symbol, strategy, amount, monthly, fall, setting, stop, target, started, fund_price,
     skipped);
 CREATE TABLE rule_orders (id, rule, symbol, side, shares, dollars, limit_price, placed, status, at, price, filled,
-    reason);
+    reason, stop_price, then_stop, then_target);
+CREATE TABLE interest (account, day, amount);
+CREATE TABLE replays (id, symbol, start, choices, ended, yours, held, fund);
 CREATE TABLE stocks (symbol);
 CREATE TABLE settings (id, threshold);
 CREATE TABLE sent (channel, id, at);
 CREATE TABLE coming (symbol, name, fund, date, confirmed, time, checked, tried);
 CREATE TABLE reminders (id, remind, reason);
 CREATE TABLE fed_reminder (id, remind);
-CREATE TABLE price_alerts (id, symbol, price, rises, made, checked, hit_at, hit_price);
+CREATE TABLE price_alerts (id, symbol, price, rises, made, checked, hit_at, hit_price, percent, start, base);
+CREATE TABLE groups (id, name);
+CREATE TABLE members (list, symbol);
 CREATE TABLE monthly (id, tell, send, since);
 CREATE TABLE notices (id, at, kind, symbol, title, text, seen);
 CREATE TABLE screens (id, name, filters, matches, entered, departed, changed_at);

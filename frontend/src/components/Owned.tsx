@@ -3,6 +3,8 @@ import { Link } from "react-router-dom";
 import { type Account, type Holding, type Order, type Portfolio as Data, type Trade } from "../lib/api";
 import { called, isShare } from "../lib/assets";
 import { day, moment, money, number, percent } from "../lib/format";
+import { DOTS, isHidden } from "../lib/hide";
+import { AlertMark } from "./AlertMark";
 import { Change } from "./Bits";
 import { LineChart, type Series } from "./LineChart";
 import { Help } from "./Help";
@@ -12,15 +14,23 @@ import { Help } from "./Help";
 const FUNDS = "Funds and other";
 /** Whole dollars, or cents for small amounts, where they matter. */
 const digits = (value: number) => (value && Math.abs(value) < 100 ? 2 : 0);
-export const dollars = (value: number) => `$${number(value, digits(value))}`;
+export const dollars = (value: number) => (isHidden() ? `$${DOTS}` : `$${number(value, digits(value))}`);
+/** Always with cents. For an amount of the user's own. A price is `money`, and never hidden. */
+export const cents = (value: number) => (isHidden() ? `$${DOTS}` : money(value));
 const signedDollars = (value: number) => `${value > 0 ? "+" : value < 0 ? "\u2212" : ""}${dollars(Math.abs(value))}`;
 /** Parts of a bitcoin need more digits than parts of a share. */
 export const count = (value: number) =>
-  value.toLocaleString("en-US", { maximumFractionDigits: Math.abs(value) < 1 ? 8 : 4 });
+  isHidden() ? DOTS : value.toLocaleString("en-US", { maximumFractionDigits: Math.abs(value) < 1 ? 8 : 4 });
 
-/** "Buy 3 AAPL at $300.00 or less" */
+/** "stop loss $90.00 and target $120.00" */
+export const guardWords = (stop: number | null, target: number | null) =>
+  [stop && `stop loss ${money(stop)}`, target && `target ${money(target)}`].filter(Boolean).join(" and ");
+
+/** "Buy 3 AAPL at $300.00 or less", or "Sell 3 AAPL if it falls to $90.00 or rises to $120.00" */
 export function orderWords(o: Order): string {
   const size = o.dollars ? `${dollars(o.dollars)} of` : count(o.shares!);
+  if (o.stop_price)
+    return `Sell ${size} ${o.symbol} if it falls to ${money(o.stop_price)}${o.limit_price ? ` or rises to ${money(o.limit_price)}` : ""}`;
   const limit = o.limit_price ? ` at ${money(o.limit_price)} or ${o.side === "buy" ? "less" : "more"}` : "";
   return `${o.side === "buy" ? "Buy" : "Sell"} ${size} ${o.symbol}${limit}`;
 }
@@ -179,6 +189,7 @@ export function Holdings({
                   ) : (
                     <strong>{h.name}</strong>
                   )}
+                  {!sold && <AlertMark symbol={h.symbol} />}
                 </th>
                 {trade && (
                   <td className="deals">
@@ -278,7 +289,7 @@ export function Trades({
               </td>
               <td>{count(t.shares)}</td>
               <td>{money(t.price)}</td>
-              {fees && <td>{money(t.fee)}</td>}
+              {fees && <td>{cents(t.fee)}</td>}
               {accounts.length > 1 && <td>{accounts.find((a) => a.id === t.account)?.name}</td>}
               {remove && (
                 <td>

@@ -37,7 +37,7 @@ def test_every_table_and_every_column_holds_something(full):
 def test_mmi_can_read_all_of_it(full):
     launch.read_everything()
     assert len(portfolio.saved()) == 6 and len(goals.saved()) == len(rules.saved()) == 2
-    assert len(pricealerts.waiting()) == len(screens.saved()) == 1 and watchlist.saved() == (["KO", "MSFT"], 3)
+    assert len(pricealerts.waiting()) == 2 and len(screens.saved()) == 1 and watchlist.saved() == (["KO", "MSFT"], 3)
     assert journal.saved()
     copy = TestClient(app).get("/api/portfolio/copy").text
     assert all(symbol in copy for symbol in ("AAPL", "GEV", "BND", "BTC"))

@@ -100,7 +100,7 @@ export function SiteMarket() {
   const { data, error, reload } = useApi<Listed[]>("/companies");
   const [sector, setSector] = useState<string | null>(null);
   useEffect(() => {
-    document.title = "Market map | MMI";
+    document.title = "Monarch Market Intelligence (MMI): free US stock research";
   }, []);
   if (error) return <Failed message={error} retry={reload} />;
   if (!data) return <Loading>Loading companies.</Loading>;

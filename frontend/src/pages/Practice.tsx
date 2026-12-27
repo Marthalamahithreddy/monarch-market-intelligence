@@ -1,7 +1,7 @@
 import { type FormEvent, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Change, Failed, Loading } from "../components/Bits";
-import { count, Curve, dollars, Gain, Holdings, orderWords, Spread, Trades } from "../components/Owned";
+import { count, Curve, dollars, Gain, guardWords, Holdings, orderWords, Spread, Trades } from "../components/Owned";
 import { PracticeHead } from "../components/PracticeHead";
 import { ReallyOwned } from "../components/ReallyOwned";
 import { Search } from "../components/Search";
@@ -15,17 +15,18 @@ type Account = Extract<Data, { started: string }>;
 type Side = Order["side"];
 const WEEK = 7 * 864e5;
 
-const RULES = [
+const rules = (rate?: number | null) => [
   "An order gets the next real price after you place it. While the market is closed, that is the next opening price.",
   "You pay slightly more than the last price and get slightly less when you sell, as in real trading. There is no commission.",
-  "Dividends are paid in cash on the day the price drops for them, before tax. Cash earns no interest.",
+  "Dividends are paid in cash on the day the price drops for them, before tax.",
+  `Cash earns what US Treasury bills pay${rate ? `, now about ${percent(rate, 1)} a year` : ""}. It arrives on the first of each month. Some brokers pay far less.`,
   "You cannot borrow money, or sell shares you do not own.",
 ];
 
-function Rules() {
+function Rules({ rate }: { rate?: number | null }) {
   return (
     <ul className="points">
-      {RULES.map((r) => (
+      {rules(rate).map((r) => (
         <li key={r}>{r}</li>
       ))}
     </ul>
@@ -88,7 +89,7 @@ function Start({ done }: { done: () => void }) {
 }
 
 function Standing({ data }: { data: Account }) {
-  const { total, market } = data;
+  const { total, market, interest } = data;
   if (!total) return null;
   const ahead = market?.value != null ? total.value - market.value : null;
   const held = data.free != null && data.cash - data.free >= 0.01 ? data.cash - data.free : 0;
@@ -119,6 +120,17 @@ function Standing({ data }: { data: Account }) {
           <dd>{money(data.cash)}</dd>
           {held > 0 && <dd className="aside">{money(held)} kept for orders</dd>}
         </div>
+        {(interest.paid > 0 || (interest.coming ?? 0) >= 0.005) && (
+          <div>
+            <dt>Interest, included</dt>
+            <dd>{money(interest.paid)}</dd>
+            {(interest.coming ?? 0) >= 0.005 && (
+              <dd className="aside">
+                {money(interest.coming)} more so far, paid {day(interest.on)}
+              </dd>
+            )}
+          </div>
+        )}
         {total.dividends > 0 && (
           <div>
             <dt>Dividends, included</dt>
@@ -149,12 +161,33 @@ function Standing({ data }: { data: Account }) {
 function outcome(o: Order, hours: Ticket): { text: string; good: boolean } {
   if (o.status === "filled") {
     const done = o.side === "buy" ? "Bought" : "Sold";
-    return { text: `${done} ${count(o.filled!)} ${o.symbol} at ${money(o.price)} a share.`, good: true };
+    const guard = guardWords(o.then_stop, o.then_target);
+    const then = guard && ` Your ${guard} ${o.then_stop && o.then_target ? "now wait" : "now waits"}.`;
+    return { text: `${done} ${count(o.filled!)} ${o.symbol} at ${money(o.price)} a share.${then}`, good: true };
   }
   if (o.status !== "waiting") return { text: `Not done. ${o.reason ?? ""}`, good: false };
-  if (o.limit_price) return { text: `Order placed: ${orderWords(o)}. It waits up to 90 days.`, good: true };
+  if (o.limit_price || o.stop_price) return { text: `Order placed: ${orderWords(o)}. It waits up to 90 days.`, good: true };
   const when = hours.open ? "at the next price" : `at the opening price, ${moment(hours.opens)}`;
   return { text: `Order placed: ${orderWords(o)}. It trades ${when}.`, good: true };
+}
+
+type Kind = "market" | "limit" | "stop";
+const KINDS = { market: "Market price", limit: "Your limit" } as Record<Kind, string>;
+
+/** "10% below" */
+const away = (price: number, from: number) =>
+  `${percent(Math.abs(100 * (price / from - 1)), 1)} ${price < from ? "below" : "above"}`;
+
+function Price({ label, value, onChange, required }: { label: string; value: string; onChange: (v: string) => void; required?: boolean }) {
+  return (
+    <label>
+      {label}
+      <span className="unit">
+        <span aria-hidden="true">$</span>
+        <input type="number" min="0" step="any" required={required} placeholder={required ? undefined : "Optional"} value={value} onChange={(e) => onChange(e.target.value)} />
+      </span>
+    </label>
+  );
 }
 
 function OrderTicket({
@@ -170,10 +203,13 @@ function OrderTicket({
 }) {
   const { data: fresh, error, reload } = useApi<Ticket>(symbol ? `/practice/ticket/${symbol}` : null);
   const [last, setLast] = useState<Ticket>();
-  const [kind, setKind] = useState<"market" | "limit">("market");
+  const [kind, setKind] = useState<Kind>("market");
   const [unit, setUnit] = useState<"dollars" | "shares">("dollars");
   const [amount, setAmount] = useState("");
   const [limit, setLimit] = useState("");
+  // For a sale at a stop loss, or for after a purchase
+  const [stop, setStop] = useState("");
+  const [target, setTarget] = useState("");
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ text: string; good: boolean } | null>(null);
   const id = useId();
@@ -184,18 +220,36 @@ function OrderTicket({
   useEffect(() => {
     setAmount("");
     setLimit("");
+    setStop("");
+    setTarget("");
     setKind("market");
     setResult(null);
   }, [symbol]);
-  useEffect(() => setAmount(""), [side]);
+  useEffect(() => {
+    setAmount("");
+    setStop("");
+    setTarget("");
+    setKind((k) => (k === "stop" ? "market" : k));
+  }, [side]);
   const now = last?.symbol === symbol?.replace(".", "-") ? last : undefined;
   useWhileOpen(now, 15_000, reload);
 
   const buying = side === "buy";
   const inDollars = buying && kind === "market" && unit === "dollars";
   const size = Number(amount);
-  const at = kind === "limit" ? Number(limit) : now ? (buying ? now.buy : now.sell) : 0;
+  const at = kind === "limit" ? Number(limit) : kind === "stop" ? Number(stop) : now ? (buying ? now.buy : now.sell) : 0;
   const ready = size > 0 && at > 0;
+  const guarding = buying || kind === "stop";
+  const [low, high] = guarding ? [Number(stop), Number(target)] : [0, 0];
+  // What the two are compared with: the price to pay, or the price now.
+  const from = !now ? 0 : buying ? at : now.price;
+  const than = buying ? "what you pay" : "the price now";
+  const wrong =
+    low > 0 && low >= Math.min(from, now?.price ?? from)
+      ? `The stop loss must be below ${than}.`
+      : high > 0 && high <= from
+        ? `The target must be above ${than}.`
+        : null;
   const cost = inDollars ? size : size * at;
   const problem =
     !ready || !now
@@ -204,7 +258,12 @@ function OrderTicket({
         ? `You have ${money(now.free)} to spend.`
         : !buying && size > now.owned + 1e-6
           ? `You have ${count(now.owned)} to sell.`
-          : null;
+          : wrong;
+  const shares = inDollars && at > 0 ? size / at : size;
+  const ends = [
+    low > 0 && `${buying ? "Stop loss" : "If it falls there"}: ${away(low, from)} ${than}, ${buying ? `about ${dollars(shares * (from - low))} lost` : `about ${dollars(shares * low)}`}`,
+    high > 0 && `${buying ? "Target" : "If it rises there"}: ${away(high, from)} ${than}, ${buying ? `about ${dollars(shares * (high - from))} gained` : `about ${dollars(shares * high)}`}`,
+  ].filter(Boolean) as string[];
 
   function all() {
     if (!now) return;
@@ -225,11 +284,16 @@ function OrderTicket({
       side,
       [inDollars ? "dollars" : "shares"]: size,
       ...(kind === "limit" && { limit: at }),
+      ...(kind === "stop" && { stop: low, ...(high > 0 && { limit: high }) }),
+      ...(buying && low > 0 && { then_stop: low }),
+      ...(buying && high > 0 && { then_target: high }),
     };
     try {
       const made = await request<Order>("/practice/orders", { method: "POST", body: JSON.stringify(order) });
       setResult(outcome(made, now));
       setAmount("");
+      setStop("");
+      setTarget("");
     } catch (error) {
       setResult({ text: (error as Error).message, good: false });
     } finally {
@@ -285,11 +349,13 @@ function OrderTicket({
           />
           <Segments
             label="Price"
-            options={{ market: "Market price", limit: "Your limit" }}
+            options={buying ? KINDS : { market: "Market price", limit: "Limit", stop: "Stop loss" }}
             value={kind}
             onChange={(k) => {
               if (inDollars || (buying && unit === "dollars")) setAmount("");
               setKind(k);
+              setStop("");
+              setTarget("");
               if (k === "limit" && !limit) setLimit(now.price.toFixed(2));
             }}
           />
@@ -309,6 +375,12 @@ function OrderTicket({
                 />
               </span>
             </label>
+          )}
+          {kind === "stop" && (
+            <div className="two-prices">
+              <Price label="If it falls to" value={stop} onChange={setStop} required />
+              <Price label="Or rises to" value={target} onChange={setTarget} />
+            </div>
           )}
           <div className="amount">
             <label htmlFor={`${id}-amount`}>{inDollars ? "Amount" : "Shares"}</label>
@@ -338,7 +410,9 @@ function OrderTicket({
               />
             </span>
             <span className="fine">
-              {buying ? `${money(now.free)} to spend` : `${count(now.owned)} to sell`}
+              {buying
+                ? `${money(now.free)} to spend`
+                : `${count(now.owned)} to sell${now.kept > 1e-6 ? `, ${count(now.kept)} kept for an order` : ""}`}
             </span>
             {(buying ? now.free >= 1 : now.owned > 0) && (
               <button type="button" className="link" onClick={all}>
@@ -346,10 +420,22 @@ function OrderTicket({
               </button>
             )}
           </div>
+          {buying && (
+            <details className="after">
+              <summary>Stop loss and target</summary>
+              <div className="two-prices">
+                <Price label="Sell if it falls to" value={stop} onChange={setStop} />
+                <Price label="Or rises to" value={target} onChange={setTarget} />
+              </div>
+              <p className="fine">They start to wait once you own the shares. When one sells, the other is cancelled.</p>
+            </details>
+          )}
           <p className="estimate" aria-live="polite">
             {problem ? (
               <strong className="error">{problem}</strong>
             ) : !ready ? (
+              ""
+            ) : kind === "stop" ? (
               ""
             ) : inDollars ? (
               `About ${count(size / at)} shares at ${money(at)}`
@@ -357,6 +443,13 @@ function OrderTicket({
               `${kind === "limit" ? (buying ? "At most" : "At least") : "About"} ${money(cost)}${kind === "market" ? ` at ${money(at)} a share` : ""}`
             )}
           </p>
+          {ready && !problem && ends.length > 0 && (
+            <ul className="plain fine">
+              {ends.map((t) => (
+                <li key={t}>{t}</li>
+              ))}
+            </ul>
+          )}
           <button className="primary" disabled={busy || !ready || !!problem}>
             {busy ? "Placing the order" : `${buying ? "Buy" : "Sell"} ${now.symbol}`}
           </button>
@@ -364,7 +457,9 @@ function OrderTicket({
             {!now.open && `The market is closed until ${moment(now.opens)}. `}
             {kind === "limit"
               ? "The order waits up to 90 days for your price."
-              : !now.open && "You get the opening price, which can differ from this one."}
+              : kind === "stop"
+                ? "It waits up to 90 days, and sells at the next price once the stop loss is reached. After bad news overnight, that can be far lower."
+                : !now.open && "You get the opening price, which can differ from this one."}
           </p>
         </form>
       )}
@@ -384,7 +479,8 @@ function Orders({ data, cancel }: { data: Account; cancel: (o: Order) => void })
           <li key={o.id}>
             <strong>{orderWords(o)}</strong>
             <span className="fine">
-              {o.limit_price
+              {(o.then_stop || o.then_target) && `Then ${guardWords(o.then_stop, o.then_target)}. `}
+              {o.limit_price || o.stop_price
                 ? `Waits until ${day(new Date(Date.parse(o.placed) + 90 * 864e5).toISOString())}`
                 : data.open
                   ? "Waits for the next price"
@@ -472,7 +568,7 @@ export function Practice() {
                 note={`Both lines start with ${dollars(account.start)} on ${day(account.started)}.`}
               />
               <Orders data={account} cancel={(o) => remove(`/practice/orders/${o.id}`)} />
-              {account.trades.length === 0 && <Rules />}
+              {account.trades.length === 0 && <Rules rate={account.interest.rate} />}
             </div>
             <div className="ticket" ref={box}>
               <OrderTicket symbol={symbol} side={side} choose={choose} placed={reload} />
@@ -502,7 +598,7 @@ export function Practice() {
               </section>
               <details>
                 <summary>How practice trades work</summary>
-                <Rules />
+                <Rules rate={account.interest.rate} />
               </details>
             </>
           )}

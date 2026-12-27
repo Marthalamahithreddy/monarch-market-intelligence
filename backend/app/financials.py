@@ -173,7 +173,8 @@ def total_debt(row: dict) -> tuple[float | None, str | None]:
     if later is not None and due is not None:
         return later + due, "_long_term_later"
     short = row["_short_term"] or 0
-    if row["_long_term_total"] is not None:
+    # Marriott gives one small loan as "LongTermDebt". What is due later cannot be more than all of it.
+    if row["_long_term_total"] is not None and row["_long_term_total"] >= 0.9 * (later or 0):
         return row["_long_term_total"] + short, "_long_term_total"
     if later is not None:
         return later + (row["_long_term_due"] or 0) + short, "_long_term_later"
@@ -628,20 +629,28 @@ def _years_before(company, rows: list[dict], splits: pd.Series) -> list[dict]:
     """
     import edgar
 
-    out: list[dict] = []
+    known = rows
     for number in BEFORE.get(company.cik, ()):
         try:
             old = annual_from_facts(list(edgar.Company(number).get_facts() or []), number, splits)
         except Exception:
             log.warning("The years under the earlier number %s could not be read", number, exc_info=True)
             break
-        known = {r["period_end"]: r["net_income"] for r in out + rows}
-        both = [(r["net_income"], known.get(r["period_end"])) for r in old]
-        if not any(a and b and abs(a - b) <= 0.05 * abs(b) for a, b in both):
+        joined = join_before(old, known)
+        if joined is known:
             break
-        first = date.fromisoformat(min(known))
-        out = [r for r in old if first - date.fromisoformat(r["period_end"]) > timedelta(days=300)] + out
-    return out
+        known = joined
+    return known[: -len(rows)]
+
+
+def join_before(old: list[dict], rows: list[dict]) -> list[dict]:
+    """Put the years of an earlier SEC number before the others. If the two do not agree, `rows` comes back."""
+    known = {r["period_end"]: r["net_income"] for r in rows}
+    both = [(r["net_income"], known.get(r["period_end"])) for r in old]
+    if not any(a and b and abs(a - b) <= 0.05 * abs(b) for a, b in both):
+        return rows
+    first = date.fromisoformat(min(known))
+    return [r for r in old if first - date.fromisoformat(r["period_end"]) > timedelta(days=300)] + rows
 
 
 def recent_filings(company, limit: int = 6) -> list[dict]:

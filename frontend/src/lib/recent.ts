@@ -1,3 +1,5 @@
+import { readPlain } from "./plain";
+
 export type Company = { symbol: string; name: string };
 const KEY = "mmi-recent";
 const MOST = 5;
@@ -5,7 +7,7 @@ const MOST = 5;
 /** Companies opened lately, newest first. Kept only in this browser. */
 export function recent(): Company[] {
   try {
-    const saved = JSON.parse(localStorage.getItem(KEY) ?? "[]");
+    const saved = readPlain(localStorage.getItem(KEY) ?? "[]");
     return Array.isArray(saved) ? saved.filter((c) => typeof c?.symbol === "string" && typeof c?.name === "string") : [];
   } catch {
     return [];

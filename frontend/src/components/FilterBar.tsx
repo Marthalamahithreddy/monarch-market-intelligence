@@ -1,12 +1,16 @@
 import { type ReactNode, useState } from "react";
-import type { Filters, Row } from "../lib/api";
+import { Link } from "react-router-dom";
+import type { Filters, Market, Row } from "../lib/api";
 import {
   active,
+  BUSINESS,
   describe,
-  FIELDS,
   type Field,
   isEmpty,
+  LISTS,
+  listOf,
   matching,
+  PRICE,
   type Range,
   rangeOf,
   sameRange,
@@ -89,7 +93,7 @@ function RangePanel({
         <input
           type="number"
           step="any"
-          inputMode={field.key === "change_pct" || field.key.startsWith("vs_") ? undefined : "decimal"}
+          inputMode={/^(change_pct|vs_|sales_|margin|cash_)/.test(field.key) ? undefined : "decimal"}
           placeholder="Any"
           value={typed[side]}
           onChange={(e) => type({ [side]: e.target.value })}
@@ -137,20 +141,52 @@ function RangePanel({
   );
 }
 
+/** Why the filters about the business cannot be used yet. */
+const WAITING: Record<Exclude<Market["strength"]["state"], "ready">, ReactNode> = {
+  coming: "The yearly figures of all companies are on their way from the SEC. The first time takes about two minutes.",
+  failed: "The SEC did not send the yearly figures. MMI asks again within an hour.",
+  contact: (
+    <>
+      To filter by sales, profit, cash and debt, add your{" "}
+      <Link to="/settings" state={{ part: "SEC filings" }}>
+        SEC contact
+      </Link>
+      . It is free.
+    </>
+  ),
+};
+
 export function FilterBar({
   rows,
+  strength,
   filters,
   onChange,
 }: {
   /** null while prices load */
   rows: Row[] | null;
+  strength: Market["strength"]["state"] | null;
   filters: Filters;
   onChange: (filters: Filters) => void;
 }) {
   const on = active(filters);
+  const list = listOf(filters);
   const { sectors } = filters;
   const names = [...new Set(rows?.map((r) => r.sector))].sort();
   const found = rows && on.length > 0 ? matching(rows, filters).length : null;
+  const ready = strength === "ready";
+  const chip = (field: Field) => {
+    const range = rangeOf(field, filters);
+    return (
+      <Chip
+        key={field.key}
+        label={field.label}
+        value={isEmpty(range) ? null : describe(field, range)}
+        disabled={BUSINESS.includes(field) && !ready}
+      >
+        {() => <RangePanel field={field} filters={filters} rows={rows} onChange={onChange} />}
+      </Chip>
+    );
+  };
   return (
     <div className="filter-bar" role="group" aria-label="Filters">
       <Segments label="Companies" options={SCOPES} names={FULL} value={filters.scope ?? "sp500"} onChange={(scope) => onChange({ ...filters, scope })} />
@@ -178,15 +214,34 @@ export function FilterBar({
             </>
           )}
         </Chip>
-        {FIELDS.map((field) => {
-          const range = rangeOf(field, filters);
-          return (
-            <Chip key={field.key} label={field.label} value={isEmpty(range) ? null : describe(field, range)}>
-              {() => <RangePanel field={field} filters={filters} rows={rows} onChange={onChange} />}
-            </Chip>
-          );
-        })}
+        {PRICE.map(chip)}
       </div>
+      <div className="chip-row business" role="group" aria-label="About the business">
+        <span className="fine">Business</span>
+        {BUSINESS.map(chip)}
+      </div>
+      <div className="chip-row lists" role="group" aria-label="Ready-made lists">
+        <span className="fine">Lists</span>
+        {LISTS.map((l) => (
+          <button
+            key={l.name}
+            type="button"
+            className="link"
+            title={l.means}
+            aria-pressed={l === list}
+            disabled={!ready}
+            onClick={() => onChange({ ...filters, ranges: l === list ? {} : l.ranges })}
+          >
+            {l.name}
+          </button>
+        ))}
+      </div>
+      {strength && strength !== "ready" && (
+        <p className="fine wide" role="status">
+          {WAITING[strength]}
+        </p>
+      )}
+      {list && <p className="fine wide">{list.means} It is a place to start reading, not a reason to buy.</p>}
       <p role="status" className="found">
         {found !== null && (
           <>

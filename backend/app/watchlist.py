@@ -19,14 +19,23 @@ DAYS = 30
 MONTH = 21
 
 
+GROUPS = 20
+
+
 class WatchlistFull(Exception):
     pass
+
+
+class BadGroup(Exception):
+    """A group that cannot be made. The message says why."""
 
 
 def _connect() -> sqlite3.Connection:
     con = sqlite3.connect(DB)
     con.execute("CREATE TABLE IF NOT EXISTS stocks (symbol TEXT PRIMARY KEY)")
     con.execute("CREATE TABLE IF NOT EXISTS settings (id INTEGER PRIMARY KEY CHECK (id = 1), threshold REAL NOT NULL)")
+    con.execute("CREATE TABLE IF NOT EXISTS groups (id INTEGER PRIMARY KEY, name TEXT NOT NULL)")
+    con.execute("CREATE TABLE IF NOT EXISTS members (list INTEGER, symbol TEXT, PRIMARY KEY (list, symbol))")
     con.execute("INSERT OR IGNORE INTO settings VALUES (1, 5)")
     return con
 
@@ -49,6 +58,64 @@ def add(symbol: str) -> None:
 def remove(symbol: str) -> None:
     with closing(_connect()) as con, con:
         con.execute("DELETE FROM stocks WHERE symbol=?", (symbol,))
+        con.execute("DELETE FROM members WHERE symbol=?", (symbol,))
+
+
+# --- Groups ---------------------------------------------------------------------------------------
+
+
+def groups() -> list[dict]:
+    """The user's own groups of watched stocks, by name. A stock can be in several, or in none."""
+    with closing(_connect()) as con:
+        members = con.execute("SELECT list, symbol FROM members ORDER BY symbol").fetchall()
+        found = con.execute("SELECT id, name FROM groups ORDER BY name COLLATE NOCASE, id").fetchall()
+    return [{"id": i, "name": name, "symbols": [s for of, s in members if of == i]} for i, name in found]
+
+
+def _name(name: str, but: int | None = None) -> str:
+    name = " ".join(name.split())
+    if not name:
+        raise BadGroup("Give the group a name.")
+    if any(g["name"].casefold() == name.casefold() and g["id"] != but for g in groups()):
+        raise BadGroup(f"You already have a group called {name}.")
+    return name
+
+
+def add_group(name: str) -> int:
+    name = _name(name)
+    if len(groups()) >= GROUPS:
+        raise BadGroup(f"You can have up to {GROUPS} groups. Delete one first.")
+    with closing(_connect()) as con, con:
+        return con.execute("INSERT INTO groups (name) VALUES (?)", (name,)).lastrowid
+
+
+def rename_group(group: int, name: str) -> bool:
+    name = _name(name, group)
+    with closing(_connect()) as con, con:
+        return con.execute("UPDATE groups SET name=? WHERE id=?", (name, group)).rowcount > 0
+
+
+def delete_group(group: int) -> bool:
+    """Its stocks stay on the watchlist."""
+    with closing(_connect()) as con, con:
+        con.execute("DELETE FROM members WHERE list=?", (group,))
+        return con.execute("DELETE FROM groups WHERE id=?", (group,)).rowcount > 0
+
+
+def join(group: int, symbol: str) -> bool:
+    """Puts a stock in a group, and on the watchlist if it was not there yet."""
+    if all(g["id"] != group for g in groups()):
+        return False
+    if symbol not in saved()[0]:
+        add(symbol)
+    with closing(_connect()) as con, con:
+        con.execute("INSERT OR IGNORE INTO members VALUES (?, ?)", (group, symbol))
+    return True
+
+
+def leave(group: int, symbol: str) -> None:
+    with closing(_connect()) as con, con:
+        con.execute("DELETE FROM members WHERE list=? AND symbol=?", (group, symbol))
 
 
 def set_threshold(value: float) -> None:

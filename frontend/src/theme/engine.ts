@@ -65,6 +65,15 @@ export const DATA = {
   },
 } as const;
 
+/**
+ * One colour for each company on Compare, in this order. Every pair was measured to stay apart, also for colour-blind
+ * readers, and none looks like the orange and blue that mean a fall and a rise.
+ */
+const COMPANIES: Record<Mode, string[]> = {
+  light: ["#2b2320", "#a47c13", "#51357f", "#006852", "#c36c94"],
+  dark: ["#eef3f6", "#d6a20a", "#8c5ed8", "#2f856e", "#f99dc6"],
+};
+
 /** White or ink, whichever reads better. On a middling colour only pure black is dark enough. */
 function best(fill: string): string {
   const choice = contrast(fill, WHITE) >= contrast(fill, VEIN) ? WHITE : VEIN;
@@ -187,6 +196,7 @@ export function tokens(look: Look, mode: Mode): Tokens {
     up1,
     up2,
     up3,
+    ...Object.fromEntries(COMPANIES[mode].map((c, i) => [`co${i + 1}`, readable(c, [base.sky, base.sheet], 3, towards)])),
   };
 }
 

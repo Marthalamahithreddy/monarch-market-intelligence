@@ -7,12 +7,13 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pandas as pd
 
-from . import market
+from . import market, strength
 from .cache import ttl_cache
 from .indicators import rsi, sma
 
 log = logging.getLogger(__name__)
 NUMERIC_FIELDS = ["market_cap", "pe", "change_pct", "vs_sma50", "vs_sma200", "rsi14", "rel_volume", "from_high"]
+NUMERIC_FIELDS += strength.FIELDS
 # Yahoo calls these shares too: preferred shares, and funds and empty companies that only hold money.
 PREFERRED = re.compile(r"-P[A-Z]?$")
 WARRANT = re.compile(r"^[A-Z]{4}W$|^[A-Z]{3}WW$|-W[A-Z]?$")
@@ -170,6 +171,8 @@ def snapshot() -> dict:
         add_rsi(others, market.closes([r["symbol"] for r in others]), latest)
     except Exception:
         log.warning("No RSI outside the S&P 500", exc_info=True)
+    strength.add(rows)
+    strength.add(others)
     times = [q["regularMarketTime"] for q in latest.values() if q.get("regularMarketTime")]
     return {
         "as_of": market.price_day(max(times)).isoformat(),

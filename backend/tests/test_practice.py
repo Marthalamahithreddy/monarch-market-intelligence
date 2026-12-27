@@ -461,3 +461,370 @@ def test_the_copy_is_a_csv_file(world):
     assert response.headers["content-type"].startswith("text/csv")
     assert "attachment" in response.headers["content-disposition"]
     assert response.text == "date,symbol,side,shares,price,fee\n2026-06-10,AAA,buy,1.0,100.0,0.0\n"
+
+
+# --- Stop loss and target -------------------------------------------------------------------------
+
+
+def path(*steps, start=100.0):
+    """A price that changes at the given times."""
+    steps = [(at(when), price) for when, price in steps]
+    return lambda t: next((p for when, p in reversed(steps) if t >= when), start)
+
+
+def guard(shares, stop, target=None):
+    return practice.place("AAA", "sell", shares, None, target, stop=stop)
+
+
+@pytest.mark.parametrize("opened", ["2026-06-12 13:00", "2026-06-29 10:00", "2026-09-05 10:00"])
+def test_a_stop_loss_sells_when_the_price_falls_to_it(world, opened):
+    world.price["AAA"] = path(("2026-06-12 12:00", 89.0), ("2026-06-12 12:05", 100.0))
+    practice.start(10_000)
+    buy(shares=10)
+    assert guard(10, 90)["status"] == "waiting"
+    world.now = at("2026-06-11 13:00")
+    assert practice.view()["waiting"][0]["stop_price"] == 90
+    world.now = at(opened)
+    out = practice.view()
+    assert (out["holdings"], out["waiting"], out["trades"][0]["day"]) == ([], [], "2026-06-12")
+    assert out["trades"][0]["price"] == (89 if opened == "2026-06-12 13:00" else pytest.approx(89.5, abs=0.5))
+    assert practice.orders("filled")[-1]["reason"] == "stop loss"
+
+
+def test_a_fall_overnight_sells_far_below_the_stop_loss(world):
+    world.price["AAA"] = path(("2026-06-11 00:00", 70.0))
+    practice.start(10_000)
+    buy(shares=10)
+    guard(10, 90)
+    world.now = at("2026-06-11 10:00")
+    assert practice.view()["trades"][0]["price"] == 70
+
+
+def test_a_stop_loss_costs_the_gap_too(world, monkeypatch):
+    practice.start(10_000)
+    buy(shares=10)
+    guard(10, 90)
+    monkeypatch.setattr(practice, "_gap_of", lambda s: 0.002)
+    steps = pd.DataFrame({"Open": [95.0], "High": [96.0], "Low": [88.0]}, index=[pd.Timestamp(at("2026-06-11 09:30"))])
+    assert practice.match(practice.orders("waiting")[0], steps, 0.002)[1] == 89.82
+
+
+@pytest.mark.parametrize(
+    "price, sold, why", [(111.0, 110, "target"), (89.0, 89, "stop loss"), (109.99, None, None), (90.0, 90, "stop loss")]
+)
+def test_what_is_reached_first_ends_both(world, price, sold, why):
+    """A target must be passed, like any limit. A stop loss only has to be touched."""
+    world.price["AAA"] = path(("2026-06-10 12:00", price))
+    practice.start(10_000)
+    buy(shares=10)
+    guard(10, 90, 110)
+    world.now = at("2026-06-10 13:00")
+    out = practice.view()
+    if sold is None:
+        assert len(out["waiting"]) == 1
+        return
+    assert out["waiting"] == [] and len(out["trades"]) == 2
+    assert practice.orders("filled")[-1]["reason"] == why
+    assert out["trades"][0]["price"] == (sold if why == "stop loss" else 111)  # it jumped over the target
+
+
+def test_a_day_that_touched_both_is_settled_by_its_minutes(world):
+    """In daily prices the stop loss would count. The 5-minute ones show that the target came first."""
+    world.price["AAA"] = path(("2026-06-15 11:00", 112.0), ("2026-06-15 14:00", 85.0), ("2026-06-16 00:00", 100.0))
+    practice.start(10_000)
+    buy(shares=10)
+    guard(10, 90, 110)
+    world.now = at("2026-07-06 12:00")
+    order = practice.view()["trades"][0]
+    assert (order["day"], order["at"][11:16]) == ("2026-06-15", "11:00") and order["price"] >= 110
+
+
+def test_an_order_at_the_opening_gets_the_official_opening_price(world, monkeypatch):
+    """The first 5-minute price can differ a little from it."""
+    practice.start(10_000)
+    world.now = at("2026-06-10 20:00")
+    buy(shares=1)
+    world.now = at("2026-06-29 12:00")
+    monkeypatch.setattr(market, "bars", lambda *a: world.bars(*a) * 0.99)
+    assert practice.view()["trades"][0]["price"] == 100
+
+
+def test_a_day_that_touched_both_counts_as_a_loss_if_nothing_finer_is_known(world):
+    world.price["AAA"] = path(("2026-06-15 11:00", 112.0), ("2026-06-15 14:00", 85.0), ("2026-06-16 00:00", 100.0))
+    practice.start(10_000)
+    buy(shares=10)
+    guard(10, 90, 110)
+    world.now = at("2026-09-01 12:00")
+    assert practice.view()["trades"][0]["price"] == 90
+
+
+def test_a_purchase_can_bring_its_own_stop_loss_and_target(world):
+    world.price["AAA"] = path(("2026-06-10 12:00", 94.0), ("2026-06-10 15:00", 121.0))
+    practice.start(10_000)
+    made = practice.place("AAA", "buy", None, 1000, None, then_stop=90, then_target=120)
+    assert made["status"] == "filled"
+    (order,) = practice.view()["waiting"]
+    assert (order["side"], order["shares"], order["stop_price"], order["limit_price"]) == ("sell", 10, 90, 120)
+    world.now = at("2026-06-10 15:30")
+    out = practice.view()
+    assert (out["holdings"], out["cash"]) == ([], pytest.approx(9000 + 1210))
+
+
+def test_a_purchase_overnight_and_its_stop_loss_in_one_catch_up(world):
+    """The app stayed closed: bought at the opening, stopped out in the afternoon, and the money buys another stock."""
+    world.now = at("2026-06-10 20:00")
+    world.price["AAA"] = path(("2026-06-11 14:00", 80.0))
+    world.price["BBB"] = path(("2026-06-12 12:00", 40.0), start=50.0)
+    practice.start(1000)
+    practice.place("AAA", "buy", 9, None, None, then_stop=90)
+    assert practice.view()["waiting"][0]["then_stop"] == 90
+    world.now = at("2026-06-11 15:00")
+    out = practice.view()
+    assert [(t["side"], t["price"]) for t in out["trades"]] == [("sell", 80), ("buy", 100)]
+    assert out["cash"] == pytest.approx(820)
+
+
+def test_a_price_from_before_the_purchase_cannot_set_off_its_target(world):
+    """The day opened at 130, and the limit was reached at noon. The high of the morning is not a target reached."""
+    world.price["AAA"] = path(("2026-06-15 09:30", 130.0), ("2026-06-15 12:00", 94.0), ("2026-06-16 00:00", 100.0))
+    practice.start(10_000)
+    practice.place("AAA", "buy", 10, None, 95, then_stop=80, then_target=120)
+    for later in ("2026-06-15 15:00", "2026-07-06 12:00", "2026-08-30 12:00"):
+        world.now = at(later)
+        out = practice.view()
+        assert len(out["trades"]) == 1 and out["waiting"][0]["limit_price"] == 120
+
+
+def test_cancelling_a_purchase_cancels_what_would_follow(world):
+    practice.start(10_000)
+    made = practice.place("AAA", "buy", 10, None, 50, then_stop=40)
+    assert practice.cancel(made["id"]) and practice.view()["waiting"] == []
+
+
+def test_a_stop_loss_keeps_its_shares_until_it_is_cancelled(world):
+    practice.start(10_000)
+    buy(shares=10)
+    waiting = guard(8, 90)
+    assert (practice.ticket("AAA")["owned"], practice.ticket("AAA")["kept"]) == (2, 8)
+    with pytest.raises(BadTrade, match="You have 2 AAA shares to sell. 8 more are kept for an order that waits"):
+        sell(10)
+    assert practice.cancel(waiting["id"]) and sell(10)["status"] == "filled"
+
+
+@pytest.mark.parametrize(
+    "order",
+    [
+        {"side": "sell", "stop": 100},
+        {"side": "sell", "stop": 105},
+        {"side": "sell", "stop": 90, "limit": 95},
+        {"side": "sell", "then_stop": 90},
+        {"side": "sell", "stop": -1},
+        {"side": "buy", "stop": 90},
+        {"side": "buy", "then_stop": 100},
+        {"side": "buy", "then_target": 100},
+        {"side": "buy", "limit": 80, "then_stop": 85},
+        {"side": "buy", "limit": 80, "then_target": 79},
+    ],
+)
+def test_a_stop_loss_or_target_on_the_wrong_side_is_refused(world, order):
+    practice.start(10_000)
+    buy(shares=10)
+    with pytest.raises(BadTrade):
+        practice.place("AAA", order.pop("side"), 1, None, order.pop("limit", None), **order)
+    assert len(practice.orders()) == 1
+
+
+def test_a_split_moves_a_stop_loss_and_the_shares_it_keeps(world):
+    world.events["AAA"] = {"Stock Splits": {"2026-06-15": 4.0}}
+    world.price["AAA"] = path(("2026-06-15 00:00", 25.0), ("2026-06-16 11:00", 22.0))
+    practice.start(10_000)
+    buy(shares=10)
+    guard(10, 90, 200)
+    world.now = at("2026-06-15 15:00")
+    (order,) = practice.view()["waiting"]
+    assert (order["shares"], order["stop_price"], order["limit_price"]) == (40, 22.5, 50)
+    assert practice.ticket("AAA")["owned"] == 0
+    world.now = at("2026-06-16 12:00")
+    out = practice.view()
+    assert (out["trades"][0]["shares"], out["trades"][0]["price"], out["holdings"]) == (40, 22, [])
+
+
+def test_a_split_before_the_purchase_moves_what_follows_it(world):
+    world.events["AAA"] = {"Stock Splits": {"2026-06-15": 4.0}}
+    world.price["AAA"] = path(("2026-06-15 00:00", 25.0), ("2026-06-16 11:00", 22.0))
+    practice.start(10_000)
+    practice.place("AAA", "buy", 10, None, 90, then_stop=80, then_target=200)
+    world.now = at("2026-06-16 12:00")
+    (order,) = practice.view()["waiting"]
+    assert (order["shares"], order["stop_price"], order["limit_price"]) == (40, 20, 50)
+
+
+def test_a_reverse_split_after_a_sale_does_not_refuse_it(world):
+    """The app stayed closed over both: 10 shares were sold before 10 became 1."""
+    world.price["AAA"] = path(("2026-06-12 12:00", 89.0), ("2026-06-15 00:00", 890.0))
+    practice.start(10_000)
+    buy(shares=10)
+    guard(10, 90)
+    world.events["AAA"] = {"Stock Splits": {"2026-06-15": 0.1}}
+    world.now = at("2026-06-16 12:00")
+    out = practice.view()
+    assert out["failed"] == [] and out["holdings"] == [] and out["trades"][0]["price"] == 89
+
+
+def test_yahoo_lowering_prices_before_a_spin_off_does_not_set_off_a_stop_loss(world):
+    """$128.10 is shown as $100 after the spin-off, but nobody could sell at that."""
+    world.events["AAA"] = {"Stock Splits": {"2026-06-15": 1.281}}
+    world.price["AAA"] = path(("2026-06-15 00:00", 115.0), start=128.1)
+    practice.start(10_000)
+    buy(shares=10)
+    guard(10, 110)
+    world.now = at("2026-06-29 12:00")
+    assert len(practice.view()["waiting"]) == 1
+
+
+def test_a_stop_loss_ends_after_90_days(world):
+    practice.start(10_000)
+    buy(shares=10)
+    guard(10, 90)
+    world.now = at("2026-09-10 12:00")
+    out = practice.view()
+    assert out["waiting"] == [] and out["failed"][0]["reason"] == "The price did not reach your stop loss in 90 days."
+
+
+def test_an_older_mmi_does_not_take_a_stop_loss_for_a_sale_at_any_price(world):
+    """v2.1 sells every waiting order without a limit. It must not find this one."""
+    practice.start(10_000)
+    buy(shares=10)
+    guard(10, 90)
+    with practice.closing(practice._connect()) as con:
+        assert con.execute("SELECT COUNT(*) FROM orders WHERE status='waiting'").fetchone() == (0,)
+        assert con.execute("INSERT INTO account VALUES (1, 5, 'x', 5) ON CONFLICT DO NOTHING").rowcount == 0  # as v2.1
+
+
+def test_messages_about_orders_that_had_to_wait(world):
+    world.price["AAA"] = path(("2026-06-10 14:03", 89.0))
+    practice.start(10_000)
+    assert practice.messages("2026-06-08") == []
+    buy(shares=10)
+    guard(10, 90)
+    buy("SPY", shares=1, limit=600)  # filled at once, and the page said so
+    world.now = at("2026-06-10 15:00")
+    (found,) = practice.messages("2026-06-08")
+    assert (found["title"], found["kind"], found["at"][:16]) == ("Practice: sold AAA", "order", "2026-06-10T14:03")
+    assert found["text"] == (
+        "Your stop loss sold 10 AAA at $89.00 on Jun 10 at 2:03 PM New York time, with pretend money."
+    )
+    assert practice.messages("2026-06-11") == []
+
+
+def test_orders_are_not_looked_at_again_while_the_market_is_closed(world, monkeypatch):
+    practice.start(10_000)
+    buy(shares=1, limit=50)
+    looked = []
+    settle = practice.settle
+    monkeypatch.setattr(practice, "settle", lambda *a, **k: looked.append(1) or settle(*a, **k))
+    for now, times in (
+        ("2026-06-10 16:10", 1),
+        ("2026-06-10 17:00", 2),
+        ("2026-06-11 03:00", 2),
+        ("2026-06-11 09:31", 3),
+    ):
+        world.now = at(now)
+        practice.messages("2026-06-08")
+        assert len(looked) == times
+
+
+def test_the_addresses_take_a_stop_loss(world):
+    client = TestClient(main.app)
+    client.post("/api/practice", json={"cash": 5000})
+    body = {"symbol": "AAA", "side": "buy", "shares": 2, "then_stop": 90, "then_target": 120}
+    assert client.post("/api/practice/orders", json=body).json()["status"] == "filled"
+    (order,) = client.get("/api/practice").json()["waiting"]
+    assert (order["stop_price"], order["limit_price"]) == (90, 120)
+    assert client.delete(f"/api/practice/orders/{order['id']}").status_code == 204
+    body = {"symbol": "AAA", "side": "sell", "shares": 2, "stop": 120}
+    refused = client.post("/api/practice/orders", json=body)
+    assert refused.status_code == 422 and "below the price now" in refused.json()["detail"]
+
+
+# --- Interest -------------------------------------------------------------------------------------
+
+
+@pytest.fixture
+def paying(world, monkeypatch):
+    """A tenth of a percent a day, so that the sums can be checked by hand."""
+    rates = lambda days: pd.Series([0.0] + [0.001] * (len(days) - 1), index=days)  # noqa: E731
+    monkeypatch.setattr(practice.past, "interest", rates)
+    return world
+
+
+def test_cash_earns_interest_paid_on_the_first(paying):
+    practice.start(10_000)
+    assert practice.view()["interest"]["coming"] == 0
+    paying.now = at("2026-06-20 12:00")
+    out = practice.view()
+    assert (out["cash"], out["interest"]["paid"], out["interest"]["on"]) == (10_000, 0, "2026-07-01")
+    assert out["interest"]["coming"] == pytest.approx(100)  # 10 days
+    paying.now = at("2026-07-03 12:00")
+    out = practice.view()
+    assert out["cash"] == 10_210 and out["interest"]["paid"] == 210  # June 10 to July 1
+    assert out["interest"]["coming"] == pytest.approx(2 * 10.21)
+    assert out["total"]["gain"] == 210 and out["curve"][-1]["value"] == 10_210
+    assert [p["value"] for p in out["curve"] if p["date"] < "2026-07-01"][-1] == 10_000
+
+
+def test_only_money_that_is_not_invested_earns_interest(paying):
+    practice.start(10_000)
+    buy(shares=60)
+    paying.now = at("2026-06-20 12:00")
+    assert practice.view()["interest"]["coming"] == pytest.approx(40)
+    buy("SPY", shares=1, limit=300)  # an order that waits has spent nothing yet
+    paying.now = at("2026-06-21 12:00")
+    assert practice.view()["interest"]["coming"] == pytest.approx(44)
+
+
+def test_months_away_are_paid_one_by_one_with_interest_on_interest(paying):
+    practice.start(10_000)
+    practice.view()
+    paying.now = at("2026-09-02 12:00")
+    out = practice.view()
+    july = round(10_210 * 0.031, 2)
+    august = round((10_210 + july) * 0.031, 2)
+    assert out["interest"]["paid"] == pytest.approx(210 + july + august)
+    assert out["cash"] == pytest.approx(10_000 + 210 + july + august)
+
+
+def test_interest_once_paid_never_changes_and_an_older_account_starts_today(paying, monkeypatch):
+    practice.start(10_000)
+    paying.now = at("2026-07-10 12:00")  # as if MMI began to pay interest only now
+    assert practice.view()["interest"]["paid"] == 0
+    paying.now = at("2026-08-03 12:00")
+    paid = practice.view()["interest"]["paid"]
+    assert paid == 220
+    monkeypatch.setattr(practice.past, "interest", lambda days: None)
+    out = practice.view()
+    assert (out["interest"]["paid"], out["interest"]["coming"], out["cash"]) == (220, None, 10_220)
+
+
+def test_interest_waits_until_the_rates_are_known(paying, monkeypatch):
+    practice.start(10_000)
+    practice.view()
+    paying.now = at("2026-07-03 12:00")
+    known = practice.past.interest
+    monkeypatch.setattr(practice.past, "interest", lambda days: None)
+    assert practice.view()["cash"] == 10_000
+    monkeypatch.setattr(practice.past, "interest", known)
+    assert practice.view()["cash"] == 10_000  # the source is left alone for a while
+    monkeypatch.setattr(practice, "_no_rates", 0.0)
+    assert practice.view()["cash"] == 10_210
+
+
+def test_a_new_account_starts_without_the_old_interest(paying):
+    practice.start(10_000)
+    practice.view()
+    paying.now = at("2026-07-03 12:00")
+    assert practice.view()["interest"]["paid"] == 210
+    practice.close()
+    practice.start(500)
+    out = practice.view()
+    assert (out["cash"], out["interest"]["paid"]) == (500, 0)

@@ -10,7 +10,7 @@ from datetime import datetime
 import numpy as np
 import pandas as pd
 
-from . import market, practice, rules, saving, strategy
+from . import market, past, practice, rules, saving, strategy
 from .cache import ttl_cache
 
 log = logging.getLogger(__name__)
@@ -32,13 +32,14 @@ def growth(curve: list[dict], key: str, paid: list[tuple[datetime, float]]) -> p
 
 @ttl_cache(24 * 3600)
 def _tested(symbol: str, name: str, fall: float | None) -> pd.Series:
-    """The rule's daily growth in its test, without interest on cash, because practice accounts pay none."""
+    """The rule's daily growth in its test, with interest on cash, as practice accounts pay it."""
     adjusted = market.daily(symbol, market.ALL_YEARS, True)
+    interest = past.interest(adjusted.index)
     if name in saving.RULES:
-        return saving.daily_growth(adjusted, market.daily(symbol, market.ALL_YEARS, False), name, FEE, fall)
+        return saving.daily_growth(adjusted, market.daily(symbol, market.ALL_YEARS, False), name, FEE, fall, interest)
     if len(adjusted) < strategy.WARMUP + strategy.TRAIN_DAYS + strategy.TEST_DAYS:
         raise ValueError("This stock's history is too short for the test.")
-    return 1 + strategy.walk_forward(strategy.prepare(adjusted, name), FEE)[0]
+    return 1 + strategy.walk_forward(strategy.prepare(adjusted, name, interest), FEE)[0]
 
 
 def stretches(daily: pd.Series, days: int) -> dict | None:

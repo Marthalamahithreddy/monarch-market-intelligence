@@ -7,6 +7,7 @@ import portfolio from "../../../docs/mmi-portfolio.png";
 import practice from "../../../docs/mmi-practice.png";
 import watchlist from "../../../docs/mmi-watchlist.png";
 
+const DOWNLOAD = "https://github.com/Marthalamahithreddy/monarch-market-intelligence/releases/latest/download/MMI.zip";
 const HOW = "https://github.com/Marthalamahithreddy/monarch-market-intelligence#get-the-live-app";
 
 /** What the app has and this website cannot, because it needs prices of its own or a place to keep yours. */
@@ -25,6 +26,7 @@ const ASKED: Record<string, string> = {
   "/practice": "The practice portfolio",
   "/practice/rules": "Practising a rule",
   "/practice/test": "Testing an idea",
+  "/practice/replay": "Replay the past",
   "/status": "Data status",
 };
 
@@ -43,18 +45,19 @@ export function GetApp() {
         </p>
       </header>
       <p className="actions">
-        <a className="button" href={HOW}>
-          See how to get it
+        <a className="button" href={DOWNLOAD}>
+          Download MMI
         </a>
+        <a href={HOW}>How to install it</a>
         <Link to="/guide">Read the guide</Link>
       </p>
       <div className="tour">
-        {PARTS.map(({ picture, title, text }) => (
+        {PARTS.map(({ picture, title, text }, i) => (
           <section key={title}>
             <h2>{title}</h2>
             <p>{text}</p>
             <a href={picture} target="_blank" rel="noreferrer" aria-label={`Open the picture of ${title.toLowerCase()}`}>
-              <img src={picture} alt="" loading="lazy" />
+              <img src={picture} alt="" loading={i ? "lazy" : undefined} />
             </a>
           </section>
         ))}

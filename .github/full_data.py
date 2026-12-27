@@ -80,6 +80,16 @@ def rows() -> dict[str, list[dict]]:
             {"id": 2, **order, "shares": 3, "limit_price": 55.5, "placed": ago(2), "status": "waiting"},
             {"id": 3, **order, "shares": 900, "placed": ago(30), "status": "refused", "at": ago(29),
              "reason": "There was not enough cash."},
+            {"id": 4, "symbol": "KO", "side": "sell", "shares": 2, "limit_price": 5000, "stop_price": 1,
+             "placed": ago(3), "status": "guarding"},
+            {"id": 5, **order, "dollars": 100, "limit_price": None, "then_stop": 1, "then_target": 5000,
+             "placed": ago(20), "status": "cancelled", "at": ago(19)},
+        ],
+        "interest": [{"account": 0, "day": day(60), "amount": 0}, {"account": 0, "day": day(25), "amount": 3.21}],
+        "replays": [
+            {"id": 1, "symbol": "KO", "start": "2011-03-04", "choices": json.dumps([0, 50, *[100] * 50]),
+             "ended": ago(3), "yours": 8.25, "held": 11.5, "fund": -1.75},
+            {"id": 2, "symbol": "MSFT", "start": "2015-06-05", "choices": json.dumps([100, 100, 0])},
         ],
         "rules": [
             {"id": 1, "symbol": "SPY", "strategy": "fall", "amount": 100, "monthly": 1, "fall": 10, "started": ago(50),
@@ -91,6 +101,8 @@ def rows() -> dict[str, list[dict]]:
             {"id": 1, "rule": 1, **order, "dollars": 100, "placed": ago(40), **done},
             {"id": 2, "rule": 2, **order, "shares": 2, "limit_price": 50, "placed": ago(30),
              "status": "refused", "at": ago(29), "reason": "There was not enough cash."},
+            {"id": 3, "rule": 2, **order, "shares": 1, "limit_price": 5, "stop_price": 1, "then_stop": 1,
+             "then_target": 5000, "placed": ago(30), "status": "cancelled", "at": ago(29)},
         ],
         # watchlist.db
         "stocks": [{"symbol": "KO"}, {"symbol": "MSFT"}],
@@ -105,9 +117,13 @@ def rows() -> dict[str, list[dict]]:
         "monthly": [{"id": 1, "tell": 1, "send": 0, "since": day(50)}],
         "price_alerts": [
             {"id": 1, "symbol": "KO", "price": 1.5, "rises": 0, "made": ago(9), "checked": ago(1)},
+            {"id": 3, "symbol": "AAPL", "price": 1.25, "rises": 0, "made": ago(8), "checked": ago(1),
+             "percent": -99, "start": "now", "base": 125},
             {"id": 2, "symbol": "MSFT", "price": 300, "rises": 1, "made": ago(9), "checked": ago(4), "hit_at": ago(4),
              "hit_price": 300.25},
         ],
+        "groups": [{"id": 1, "name": long_name}, {"id": 2, "name": "Empty"}],
+        "members": [{"list": 1, "symbol": "KO"}],
         "notices": [
             {"id": "price 2", "at": ago(4), "kind": "price", "symbol": "MSFT", "title": "MSFT rose to $300.00",
              "text": "You asked to be told at $300.00.", "seen": 1},

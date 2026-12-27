@@ -6,7 +6,7 @@ import { type Into, PickAccount, Ticker, TODAY } from "./Accounts";
 import { Failed, Loading } from "./Bits";
 import { Help } from "./Help";
 import { Group } from "./ImportFile";
-import { dollars } from "./Owned";
+import { cents, dollars } from "./Owned";
 
 const EVERY: Record<Exclude<Every, "dividend">, string> = { week: "week", fortnight: "two weeks", month: "month" };
 const purchases = (n: number) => `${n} ${n === 1 ? "purchase" : "purchases"}`;
@@ -279,7 +279,7 @@ type Plans = { plans: Regular[]; accounts: Account[]; done: () => void };
 const line = (p: Regular, accounts: Account[]) => {
   const where = accounts.length > 1 ? ` in ${accounts.find((a) => a.id === p.account)?.name ?? "a deleted account"}` : "";
   if (p.every === "dividend") return `Dividends of ${called(p.symbol)}, reinvested${where}`;
-  return `${Number.isInteger(p.amount) ? dollars(p.amount) : money(p.amount)} of ${called(p.symbol)} every ${EVERY[p.every]}${where}`;
+  return `${Number.isInteger(p.amount) ? dollars(p.amount) : cents(p.amount)} of ${called(p.symbol)} every ${EVERY[p.every]}${where}`;
 };
 
 /** On the Overview: purchases that a plan should have made since the last answer. */

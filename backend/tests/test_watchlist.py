@@ -100,3 +100,32 @@ def test_one_failed_stock_does_not_hide_the_others(client, monkeypatch):
     monkeypatch.setattr(market, "quotes", lambda: {"UPP": quote(6.0)})
     stocks = client.get("/api/watchlist").json()["stocks"]
     assert [(s["symbol"], s["price"]) for s in stocks] == [("DWN", None), ("UPP", 106.0)]
+
+
+def test_groups_hold_some_of_the_watched_stocks(client):
+    def groups():
+        return {g["name"]: g["symbols"] for g in client.get("/api/watchlist").json()["groups"]}
+
+    client.put("/api/watchlist/UPP")
+    tech = client.post("/api/groups", json={"name": "  Tech   stocks "}).json()["id"]
+    slow = client.post("/api/groups", json={"name": "Dividends"}).json()["id"]
+    assert client.post("/api/groups", json={"name": "tech STOCKS"}).status_code == 422
+    assert client.post("/api/groups", json={"name": "  "}).status_code == 422
+    client.put(f"/api/groups/{tech}/UPP")
+    client.put(f"/api/groups/{tech}/dwn")  # not watched yet, so it is now
+    client.put(f"/api/groups/{slow}/UPP")
+    assert groups() == {"Dividends": ["UPP"], "Tech stocks": ["DWN", "UPP"]}
+    assert watchlist.saved()[0] == ["DWN", "UPP"]
+    assert client.put(f"/api/groups/{tech}/NOPE").status_code == 404 and watchlist.saved()[0] == ["DWN", "UPP"]
+    client.delete(f"/api/groups/{tech}/UPP")
+    assert groups()["Tech stocks"] == ["DWN"] and "UPP" in watchlist.saved()[0]
+    client.delete("/api/watchlist/UPP")  # and out of every group
+    assert groups()["Dividends"] == []
+    assert client.put(f"/api/groups/{tech}", json={"name": "TECH stocks"}).status_code == 204
+    assert client.put(f"/api/groups/{tech}", json={"name": "Dividends"}).status_code == 422
+    assert client.delete(f"/api/groups/{tech}").status_code == 204
+    assert groups() == {"Dividends": []} and watchlist.saved()[0] == ["DWN"]
+    for gone in (client.delete, client.put):
+        extra = {"json": {"name": "New"}} if gone == client.put else {}
+        assert gone(f"/api/groups/{tech}", **extra).status_code == 404
+    assert client.put(f"/api/groups/{tech}/DWN").status_code == 404

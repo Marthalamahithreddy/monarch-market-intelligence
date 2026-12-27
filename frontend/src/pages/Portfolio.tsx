@@ -11,6 +11,7 @@ import { GoalCheck } from "../components/GoalCheck";
 import { Goals } from "../components/Goals";
 import { Income } from "../components/Income";
 import { RealSwitch, TakenOff, useReal } from "../components/Inflation";
+import { LastDay } from "../components/LastDay";
 import { Leaving } from "../components/Leaving";
 import { NewMoney } from "../components/NewMoney";
 import { Curve, dollars, Gain, Holdings, Spread, Trades } from "../components/Owned";
@@ -21,12 +22,15 @@ import { AddRegular, AddReinvested, DuePurchases, RegularPlans } from "../compon
 import { ReportChanges } from "../components/ReportChanges";
 import { Segments } from "../components/Segments";
 import { SellCheck } from "../components/SellCheck";
+import { Sold } from "../components/Sold";
 import { NotYet, StartHere } from "../components/StartHere";
 import { Waiting } from "../components/Skeleton";
 import { warning, Whole } from "../components/Whole";
 import { type Against, type Holding, type Portfolio as Data, type Regular, request, useApi } from "../lib/api";
 import { called, unit } from "../lib/assets";
-import { day, percent } from "../lib/format";
+import { day, percent, weekday } from "../lib/format";
+import { hideAmounts, hideIn, useHidden } from "../lib/hide";
+import { Icon } from "../components/Icons";
 import { Year } from "./Year";
 
 const AGAINST: Record<Against, string> = { sp500: "S&P 500", nasdaq: "NASDAQ", dow: "Dow" };
@@ -64,7 +68,7 @@ function Summary({
           <span className="fine">{data.own.length ? "Investments" : "Value"}</span>
           <p className="price flare">{dollars(total.value)}</p>
           <p>
-            <Gain value={total.day_change} /> on the last day
+            <Gain value={total.day_change} /> {data.today && (data.today.now ? "today" : `on ${weekday(data.today.day)}`)}
           </p>
         </div>
         {ahead != null && market && (
@@ -201,6 +205,7 @@ function Views({ view, link }: { view: View; link: (view: View) => string }) {
     <nav
       className="segments views"
       aria-label="Parts of your portfolio"
+      data-numbers
       style={{ "--n": keys.length, "--i": at, "--col": at % 4, "--row": Math.floor(at / 4) } as CSSProperties}
     >
       {keys.map((k) => (
@@ -218,6 +223,7 @@ export function Portfolio() {
   const scope = search.get("in") ?? "all";
   const [against, setAgainst] = useState(lastAgainst);
   const [real, setReal] = useReal();
+  const hidden = useHidden();
   const { data: fresh, error, reload: again } = useApi<Data>(`/portfolio?in=${encodeURIComponent(scope)}&against=${against}${real ? "&real=true" : ""}`);
   // Keep showing the last result while a change is being worked out.
   const [data, setData] = useState<Data>();
@@ -275,13 +281,14 @@ export function Portfolio() {
   const adding = { accounts, into: chosen.id, setInto, done: reload };
   const untraded = data.trades.length === 0 && data.holdings.length === 0 && data.sold.length === 0;
   const empty = untraded && data.own.length === 0;
+  const sales = data.trades.some((t) => t.side === "sell");
   // What a part needs before it has anything to show. Goals and trades need nothing.
   const needs =
     view === "goals" || view === "trades" || (view === "overview" && !empty)
       ? null
       : untraded && (view === "year" || empty)
         ? "This needs your trades first."
-        : !data.holdings.length && view !== "year" && view !== "buying"
+        : !data.holdings.length && view !== "year" && view !== "buying" && !(view === "selling" && sales)
           ? "This is about shares and other things with a price, and you own none now."
           : null;
   const on = (part: View) => part === view && !needs;
@@ -298,7 +305,7 @@ export function Portfolio() {
       {data.notes.length > 0 && (
         <ul className="notice points">
           {data.notes.map((n) => (
-            <li key={n}>{n}</li>
+            <li key={n}>{hideIn(n)}</li>
           ))}
         </ul>
       )}
@@ -310,6 +317,12 @@ export function Portfolio() {
       <div className="views-row">
         <Views view={view} link={link} />
         <ShowAccounts accounts={accounts} scope={scope} onChange={show} />
+        {!empty && (
+          <button type="button" className="hide-amounts" aria-pressed={hidden} onClick={() => hideAmounts(!hidden)}>
+            <Icon name={hidden ? "unseen" : "watchlist"} />
+            Hide amounts
+          </button>
+        )}
       </div>
       {needs &&
         (view === "overview" ? (
@@ -336,6 +349,7 @@ export function Portfolio() {
               }
             }}
           />
+          {data.today && <LastDay key={shown} of={data.today} />}
           <Curve
             curve={data.curve}
             name={data.market?.name}
@@ -394,17 +408,20 @@ export function Portfolio() {
       {on("buying") && <NewMoney key={shown} scope={shown} />}
       {on("selling") && (
         <>
-          <SellCheck key={shown} holdings={data.holdings} scope={shown} />
-          <section>
-            <h2>Why you own them</h2>
-            <p className="fine">
-              Write down your reason, and what would prove you wrong. It is easier to decide now than when the price is
-              moving.
-            </p>
-            {data.holdings.map((h) => (
-              <Reason key={h.symbol} symbol={h.symbol} heading={<h3>{called(h.symbol)}</h3>} />
-            ))}
-          </section>
+          {data.holdings.length > 0 && <SellCheck key={shown} holdings={data.holdings} scope={shown} />}
+          {sales && <Sold scope={shown} against={against} />}
+          {data.holdings.length > 0 && (
+            <section>
+              <h2>Why you own them</h2>
+              <p className="fine">
+                Write down your reason, and what would prove you wrong. It is easier to decide now than when the price is
+                moving.
+              </p>
+              {data.holdings.map((h) => (
+                <Reason key={h.symbol} symbol={h.symbol} heading={<h3>{called(h.symbol)}</h3>} />
+              ))}
+            </section>
+          )}
         </>
       )}
       {on("trades") && (

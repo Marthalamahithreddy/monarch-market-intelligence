@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import pandas as pd
 import pytest
@@ -67,6 +67,14 @@ def test_old_prices_are_recognised(price_time, one_behind, two_behind):
 
 def test_a_monday_morning_price_from_friday_is_current():
     assert not market.is_behind(at(12), now=datetime(2026, 6, 15, 9, 0, tzinfo=market.NY))
+
+
+def test_after_a_holiday_no_backup_is_asked(monkeypatch):
+    """It was asked for every share on every page, until its 25 requests of the day were gone."""
+    eve = datetime(2026, 12, 24, 13, 0, tzinfo=market.NY).timestamp()
+    sunday = datetime(2026, 12, 27, 10, 0, tzinfo=market.NY)
+    assert not market.is_behind(eve, now=sunday)
+    assert market.is_behind(eve, now=sunday + timedelta(days=2)) and not market.is_behind(eve, closes=2, now=sunday)
 
 
 OLD = {"name": "Acme", "price": 50.0, "price_time": at(1), "change_pct": 1.0, "pe": 20.0, "market_cap": 5e9}

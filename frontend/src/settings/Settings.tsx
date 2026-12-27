@@ -13,6 +13,7 @@ import { ReminderSettings } from "./ReminderSettings";
 import { SecSettings } from "./SecSettings";
 import { Setting } from "./Setting";
 import { SpaceSettings } from "./SpaceSettings";
+import { TerminalSettings } from "./TerminalSettings";
 import { UpdateSettings } from "./UpdateSettings";
 
 export function Settings() {
@@ -23,9 +24,19 @@ export function Settings() {
   const { state } = useLocation();
   useEffect(() => {
     if (!state?.part) return;
-    // After the app has moved a newly opened page to its top.
-    const frame = requestAnimationFrame(() => document.querySelector(`[data-part="${state.part}"]`)?.scrollIntoView());
-    return () => cancelAnimationFrame(frame);
+    // The parts above load at different times and push it down, so follow it until it rests or the reader moves.
+    const show = () => document.querySelector(`[data-part="${state.part}"]`)?.scrollIntoView({ behavior: "instant" });
+    const grown = new ResizeObserver(show); // also runs once now, after the app has moved a new page to its top
+    grown.observe(document.getElementById("main")!);
+    const stop = () => grown.disconnect();
+    const timer = setTimeout(stop, 3000);
+    const moves = ["wheel", "touchmove", "keydown", "pointerdown"] as const;
+    for (const kind of moves) addEventListener(kind, stop, { passive: true });
+    return () => {
+      stop();
+      clearTimeout(timer);
+      for (const kind of moves) removeEventListener(kind, stop);
+    };
   }, [state]);
   // Whoever comes from the setup note came for this one.
   const first = !SITE && state?.part === "SEC filings" ? <SecSettings /> : null;
@@ -50,6 +61,7 @@ export function Settings() {
       {!SITE && <BackupSettings />}
       {!SITE && <SpaceSettings />}
       {!SITE && <UpdateSettings />}
+      {!SITE && <TerminalSettings />}
       {!SITE && <PrivacySettings />}
       <section>
         <Setting title="Reset every setting" hint={SITE ? "Your saved themes stay." : "Your saved themes, watchlist, portfolio and reminders stay."}>

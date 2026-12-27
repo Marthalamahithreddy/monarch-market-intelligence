@@ -738,6 +738,19 @@ def cost_left(symbol: str, grouped: dict[str, list[dict]], until: str = "9999") 
     return cost
 
 
+def average_cost(symbol: str) -> float | None:
+    """What one of today's shares cost on average, over every account. None for a stock the user does not own."""
+    grouped: dict[str, list[dict]] = {}
+    for t in _in_order(saved()):
+        grouped.setdefault(t["symbol"], []).append(t)
+    trades = grouped.get(symbol)
+    if not trades:
+        return None
+    splits = _history(symbol, date.fromisoformat(trades[0]["day"]))["splits"]
+    shares = running([in_todays_shares(t, splits) for t in trades])[-1]
+    return float(cost_left(symbol, grouped) / shares) if shares > 0 else None
+
+
 def _one(
     symbol: str,
     trades: list[dict],
@@ -807,13 +820,14 @@ def _one(
     value = shares * quote["price"]
     gain = value + sum(a for _, a in flows)
     change = quote["change_pct"]
-    day_change = 0.0
+    day_change, day_base = 0.0, None
+    today = market.price_day(quote["price_time"]).date()
     if change is not None:
         # Shares bought today only moved from the price paid for them.
-        today = market.price_day(quote["price_time"]).date()
         earlier = held[held.index < pd.Timestamp(today)]
         start = (float(earlier.iloc[-1]) if len(earlier) else 0.0) * quote["price"] / (1 + change / 100)
         day_change = value - start + sum(a for d, a in flows if d >= today)
+        day_base = start - sum(a for d, a in flows if d >= today and a < 0)
     return {
         "row": {
             "symbol": symbol,
@@ -831,7 +845,9 @@ def _one(
             "gain": gain,
             "gain_pct": 100 * gain / spent if spent else None,
         },
+        "day": today,  # of the price
         "day_change": day_change,
+        "day_base": day_base,  # the money that change was made on. None when the change is not known
         "flows": flows,
         "paid": payments,
         "daily": held * close,
@@ -923,6 +939,66 @@ def overview(found: dict[str, dict | None], cash: float = 0.0) -> dict:
     }
 
 
+# --- The last trading day --------------------------------------------------------------------------
+
+
+def last_day(*several: dict[str, dict | None]) -> date:
+    """The newest day with prices of shares. Crypto also trades at weekends, so it only decides without shares."""
+    held = [(kind(s), f["day"]) for x in several for s, f in x.items() if f and (f["row"]["shares"] or f["day_base"])]
+    return max([day for sort, day in held if sort == "share"] or [day for _, day in held] or [date.min])
+
+
+def moved(one: dict, day: date) -> bool:
+    """Whether its change is from that day. The price of a mutual fund only comes in the evening."""
+    return one["day_base"] is not None and one["day"] >= day
+
+
+def day_change(found: dict[str, dict | None], day: date) -> float:
+    return sum(f["day_change"] for f in found.values() if f and moved(f, day))
+
+
+def _fund_that_day(against: str, day: date) -> dict | None:
+    fund, name = AGAINST[against]
+    try:
+        quote = watchlist.latest_quote(fund)
+        if quote["change_pct"] is None or market.price_day(quote["price_time"]).date() != day:
+            return None
+        paid = market.daily(fund, 5, False)["Dividends"].get(pd.Timestamp(day), 0.0)
+        return {"name": name, "pct": quote["change_pct"] + paid * (100 + quote["change_pct"]) / quote["price"]}
+    except Exception:
+        log.warning("No index to compare the day with", exc_info=True)
+        return None
+
+
+def last_move(found: dict[str, dict | None], against: str) -> dict | None:
+    """What each holding gained or lost on the last trading day, the largest first, next to the index."""
+    day = last_day(found)
+    owned = [f for f in found.values() if f and (f["row"]["shares"] or f["day_base"])]
+    counted = [f for f in owned if moved(f, day) and f["day_base"]]
+    if not counted:
+        return None
+    base, change = sum(f["day_base"] for f in counted), day_change(found, day)
+    rows = [
+        {
+            "symbol": f["row"]["symbol"],
+            "name": f["row"]["name"],
+            "change": f["day_change"],
+            "pct": 100 * f["day_change"] / f["day_base"],
+            "day": f["day"].isoformat(),
+        }
+        for f in sorted(counted, key=lambda f: -abs(f["day_change"]))
+    ]
+    return {
+        "day": day.isoformat(),
+        "now": day == datetime.now(market.NY).date(),
+        "change": change,
+        "pct": 100 * change / base,
+        "market": _fund_that_day(against, day),
+        "rows": rows,
+        "late": [called(f["row"]["symbol"]) for f in owned if not moved(f, day)],
+    }
+
+
 def restate(flows: list[tuple[date, float]], worth: inflation.Price) -> list[tuple[date, float]]:
     return [(day, amount * worth(day)) for day, amount in flows]
 
@@ -945,7 +1021,7 @@ def view(trades: list[dict] | None = None, against: str = "sp500", real: bool = 
     """`real` gives every gain in today's money. `inflation` then says what was taken off, and is null otherwise."""
     trades = _in_order(saved()) if trades is None else trades
     out = {"trades": trades[::-1], "holdings": [], "sold": [], "sectors": [], "curve": [], "notes": []}
-    out |= {"total": None, "market": None, "inflation": None}
+    out |= {"total": None, "market": None, "today": None, "inflation": None}
     if not trades:
         return out
     today = datetime.now(market.NY).date()
@@ -966,12 +1042,13 @@ def view(trades: list[dict] | None = None, against: str = "sp500", real: bool = 
     value = sum(r["value"] for r in out["holdings"])
     out["total"] = {
         "value": value,
-        "day_change": sum(f["day_change"] for f in found.values()),
+        "day_change": day_change(found, last_day(found)),
         "gain": value + sum(a for _, a in flows),
         "dividends": sum(r["dividends"] for r in [*out["holdings"], *out["sold"]]),
         "yearly": yearly_return(flows, value, today),
         "since": trades[0]["day"],
     }
+    out["today"] = last_move(found, against)
     if worth:
         out["inflation"] = {
             "rose": 100 * (worth(date.fromisoformat(trades[0]["day"])) - 1),

@@ -16,7 +16,7 @@ type State = {
   notify: boolean;
   canNotify: boolean;
   /** Runs a change, then reloads. Resolves to a message if it failed. */
-  change: (path: string, method: "PUT" | "DELETE", body?: object) => Promise<string | null>;
+  change: (path: string, method: "POST" | "PUT" | "DELETE", body?: object) => Promise<string | null>;
   reload: () => Promise<void>;
   setNotify: (on: boolean) => Promise<string | null>;
 };

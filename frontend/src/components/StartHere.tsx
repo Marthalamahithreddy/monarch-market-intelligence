@@ -23,6 +23,7 @@ const HOLDS = {
   buying: [["Where should new money go?", "How to split new money to come closer to the mix you want, without selling."]],
   selling: [
     ["Sell check", "Your gain, how long you held the shares and the dates coming up, before you sell."],
+    ["Did selling help?", "What the shares you sold did afterwards, next to the money you got."],
     ["Why you own them", "Your own reason for each stock, and what would prove you wrong."],
   ],
   trades: [

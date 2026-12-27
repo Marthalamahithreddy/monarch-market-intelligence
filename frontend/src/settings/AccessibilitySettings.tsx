@@ -19,6 +19,12 @@ export function AccessibilitySettings() {
         on={preferences.motion === "none"}
         onChange={(on) => update({ motion: on ? "none" : "system" })}
       />
+      <Switch
+        title="Keyboard shortcuts"
+        hint="Press ? on any page to see them. Turn them off if you dictate text, or press keys by accident. The search shortcut always works."
+        on={preferences.keys === "on"}
+        onChange={(on) => update({ keys: on ? "on" : "off" })}
+      />
       <Choose
         of="data"
         title="Colours for falls and rises"

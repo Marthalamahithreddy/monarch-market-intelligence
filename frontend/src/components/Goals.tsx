@@ -1,13 +1,13 @@
 import { useMemo, useState } from "react";
 import { type Goal, type Goals as Data, request, useApi } from "../lib/api";
-import { day, monthName, span } from "../lib/format";
+import { day, monthName, number, span } from "../lib/format";
 import { Form } from "./Accounts";
 import { Failed, Loading } from "./Bits";
 import { divided, FEW, parts, Standing, whole } from "./GoalCheck";
 import { Help } from "./Help";
 import { Lasting } from "./Lasting";
 import { LineChart, type Series } from "./LineChart";
-import { count, dollars } from "./Owned";
+import { dollars } from "./Owned";
 
 const MONTHS = Array.from({ length: 12 }, (_, i) => new Date(2000, i, 15).toLocaleDateString("en-US", { month: "long" }));
 const YEARS = 40;
@@ -159,7 +159,7 @@ function Outcome({ goal, data }: { goal: Goal; data: Data }) {
       <p className="prose">
         MMI took what you have, {whole(goal.have!)}
         {goal.monthly > 0 && `, and ${dollars(goal.monthly)} a month`}, with {divided(goal)}, through the {goal.months === 1 ? "month" : goal.months === 12 ? "year" : span(goal.months)} after each of{" "}
-        {count(r.starts)} months since {monthName(data.first)}.
+        {number(r.starts, 0)} months since {monthName(data.first)}.
         {goal.fee > 0 && ` Fund fees took ${goal.fee}% a year.`}
         {goal.tax > 0 && ` At the end, ${goal.tax}% of the gain went to tax.`}
         {Math.round(goal.amount) > Math.round(goal.set) &&

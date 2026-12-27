@@ -21,6 +21,7 @@ from . import (
     monthly,
     notices,
     portfolio,
+    practice,
     pricealerts,
     rules,
     signs,
@@ -244,6 +245,15 @@ def _rules() -> list[dict]:
         return []
 
 
+def _orders() -> list[dict]:
+    """Practice orders that had to wait, and have now traded or ended."""
+    try:
+        return practice.messages(_since())
+    except Exception:
+        log.warning("The practice orders could not be checked", exc_info=True)
+        return []
+
+
 def _month() -> list[dict]:
     """The message about the month that ended. Only listed in the app, unless the user wants it sent too."""
     try:
@@ -289,7 +299,7 @@ def pending() -> list[dict]:
                     "covered": f["id"] in covered,
                 }
             )
-    return out + _results() + _insider_buys(everyone, since) + _prices() + _rules() + _month()
+    return out + _results() + _insider_buys(everyone, since) + _prices() + _orders() + _rules() + _month()
 
 
 def run() -> dict[str, str]:

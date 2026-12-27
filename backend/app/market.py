@@ -236,14 +236,11 @@ def is_quiet_since(path: Path) -> bool:
 
 
 def last_close_time(now: datetime) -> datetime:
-    """The last weekday 16:30 New York time before `now`, when daily prices should be final.
-
-    Exchange holidays are not modelled: the only cost is one unnecessary download.
-    """
+    """16:30 New York time on the last trading day before `now`, when daily prices should be final."""
     close = now.astimezone(NY).replace(hour=16, minute=30, second=0, microsecond=0)
     if close > now:
         close -= timedelta(days=1)
-    while close.weekday() >= 5:
+    while not is_trading_day(close.date()):
         close -= timedelta(days=1)
     return close
 
@@ -418,8 +415,8 @@ def price_day(price_time: float) -> datetime:
 def is_behind(price_time: float | None, closes: int = 1, now: datetime | None = None) -> bool:
     """Whether a price is from before the last market close, or before an earlier one.
 
-    Exchange holidays are not modelled, so one close behind can be normal. Two cannot, outside of
-    two holidays in a row.
+    One close behind can be normal: a mutual fund's price comes in the evening, and the exchange can close on a day
+    that nobody planned. Two cannot.
     """
     if not price_time:
         return True
@@ -600,6 +597,26 @@ def days_to_draw(close: pd.Series, keep: Iterable[pd.Timestamp] = ()) -> pd.Date
         return close.index
     lowest = close.groupby(close.index.to_period("W")).idxmin()
     return pd.DatetimeIndex(sorted({close.index[0], *lowest, close.idxmax(), close.index[-1], *keep}))
+
+
+def traded(bars: pd.DataFrame, symbol: str) -> pd.Series | None:
+    """How many shares changed hands on each finished day. None for a mutual fund, gold or a coin, which have no such
+    number. Later splits are counted back, as in the prices."""
+    if "Volume" not in bars or not US_SYMBOL.fullmatch(symbol):
+        return None
+    # Half an hour more, because a copy from just before the close may still be in use.
+    done = bars["Volume"][bars.index <= pd.Timestamp(last_session(datetime.now(NY) - timedelta(minutes=45)))]
+    done = done[done > 0]
+    return done if len(done) else None
+
+
+def with_volume(points: list[dict], volume: pd.Series | None) -> list[dict]:
+    """Where one point stands for a week, it gets that week's usual day, so that bars of both kinds can be compared."""
+    if volume is None:
+        return points
+    days = pd.DatetimeIndex([p["date"] for p in points])
+    a_day = volume.groupby(days.searchsorted(volume.index)).mean()
+    return [p | {"volume": round(a_day[i]) if i in a_day.index else None} for i, p in enumerate(points)]
 
 
 def with_drops(close: pd.Series) -> list[dict]:
@@ -787,6 +804,11 @@ def browse(text: str, limit: int) -> dict:
     return {"items": df.head(limit)[["symbol", "name"]].to_dict("records"), "more": len(df) > limit}
 
 
+def _letters(name: str) -> str:
+    """Without the marks inside a name, which few people type."""
+    return " ".join(re.sub(r"[^\w]+", " ", re.sub(r"['\u2019.]", "", name)).split())
+
+
 def search(text: str, limit: int = 8) -> list[dict]:
     """Exact ticker first, then ticker prefix, then name; bigger companies first within each."""
     text = text.strip().lower()
@@ -803,6 +825,9 @@ def search(text: str, limit: int = 8) -> list[dict]:
         rank[name.str.startswith(text)] = 2
     rank[symbol.str.startswith(text)] = 1
     rank[symbol == text] = 0
+    plain = _letters(text)
+    if len(plain) >= 3 and (rank == 9).all():  # coca cola, for Coca-Cola, and mcdonalds, for McDonald's
+        rank[name.map(_letters).str.contains(plain, regex=False)] = 3
     found = df.assign(rank=rank)[rank < 9]
     caps = _sizes()
     # Known funds come after every company with a value, and before everything else.

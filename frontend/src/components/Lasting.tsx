@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { type Goals, type Lasting as Data, useApi } from "../lib/api";
-import { monthName, percent, span } from "../lib/format";
+import { monthName, number, percent, span } from "../lib/format";
 import { Failed, Loading } from "./Bits";
 import { divided, FEW, parts, starts, whole } from "./GoalCheck";
 import { Help } from "./Help";
 import { LineChart, type Series } from "./LineChart";
-import { count, dollars } from "./Owned";
+import { dollars } from "./Owned";
 
 const KEY = "mmi-lasting"; // kept in this browser only
 const YEARS = 40;
@@ -56,7 +56,7 @@ function Outcome({ data }: { data: Data }) {
       </p>
       <p className="prose">
         MMI took {whole(data.now)}, with {divided(data)}, and {dollars(data.taken)} a month out of it, through the{" "}
-        {years === 1 ? "year" : `${years} years`} after each of {count(data.starts)} months since {monthName(data.first)}. That is{" "}
+        {years === 1 ? "year" : `${years} years`} after each of {number(data.starts, 0)} months since {monthName(data.first)}. That is{" "}
         {percent(data.rate, 1)} of the money in the first year.
         {data.tax > 0 && ` ${dollars(data.spending)} of it is yours after ${data.tax}% tax.`}
         {data.fee > 0 && ` Fund fees took another ${data.fee}% a year.`}

@@ -7,7 +7,7 @@ const SENT: [string, string][] = [
   ["Wikipedia, GitHub and Nasdaq", "Requests for the lists of US companies and funds. Nothing about you."],
   ["GitHub, once a day", "A request for the number of the newest MMI, unless you turn it off under Updates. If you press Update, the new version is downloaded from there. Nothing about you."],
   ["Alpha Vantage", "Only if you added its key: the key, and a ticker when Yahoo's price is late."],
-  ["Telegram or your email provider", "Only if you set up alerts: the messages. They name companies you follow or own, conditions and prices you set, and what your practice rules say. If you also turn on sending your month, they hold what you gained, what it is worth and how your goals stand."],
+  ["Telegram or your email provider", "Only if you set up alerts: the messages. They name companies you follow or own, conditions and prices you set, and what your practice rules say and practice orders did. If you also turn on sending your month, they hold what you gained, what it is worth and how your goals stand."],
 ];
 
 /** Whoever adds a source of data adds it here. */

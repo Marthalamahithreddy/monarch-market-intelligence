@@ -216,7 +216,7 @@ def _fed_message(now: datetime) -> list[dict]:
     sure = "decides" if found["confirmed"] else "is expected to decide"
     text = f"The US central bank, the Fed, {sure} on interest rates on {_say(day)}."
     if last and last["action"] and not found["missing"]:
-        text += f" Its rate is now {last['low']:g}–{last['high']:g}%."
+        text += f" Its rate is now {last['low']:g}-{last['high']:g}%."
     title = f"Fed decision {'on' if found['confirmed'] else 'expected'} {day:%b} {day.day}"
     return [{"id": f"fed {day}", "title": title, "text": f"{text}\n{found['calendar']}"}]
 

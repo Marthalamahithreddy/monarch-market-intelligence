@@ -7,7 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 from test_portfolio import bars, trade, world  # noqa: F401
 
-from app import accounts, backup, journal, market, portfolio, selling
+from app import accounts, backup, journal, market, portfolio, selling, watchlist
 from app.main import app
 
 client = TestClient(app)
@@ -253,3 +253,18 @@ def test_removing_a_stock_leaves_the_others_and_other_accounts(two):
         assert answer.status_code == 422 and "Everything together" in answer.json()["detail"]
     assert client.delete("/api/portfolio/stocks/AAA").status_code == 204
     assert [t["symbol"] for t in portfolio.saved()] == ["BBB"] and portfolio.moves() == []
+
+
+def test_the_last_day_is_the_same_for_every_account(world, two, monkeypatch):  # noqa: F811
+    """Bitcoin alone in an account has a price from Sunday, and shares elsewhere one from Friday."""
+    plain = watchlist.latest_quote
+    later = {"BTC-USD": 2 * 86400, "BBB": -86400}
+    monkeypatch.setattr(
+        watchlist, "latest_quote", lambda s: plain(s) | {"price_time": plain(s)["price_time"] + later.get(s, 0)}
+    )
+    world["BTC-USD"] = bars(1000.0)
+    portfolio.add([trade(shares=10), trade("BBB", shares=5, price=50.0)], two[0])
+    portfolio.add([trade("BTC-USD", shares=1, price=1000.0)], two[1])
+    out = accounts.view("all")
+    assert [p["day_change"] for p in out["parts"]] == [pytest.approx(1000 - 1000 / 1.01)] * 2
+    assert out["total"]["day_change"] == pytest.approx(2 * (1000 - 1000 / 1.01)) and out["today"]["late"] == ["BBB"]

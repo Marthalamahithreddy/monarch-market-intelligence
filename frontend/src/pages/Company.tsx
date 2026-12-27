@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
+import { useAlertWords } from "../components/AlertMark";
 import { Change, Failed, PriceAge } from "../components/Bits";
-import { LineChart, type Series } from "../components/LineChart";
+import { type Bars, LineChart, type Series } from "../components/LineChart";
 import { SectionBar } from "../components/SectionBar";
 import { Segments } from "../components/Segments";
 import { WatchButton } from "../components/WatchButton";
@@ -80,6 +81,26 @@ function marks(buys: Insiders["buys"], points: Price[]): Series["markers"] {
 /** Shorter in a low window, so that the whole chart shows without scrolling. */
 const PRICE_HEIGHT = "clamp(14rem, calc(100dvh - 24.5rem), 20rem)";
 
+/** The same with the strip for the shares traded. */
+const BOTH_HEIGHT = "clamp(15rem, calc(100dvh - 22rem), 23rem)";
+const shares = (v: number) => compact(v);
+const USUAL_DAYS = 250; // about a year
+
+/** What a day's trading says next to a usual day. The median, so that a few wild days do not count for much. */
+function Traded({ all }: { all: Price[] }) {
+  const at = all.findLastIndex((p) => p.volume);
+  const before = all.slice(Math.max(0, at - USUAL_DAYS), at).flatMap((p) => p.volume ?? []).sort((a, b) => a - b);
+  if (at < 0 || before.length < 60) return null;
+  const ratio = all[at].volume! / before[Math.floor(before.length / 2)];
+  const than =
+    ratio >= 1.95 ? `${number(ratio, 1)} times as many as on a usual day` : ratio > 1.1 ? `${percent((ratio - 1) * 100, 0)} more than on a usual day` : ratio >= 0.9 ? "about as many as on a usual day" : `${percent((1 - ratio) * 100, 0)} fewer than on a usual day`;
+  return (
+    <p className="dip">
+      On {day(all[at].date)}, {compact(all[at].volume!)} shares were traded, {than}. <Help id="volume" />
+    </p>
+  );
+}
+
 /** As tall as the two charts, so nothing below jumps when they arrive. */
 function PricesWaiting() {
   return (
@@ -111,7 +132,7 @@ function Prices({ symbol, buys, normal }: { symbol: string; buys?: Insiders["buy
     const moved = points.length ? (points.at(-1)!.value / base - 1) * 100 : null;
     return [[{ name: "Price", color: moved != null && moved < 0 ? "--down" : "--up", base, points }] as Series[], moved] as const;
   }, [minutes.data]);
-  const [price, drawdown, change, since] = useMemo(() => {
+  const [price, drawdown, change, since, bars] = useMemo(() => {
     const points = daysOf(shown ?? [], range);
     const [first, last] = [points[0], points.at(-1)];
     const change = first && last ? (last.close / first.close - 1) * 100 : null;
@@ -121,7 +142,12 @@ function Prices({ symbol, buys, normal }: { symbol: string; buys?: Insiders["buy
     ];
     if (buys) close[0].markers = marks(buys, points);
     const below: Series[] = [{ name: "Below peak", color: "--down", area: true, points: values("drawdown") }];
-    return [close, below, change, first?.date] as const;
+    const apart = first && last ? (Date.parse(last.date) - Date.parse(first.date)) / 864e5 / points.length : 0; // days
+    const weekly = apart > 3;
+    const traded: Bars | undefined = points.some((p) => p.volume)
+      ? { name: weekly ? "Shares traded a day" : "Shares traded", format: shares, points: points.map((p) => ({ date: p.date, value: p.volume ?? null })) }
+      : undefined;
+    return [close, below, change, first?.date, traded] as const;
   }, [shown, range, buys]);
   if (error) return <Failed message={error} retry={reload} />;
   if (!data) return <PricesWaiting />;
@@ -144,7 +170,7 @@ function Prices({ symbol, buys, normal }: { symbol: string; buys?: Insiders["buy
             )
           )}
         </p>
-        <Segments label="Time range" options={SHORT} names={FULL} value={range} onChange={setRange} />
+        <Segments label="Time range" options={SHORT} names={FULL} value={range} onChange={setRange} numbers />
       </div>
       {within ? (
         minutes.error ? (
@@ -160,7 +186,8 @@ function Prices({ symbol, buys, normal }: { symbol: string; buys?: Insiders["buy
         <div className="ghost-chart" aria-hidden="true" />
       ) : (
         <>
-          <LineChart label="Share price" series={price} format={money} height={PRICE_HEIGHT} />
+          <LineChart label="Share price" series={price} format={money} height={bars ? BOTH_HEIGHT : PRICE_HEIGHT} bars={bars} />
+          <Traded all={data} />
           <LineChart label={`Drop from its highest close ${range === "All years" ? "until then" : over}`} series={drawdown} format={drop} height={130} />
           <Dip of={LONG[range] ? longDip.data : normal} over={over} />
         </>
@@ -190,6 +217,7 @@ function YearRange({ price, low, high }: { price: number; low: number | null; hi
 export function Company() {
   const symbol = (useParams().symbol ?? "").toUpperCase();
   const { data, error, reload } = useApi<Profile>(`/company/${encodeURIComponent(symbol)}`);
+  const alertWords = useAlertWords(symbol);
   const { data: normal } = useApi<Normal>(data ? `/company/${symbol}/normal` : null);
   /** The company whose insiders were asked for over a longer time. */
   const [longerFor, setLongerFor] = useState<string | null>(null);
@@ -247,7 +275,7 @@ export function Company() {
       </header>
       <p className="actions">
         <WatchButton symbol={symbol} />
-        {data.currency === "USD" && <Link to={`/alerts?symbol=${symbol}`}>Set a price alert</Link>}
+        {data.currency === "USD" && <Link to={`/alerts?symbol=${symbol}`}>{alertWords ?? "Set a price alert"}</Link>}
         {!data.fund && <Link to={`/changes/${symbol}`}>See what changed in its reports</Link>}
         {!data.fund && <Link to={`/compare?tickers=${symbol}`}>Compare with others</Link>}
         <Link to={`/practice/test?symbol=${symbol}`}>Test a strategy on it</Link>

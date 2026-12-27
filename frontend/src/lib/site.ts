@@ -1,5 +1,6 @@
 /** Answers the app's requests from saved SEC data, so the public website needs no server. */
 import type { Compared, Dividends, Financials } from "./api";
+import { readPlain } from "./plain";
 
 type Profile = { symbol: string; name: string; exchange: "Nasdaq" | "NYSE"; sector: string };
 /** A company, with the figures of its latest annual report. Growth is null when the year before was a loss. */
@@ -18,7 +19,7 @@ function file<T>(name: string, missing = "This part did not load. Reload the pag
   if (!found) {
     found = fetch(`${import.meta.env.BASE_URL}site/${name}.json`).then((r) => {
       if (!r.ok) throw new Error(missing);
-      return r.json();
+      return r.text().then(readPlain);
     });
     found.catch(() => files.delete(name));
     files.set(name, found);
@@ -36,6 +37,12 @@ export async function siteRequest(path: string): Promise<unknown> {
   if (area === "company") {
     if (part === "changes" || part === "signs" || part === "insiders") return file(`${part}/${id}`, missing(id));
     return (await company(id))[part as keyof Saved];
+  }
+  if (area === "compare" && id === "similar") {
+    const all = await file<Listed[]>("companies");
+    const me = all.find((c) => c.symbol === part);
+    const apart = (c: Listed) => Math.abs(Math.log(c.sales / me!.sales));
+    return me ? all.filter((c) => c.sector === me.sector && c !== me).sort((a, b) => apart(a) - apart(b)).slice(0, 4) : [];
   }
   if (area === "compare") {
     return Promise.all(

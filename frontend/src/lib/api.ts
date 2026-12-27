@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { readPlain } from "./plain";
 
 /** True on the public website, which has no server: saved SEC data, and no prices. */
 export const SITE = import.meta.env.MODE === "site";
@@ -17,10 +18,27 @@ export type Row = {
   rsi14: number | null;
   rel_volume: number | null;
   from_high: number | null;
+  /** About the business, from its yearly reports. Growth and margins are in percent. */
+  sales_growth: number | null;
+  sales_growth_3y: number | null;
+  margin: number | null;
+  /** Years with a profit in a row, 10 at most */
+  profit_run: number | null;
+  cash_margin: number | null;
+  /** Debt in years of the cash that the business brings in */
+  debt_years: number | null;
   on_map: boolean;
 };
 /** `rows` are the S&P 500, `others` the rest of the US-listed companies worth over $50 million. */
-export type Market = { as_of: string; old?: boolean; market_open: boolean; rows: Row[]; others: Row[] };
+export type Market = {
+  as_of: string;
+  old?: boolean;
+  market_open: boolean;
+  rows: Row[];
+  others: Row[];
+  /** Whether the yearly figures of all companies are there. "contact" means that the SEC contact is missing. */
+  strength: { state: "ready" | "coming" | "failed" | "contact"; made: string | null };
+};
 export type Filters = {
   /** Missing from screens saved before v1.6, which were about the S&P 500. */
   scope?: "sp500" | "all" | "every";
@@ -220,7 +238,8 @@ export type Dollar = {
   years: { year: string; sales: number; costs: { name: string; cents: number }[]; left: number; other: number }[];
   why: "bank" | "missing" | null;
 };
-export type Price = { date: string; close: number; drawdown: number };
+/** `volume` is missing for what has no such number, such as a mutual fund, and null for a day that is not over. */
+export type Price = { date: string; close: number; drawdown: number; volume?: number | null };
 export type NewsItem = {
   id: string;
   kind: "reason" | "sign" | "report" | "filing" | "insider" | "move";
@@ -535,6 +554,57 @@ export type Compared = Partial<Profile> & {
   source?: "sec" | "yahoo";
   error: string | null;
 };
+type OverTime = { since: string; lines: Dated[]; results: Record<string, Grown> };
+type Dated = { date: string } & Record<string, number | string>;
+/** What $1,000 became, with dividends. `a_year` is null for a year or less. */
+export type Grown = { worth: number; gain: number; a_year: number | null; fall: number };
+export type ComparedPast = {
+  fund: string;
+  market: string;
+  now: Record<string, { yield: number | null; usual_pe: number | null }>;
+  /** Without past prices */
+  missing: string[];
+  /** Only those that every company was there for */
+  periods: Partial<Record<"year" | "1y" | "5y" | "10y" | "20y" | "all", OverTime>>;
+  years: ({ year: number } & Record<string, number | null>)[];
+  alike: { weeks: number; pairs: { a: string; b: string; same: number }[] } | null;
+  youngest: string | null;
+};
+type Moment = { week: number; move: number; part: number };
+/** Replay the past. Nothing that would name the company is here before the end. */
+export type ReplayRound = {
+  id: number;
+  week: number;
+  weeks: number;
+  before: number;
+  sector: string | null;
+  /** One a week, 100 at the start of the round */
+  prices: number[];
+  /** The percentage of the money that was in the stock, for each week played */
+  parts: number[];
+  worth: number[];
+  trades: { week: number; side: "buy" | "sell" }[];
+  interest: boolean;
+  reveal: {
+    symbol: string;
+    name: string;
+    start: string;
+    end: string;
+    dates: string[];
+    held: number[];
+    fund: number[];
+    market: string;
+    after: number | null;
+    best: Moment;
+    worst: Moment;
+  } | null;
+};
+type Scored = { yours: number; held: number; fund: number };
+export type Replayed = {
+  round: ReplayRound | null;
+  score: (Scored & { played: number; beat_held: number; beat_fund: number; last: (Scored & { symbol: string; start: string })[] }) | null;
+};
+export type ReplayBusiness = { id: number; week: number; pe: number | null; loss: boolean; growth: number | null; margin: number | null };
 export type Watchlist = {
   threshold: number;
   stocks: {
@@ -554,6 +624,10 @@ export type Watchlist = {
     fund?: boolean;
   }[];
   moves: { symbol: string; name: string; date: string; change_pct: number; close: number }[];
+  /** The user's own groups. A stock can be in several, or in none. */
+  groups: { id: number; name: string; symbols: string[] }[];
+  /** The prices waited for, by ticker, also of stocks that are not watched */
+  alerts: Record<string, string[]>;
 };
 export type Filing = { id: string; symbol: string; form: string; events: string[]; accepted: string; url: string };
 export type Reason = {
@@ -659,6 +733,8 @@ export type Thing = { id: number; account: number; kind: OwnKind; name: string; 
 export type Portfolio = Owned & {
   /** null when the gains are plain dollars */
   inflation: Inflation | null;
+  /** null while a price is missing, or when nothing is owned */
+  today: LastDay | null;
   accounts: Account[];
   scope: string;
   own: Thing[];
@@ -671,6 +747,16 @@ export type Portfolio = Owned & {
   moves: { id: number; symbol: string; day: string; shares: number; source: number; target: number }[];
   /** Each account shown, if there is more than one. null when a price is missing. */
   parts: { id: number; own: number; value: number | null; gain: number | null; day_change: number | null }[];
+};
+/** The last trading day. `late` names holdings without a price from that day. */
+export type LastDay = {
+  day: string;
+  now: boolean;
+  change: number;
+  pct: number;
+  market: { name: string; pct: number } | null;
+  rows: { symbol: string; name: string; change: number; pct: number; day: string }[];
+  late: string[];
 };
 export type Owned = {
   trades: Trade[];
@@ -738,6 +824,17 @@ export type Income = {
   failed: string[];
 } | null;
 export type SalePart = { shares: number; cost: number; value: number; gain: number };
+/** What was sold, and what it would be now. `fund` is null when there is nothing to compare with. */
+export type Sold = {
+  sales: { symbol: string; name: string; day: string; shares: number; got: number; kept: number; fund: number | null }[];
+  /** `rose` counts the sales after which the shares became worth more than the money. */
+  total: { got: number; kept: number; fund: number | null; rose: number } | null;
+  /** "an S&P 500 fund" */
+  fund: string | null;
+  /** Without a price now, and sold for a price that cannot be right */
+  no_price: string[];
+  odd_price: string[];
+};
 export type SellCheck = {
   symbol: string;
   name: string;
@@ -770,6 +867,11 @@ export type Order = {
   shares: number | null;
   dollars: number | null;
   limit_price: number | null;
+  /** A sale's stop loss. Its limit is then the target. */
+  stop_price: number | null;
+  /** What a purchase sets up once it is filled */
+  then_stop: number | null;
+  then_target: number | null;
   placed: string;
   status: "waiting" | "filled" | "cancelled" | "refused" | "ended";
   at: string | null;
@@ -820,6 +922,8 @@ export type Practice =
         cash: number;
         /** Cash that no waiting order needs. */
         free: number | null;
+        /** `coming` is what this month has earned so far, paid on `on`. `rate` is in percent a year. */
+        interest: { paid: number; coming: number | null; on: string; rate: number | null };
         waiting: Order[];
         failed: Order[];
       });
@@ -833,6 +937,8 @@ export type Ticket = Hours & {
   buy: number;
   sell: number;
   owned: number;
+  /** Shares that a waiting sale keeps */
+  kept: number;
   free: number;
 };
 /** A trade read from a file. `add` is a suggestion, and `why` says what to look at. */
@@ -993,7 +1099,7 @@ export async function request<T>(path: string, options: RequestInit = {}): Promi
     throw new Error("The app's server is not running. Start it, then reload this page.");
   }
   if (response.status === 204) return undefined as T;
-  const body = await response.json().catch(() => null);
+  const body = (await response.text().then(readPlain).catch(() => null)) as { detail?: unknown } | null;
   if (!response.ok) {
     const detail = typeof body?.detail === "string" ? body.detail : null;
     throw new Error(detail ?? "The data provider did not respond. Try again in a minute.");

@@ -5,6 +5,7 @@ import sqlite3
 from contextlib import closing
 from datetime import UTC, datetime
 
+from . import strength
 from .config import DATA
 from .screener import apply_filters
 
@@ -56,6 +57,8 @@ def refresh(rows: list[dict]) -> list[dict]:
     """Re-run every screen. The last change stays visible until the next one happens."""
     with closing(_connect()) as con, con:
         for screen in map(_as_dict, con.execute("SELECT * FROM screens").fetchall()):
+            if not strength.table() and set(screen["filters"].get("ranges") or {}) & set(strength.FIELDS):
+                continue  # without the figures every company would seem to have left
             now, before = apply_filters(rows, screen["filters"]), screen["matches"]
             if set(now) != set(before):
                 con.execute(

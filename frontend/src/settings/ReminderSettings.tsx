@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Failed } from "../components/Bits";
 import { type MonthMessage, type Reminders, request, useApi } from "../lib/api";
+import { hideIn } from "../lib/hide";
 import { Switch } from "./Setting";
 
 /** What the message says, so that nobody has to wait for the next month, or send it unseen. */
@@ -28,7 +29,7 @@ function LastMonth() {
         {shown.message && (
           <p className="notice lines last-month">
             <strong>{shown.message.title}</strong>
-            {`\n${shown.message.text}`}
+            {`\n${hideIn(shown.message.text)}`}
           </p>
         )}
       </div>

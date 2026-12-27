@@ -4,7 +4,21 @@ import type { Filters, Row } from "./api";
 export type Range = { min: number | null; max: number | null };
 type Step = Range & { label: string };
 export type Field = {
-  key: "market_cap" | "pe" | "change_pct" | "vs_sma50" | "vs_sma200" | "rsi14" | "rel_volume" | "from_high";
+  key:
+    | "market_cap"
+    | "pe"
+    | "change_pct"
+    | "vs_sma50"
+    | "vs_sma200"
+    | "rsi14"
+    | "rel_volume"
+    | "from_high"
+    | "sales_growth"
+    | "sales_growth_3y"
+    | "margin"
+    | "profit_run"
+    | "cash_margin"
+    | "debt_years";
   label: string;
   help: string;
   /** What stands before and after the number someone types. */
@@ -27,7 +41,8 @@ const AVERAGE = [
   step("20% or more above", 20, null),
 ];
 
-export const FIELDS: Field[] = [
+/** About the price. */
+export const PRICE: Field[] = [
   {
     key: "market_cap",
     label: "Company value",
@@ -145,6 +160,138 @@ export const FIELDS: Field[] = [
     ],
   },
 ];
+
+const GROWTH = [
+  step("Falling", null, 0),
+  step("0% to 5%", 0, 5),
+  step("5% to 10%", 5, 10),
+  step("Over 5%", 5, null),
+  step("Over 10%", 10, null),
+  step("Over 15%", 15, null),
+  step("Over 25%", 25, null),
+  step("Over 50%", 50, null),
+];
+const OF_SALES = [
+  step("Below $0", null, 0),
+  step("$0 to $5", 0, 5),
+  step("$5 to $10", 5, 10),
+  step("Over $5", 5, null),
+  step("Over $10", 10, null),
+  step("Over $20", 20, null),
+  step("Over $30", 30, null),
+];
+
+/** About the business, from its yearly reports to the SEC. */
+export const BUSINESS: Field[] = [
+  {
+    key: "sales_growth",
+    label: "Sales growth",
+    help: "Sales in the last full year against the year before. Buying another company counts too.",
+    after: "%",
+    scale: 1,
+    steps: GROWTH,
+  },
+  {
+    key: "sales_growth_3y",
+    label: "Growth over 3 years",
+    help: "How much sales grew a year, on average over the last three years. One good year counts less here.",
+    after: "%",
+    scale: 1,
+    steps: GROWTH,
+  },
+  {
+    key: "margin",
+    label: "Profit",
+    help: "What is left of each $100 of sales after all costs and tax, in the last full year.",
+    before: "$",
+    scale: 1,
+    steps: OF_SALES,
+  },
+  {
+    key: "profit_run",
+    label: "Years of profit",
+    help: "Years in a row with a profit, up to the last full one. It counts to 10. Newer companies have fewer.",
+    scale: 1,
+    steps: [step("None last year", null, 0), step("3 or more", 3, null), step("5 or more", 5, null), step("All of the last 10", 10, null)],
+  },
+  {
+    key: "cash_margin",
+    label: "Spare cash",
+    help: "Cash left of each $100 of sales after running the business and paying for buildings and machines. Banks and insurers have none here.",
+    before: "$",
+    scale: 1,
+    steps: OF_SALES,
+  },
+  {
+    key: "debt_years",
+    label: "Debt",
+    help: "Years of the cash its business brings in that it would take to pay back all debt. Banks and insurers have none here, nor do companies that bring in no cash.",
+    after: " years",
+    scale: 1,
+    steps: [
+      step("No debt", null, 0),
+      step("Under 1 year", null, 1),
+      step("Under 2 years", null, 2),
+      step("Under 3 years", null, 3),
+      step("3 to 5 years", 3, 5),
+      step("Over 5 years", 5, null),
+    ],
+  },
+];
+export const FIELDS = [...PRICE, ...BUSINESS];
+
+/** Whether a filter about the business is on. */
+export const aboutBusiness = ({ ranges }: Filters) => BUSINESS.some((f) => f.key in ranges);
+
+type List = { name: string; means: string; ranges: Filters["ranges"] };
+/** Good places to start looking. Every one is made of the filters above, so each can be changed afterwards. */
+export const LISTS: List[] = [
+  {
+    name: "Steady earners",
+    means: "A profit in each of the last 10 years, at least $10 of it from each $100 of sales, and little debt.",
+    ranges: { profit_run: { min: 10, max: null }, margin: { min: 10, max: null }, debt_years: { min: null, max: 2 } },
+  },
+  {
+    name: "Growing and profitable",
+    means: "Sales grew by 15% or more a year for three years and also last year, with a profit and spare cash of $10 or more from each $100.",
+    ranges: {
+      sales_growth_3y: { min: 15, max: null },
+      sales_growth: { min: 15, max: null },
+      margin: { min: 10, max: null },
+      cash_margin: { min: 10, max: null },
+    },
+  },
+  {
+    name: "Profit without debt",
+    means: "No debt, and a profit and spare cash of $5 or more from each $100 of sales, for at least five years of profit in a row.",
+    ranges: {
+      debt_years: { min: null, max: 0 },
+      margin: { min: 5, max: null },
+      cash_margin: { min: 5, max: null },
+      profit_run: { min: 5, max: null },
+    },
+  },
+  {
+    name: "Low price for steady profit",
+    means: "A price of 15 times the profit or less, with a profit in each of the last 10 years and debt that is not high.",
+    ranges: { pe: { min: null, max: 15 }, profit_run: { min: 10, max: null }, debt_years: { min: null, max: 3 } },
+  },
+  {
+    name: "Strong, but far below its high",
+    means: "A profit in each of the last 10 years and growing sales, but the price is 30% or more under its high of the past year.",
+    ranges: { from_high: { min: null, max: -30 }, profit_run: { min: 10, max: null }, sales_growth: { min: 5, max: null } },
+  },
+];
+
+const sameRanges = (a: Filters["ranges"], b: Filters["ranges"]) => {
+  const keys = Object.keys(a);
+  return (
+    keys.length === Object.keys(b).length &&
+    keys.every((k) => k in b && (a[k].min ?? null) === (b[k].min ?? null) && (a[k].max ?? null) === (b[k].max ?? null))
+  );
+};
+/** The ready-made list that the filters are, whatever the sector. */
+export const listOf = (filters: Filters) => LISTS.find((l) => sameRanges(l.ranges, filters.ranges));
 
 export const sameRange = (a: Range, b: Range) => a.min === b.min && a.max === b.max;
 const EMPTY: Range = { min: null, max: null };

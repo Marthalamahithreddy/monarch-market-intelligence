@@ -4,28 +4,15 @@ import os
 import re
 import sys
 import unicodedata
-from collections.abc import Mapping
 from pathlib import Path
 
 from dotenv import load_dotenv
 
+from versions import data_folder
+
 ROOT = Path(__file__).resolve().parents[2]
 # The folder the user downloaded. An update runs from a folder inside it, and uses the same settings and data.
 HOME = Path(os.environ.get("MMI_HOME") or ROOT)
-
-
-def data_folder(root: Path, home: Path, platform: str, env: Mapping[str, str]) -> Path:
-    """Where trades and notes are kept: outside a downloaded copy, so that a newer one can replace it."""
-    if env.get("MMI_DATA"):
-        return Path(env["MMI_DATA"])
-    if (root / "data").is_dir() or (root / ".git").exists():
-        return root / "data"
-    if platform == "darwin":
-        return home / "Library" / "Application Support" / "MMI"
-    if platform == "win32":
-        return Path(env.get("LOCALAPPDATA") or home / "AppData" / "Local") / "MMI"
-    return Path(env.get("XDG_DATA_HOME") or home / ".local" / "share") / "mmi"
-
 
 DATA = data_folder(HOME, Path.home(), sys.platform, os.environ)
 DATA.mkdir(parents=True, exist_ok=True)
