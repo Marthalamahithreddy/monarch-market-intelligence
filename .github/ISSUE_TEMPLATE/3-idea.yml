@@ -1,0 +1,18 @@
+name: An idea
+description: Something MMI could do, or do more simply.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What are you trying to find out or do?
+      description: The question behind the idea helps more than the button you have in mind.
+    validations:
+      required: true
+  - type: textarea
+    id: now
+    attributes:
+      label: How do you do it today?
+  - type: markdown
+    attributes:
+      value: MMI stays free, private and on your own computer. It will not place real orders, cover options, or give advice.

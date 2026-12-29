@@ -1,0 +1,28 @@
+name: A number is wrong
+description: A price, an account, a dividend or a date differs from its source.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Everyone can read this. If it is about your own portfolio, use made-up amounts that show the same mistake.
+  - type: input
+    id: company
+    attributes:
+      label: Company or fund
+      placeholder: KO
+    validations:
+      required: true
+  - type: textarea
+    id: numbers
+    attributes:
+      label: What MMI shows, and what it should be
+      description: Name the page, the line and the year or day.
+    validations:
+      required: true
+  - type: input
+    id: source
+    attributes:
+      label: Where the right number stands
+      description: A link to the SEC filing or the company's own page is best.
+    validations:
+      required: true

@@ -1,0 +1,32 @@
+name: Something does not work
+description: MMI does not start, shows an error, or does something you did not expect.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Everyone can read this. Leave out your trades, account numbers, keys and email address, also in pictures. **Hide amounts** on the Portfolio page helps.
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened, and what did you expect?
+      description: Name the page and what you pressed. A picture helps.
+    validations:
+      required: true
+  - type: dropdown
+    id: system
+    attributes:
+      label: Your computer
+      options: [Mac, Windows, Linux, "Phone or tablet (the website)"]
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version of MMI
+      description: In Settings, under Updates.
+      placeholder: 2.3.0
+  - type: textarea
+    id: doctor
+    attributes:
+      label: What `mmi doctor` says
+      description: Only if you have set up the terminal command. Take your name out of the folders first.

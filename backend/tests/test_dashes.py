@@ -18,8 +18,10 @@ def test_the_pages_have_no_long_dash_of_their_own():
     ]
     files += [
         ROOT / "frontend/index.html",
-        ROOT / "README.md",
-        ROOT / "CHANGELOG.md",
+        *ROOT.glob("*.md"),
+        *(ROOT / "docs").glob("*.md"),
+        *(ROOT / ".github").glob("**/*.md"),
+        *(ROOT / ".github").glob("**/*.yml"),
         *(ROOT / "frontend/site-data").glob("*.html"),
     ]
     assert len(files) > 100

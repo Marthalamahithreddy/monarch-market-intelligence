@@ -2,6 +2,7 @@
 
 import json
 import re
+from pathlib import Path
 
 import pytest
 
@@ -73,6 +74,24 @@ def test_the_lists_of_limits_stay_short():
     assert 0 < len(re.findall(r'^ +"', guide, re.M)) <= 6
 
 
-def test_every_picture_in_the_readme_is_there_and_used():
-    used = set(re.findall(r"\(docs/([^)]+\.png)\)", (ROOT / "README.md").read_text()))
-    assert used == {p.name for p in (ROOT / "docs").glob("*.png")}
+PAGES = [*ROOT.glob("*.md"), *(ROOT / "docs").glob("*.md")]
+
+
+def linked(page: Path) -> list[tuple[Path, str]]:
+    """The files and headings of this project that a page links to."""
+    found = re.findall(r"\]\((?!https?:)([^)#]*)#?([^)]*)\)", page.read_text("utf-8"))
+    return [((page.parent / file).resolve() if file else page, heading) for file, heading in found]
+
+
+def test_every_picture_is_there_and_used():
+    used = {file for page in PAGES for file, _ in linked(page) if file.suffix == ".png"}
+    assert used == set((ROOT / "docs").resolve().glob("*.png"))
+
+
+@pytest.mark.parametrize("page", PAGES, ids=lambda p: p.name)
+def test_no_link_between_the_pages_is_broken(page):
+    for file, heading in linked(page):
+        assert file.exists(), file
+        if heading:
+            titles = re.findall(r"^#+ (.+)$", file.read_text("utf-8"), re.M)
+            assert heading in {re.sub(r"[^\w -]", "", t.lower()).replace(" ", "-") for t in titles}, heading
