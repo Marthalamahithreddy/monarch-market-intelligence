@@ -26,11 +26,14 @@ export function TestKinds({ kind }: { kind: "rule" | "mix" }) {
 /** The top of each part of the Practice page: own trades, practised rules, testing a rule, and replaying the past. */
 export function PracticeHead({ part, help, children }: { part: Part; help?: string; children: ReactNode }) {
   const asking = useRulesWaiting();
+  const money = <span className="sure not">pretend money</span>;
   return (
     <header className="page-head">
       <div className="chart-head">
         <h1>
-          Practice {part !== "test" && <span className="sure not">pretend money</span>} <Help id={help ?? PARTS[part].help} />
+          Practice {part !== "test" && money} <Help id={help ?? PARTS[part].help} />
+          {/* A test uses no money at all. The room is kept, so that the parts beside it stay in one place. */}
+          {part === "test" && <span style={{ visibility: "hidden" }}>{money}</span>}
         </h1>
         <nav className="segments" aria-label="Practice" data-numbers style={{ "--n": 4, "--i": Object.keys(PARTS).indexOf(part) } as CSSProperties}>
           {Object.entries(PARTS).map(([key, { to, name }]) => (

@@ -2938,6 +2938,41 @@ button.help:is(:hover, [aria-expanded="true"]) {
 .views {
   max-width: 50rem;
 }
+/* Eight words of very different length: each part is as wide as its word needs. */
+@media (min-width: 52.01rem) {
+  .segments.views {
+    grid-template-columns: repeat(var(--n), auto);
+  }
+  .segments.views a {
+    padding-inline: var(--s1);
+  }
+  .segments.views::before {
+    display: none;
+  }
+  .segments.views [aria-current="page"] {
+    border-radius: max(0px, var(--r3) - 3px);
+    background: var(--thumb);
+    box-shadow: var(--near);
+  }
+  /* The thumb still slides, where the browser can tell it where the choice is. */
+  @supports (anchor-name: --view) and (width: anchor-size(width)) {
+    .segments.views::before {
+      display: block;
+      position-anchor: --view;
+      inset: 3px auto 3px anchor(left);
+      width: anchor-size(width);
+      transform: none;
+      transition:
+        left 0.26s var(--out),
+        width 0.26s var(--out);
+    }
+    .segments.views [aria-current="page"] {
+      anchor-name: --view;
+      background: none;
+      box-shadow: none;
+    }
+  }
+}
 .holds {
   max-width: 44rem;
   margin: var(--s3) 0 0;
