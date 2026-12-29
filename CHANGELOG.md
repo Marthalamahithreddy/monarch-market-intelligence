@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## v2.3.0
+
+This version makes MMI easier to install and to open: one line on a Mac, its own icon, and no window to keep open. Every page also has a calmer, tidier look. If you have an older version, the last lines below say what to do.
 
 - **Install it on a Mac with one line:** paste it in Terminal, and MMI is set up and open a few minutes later, without a security warning or a password. The line is on the website and in the README. The download still works too: press Open Anyway once, as before.
 - **No folder to keep on a Mac:** MMI now puts itself in its own place in your Library, so you can delete what you downloaded. If you install a newer version and it does not start, the one you had comes back. Your trades and your keys stay.
