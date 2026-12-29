@@ -218,6 +218,29 @@ export type Financials = {
   /** Null without debt or without figures for it. The website's figures saved before v2.4 lack it. */
   debt_due?: DebtDue | null;
 };
+/** How the newest annual report splits its sales. */
+export type SalesParts = {
+  symbol: string;
+  /** Null without a US annual report. */
+  report: {
+    until: string | null;
+    now: number | null;
+    before: number | null;
+    splits: Partial<Record<"products" | "parts" | "regions", SalesPart[]>>;
+    /** Whether there were yearly sales to check it against. */
+    checked: boolean;
+    url: string;
+  } | null;
+};
+export type SalesPart = {
+  name: string;
+  now: number | null;
+  before: number | null;
+  /** Two letters, for a region that is one country */
+  country?: string;
+  /** Not a part, but what is taken off or added so that it all fits */
+  correction?: boolean;
+};
 export type DebtDue = {
   /** From the newest balance sheet that gives it. */
   now: {

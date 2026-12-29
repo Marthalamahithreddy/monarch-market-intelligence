@@ -34,6 +34,8 @@ What you see after you press a name.
 
 ![Nvidia's financials, each number linked to its SEC filing](mmi-financials.png)
 
+**Where the sales come from.** How much a company sells with each product, part of its business and region, this year and the year before, from its newest annual report. One sentence names the largest part and the one behind most of the growth. A split is only shown if it adds up to all sales in both years.
+
 **When the debt is due.** What the company must pay back within a year, next to its cash and a year of free cash flow, from its newest report. Bars show its long-term debt by year, and what the report gives no year for has a row of its own.
 
 **Is that normal?** Under the headline numbers, the company page says whether they are usual. The price to earnings is set against the company's own past five years and against similar companies, the day's move against how far the price usually goes, and the company's value against the rest of the S&P 500.

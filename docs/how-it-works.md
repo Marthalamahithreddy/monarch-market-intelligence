@@ -20,7 +20,7 @@ flowchart LR
     SC[screener.py + strength.py]
     ST[strategy.py + many.py + blend.py]
     WL[watchlist.py + events.py]
-    CH[changes.py + reading.py + footnotes.py]
+    CH[changes.py + reading.py + footnotes.py + breakdown.py]
     IN[insiders.py]
     SG[signs.py + filed.py]
     IV[investors.py]
@@ -81,6 +81,17 @@ Raw SEC data does not form a clean table. `financials.py` handles these problems
 I compared the results with Yahoo Finance for 50 large companies over the four years both cover. Net income matched within 2% in 187 of 190 company-years, operating cash flow in 189, and total assets, shareholder equity and share counts in every year both sources had.
 
 For the years before those, I compared 40 large companies with the text of the report that each number links to, for one year from 2010 to 2012. Of 235 figures, 232 were in the report. Two more are the total less what belongs to outside owners, and one, Johnson & Johnson's equity for 2009, was 1% too low. I also read all companies in the S&P 500, which showed where a company's own figures did not fit together. More than 400 of them have 17 years or more.
+
+## Where the sales come from
+
+Companies mark every amount in an annual report with what it is about. `breakdown.py` reads the sales that are marked with a part of the business, a product or a region, and `parts.py` saves the result.
+
+- **Groups inside groups.** A table can hold "Google Services" next to "YouTube ads", which is inside it. So MMI looks for the rows that add up to all sales, in this year and in the year before, and leaves out the rest.
+- **The right total.** A report can have several, with and without interest or what the parts sell to each other. Only one that agrees within 3% with the yearly sales under Financials is used.
+- **One report for both years.** Companies rename their parts, and then give last year again under the new names.
+- **No guess.** If nothing adds up, the page says so.
+
+Of 58 companies whose reports I had, 55 have a split that adds up. Of the other three, Fulcrum has no sales yet, Axos splits only its fees, and Clorox keeps its accounts in a separate file, which MMI does not read.
 
 ## When the debt is due
 

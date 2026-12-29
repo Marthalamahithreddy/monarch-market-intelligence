@@ -13,7 +13,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from . import footnotes
+from . import breakdown, footnotes
 from .config import sec_identity
 from .filed import page_of
 
@@ -85,6 +85,15 @@ def _legal_note(filing, number: str) -> str | None:
     return found[0] if found else None
 
 
+def _sales_parts(filing, sales: str) -> dict:
+    return breakdown.from_page(page_of(filing), json.loads(sales))
+
+
+def sales_parts(filing, sales: dict[str, float]) -> dict:
+    """How the report splits its sales. `sales` are the known yearly ones, by the last day of the year."""
+    return _apart("parts", filing, json.dumps(sales))
+
+
 def read(filings: list) -> tuple[list[dict], bool]:
     """The sections of each report, and whether the legal ones came from the notes to the accounts.
 
@@ -101,7 +110,7 @@ def read(filings: list) -> tuple[list[dict], bool]:
     return texts, False
 
 
-JOBS = {"sections": _sections, "note": _legal_note}
+JOBS = {"sections": _sections, "note": _legal_note, "parts": _sales_parts}
 
 
 def _apart(job: str, filing, *rest: str):

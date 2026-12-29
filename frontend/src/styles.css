@@ -3028,6 +3028,36 @@ dl.holds > div:first-child {
 .debt-due .shares {
   margin-block: var(--s4);
 }
+/* Names wrap, and a bar stands beside each share */
+.sales-parts tbody th {
+  white-space: normal;
+}
+.sales-parts .segments {
+  margin-bottom: var(--s4);
+}
+.sales-parts td span:has(> i) {
+  display: inline-flex;
+  width: 8rem;
+  margin-right: var(--s3);
+}
+.sales-parts .percent {
+  display: inline-block;
+  min-width: 2.5rem;
+}
+.sales-parts i {
+  height: 0.75rem;
+  min-width: 1px;
+  border-radius: 0 4px 4px 0;
+  background: var(--main-line);
+}
+@media (max-width: 40rem) {
+  .sales-parts :is(.earlier, td span:has(> i)) {
+    display: none;
+  }
+  .sales-parts .ledger :is(th, td) {
+    padding-inline: var(--s2);
+  }
+}
 .shares.due li {
   grid-template-columns: 10.5rem minmax(0, 1fr) 5rem;
 }

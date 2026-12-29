@@ -76,7 +76,7 @@ MOST_WORDS = 1200  # characters of the company's own words
 MARK = "\ue000"  # put in front of a number to find it again in its sentence
 
 
-def _spoken(member: str) -> str:
+def spoken(member: str) -> str:
     """ "WalmartIncMember" as words."""
     name = member.rpartition(":")[2].removesuffix("Member")
     return " ".join(re.findall(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+", name))
@@ -85,7 +85,7 @@ def _spoken(member: str) -> str:
 LEGAL_FORM = r"(?: (?:Inc|Incorporated|Corp|Corporation|Company|Co|Ltd|LLC|LP|Plc|And|Affiliates|Subsidiaries))+$"
 
 
-def _as_written(name: str, text: str) -> str | None:
+def as_written(name: str, text: str) -> str | None:
     """The name as the report spells it. "Mc Kesson Corp" is how it looks when taken from the official name."""
     for tried in (name, re.sub(LEGAL_FORM, "", name)):
         letters = re.sub(r"\W", "", tried)
@@ -94,7 +94,7 @@ def _as_written(name: str, text: str) -> str | None:
     return None
 
 
-def _contexts(report) -> dict[str, dict]:
+def contexts_of(report) -> dict[str, dict]:
     """What each marked number is about, and from when to when."""
     found = {}
     for context in report.iter("xbrli:context"):
@@ -239,7 +239,7 @@ def _company(report) -> str:
     return " ".join(names)
 
 
-def _period(report, contexts: dict) -> tuple[date, date] | None:
+def period_of(report, contexts: dict) -> tuple[date, date] | None:
     """The year or the quarter that the report is about."""
     for fact in report.iter("ix:nonnumeric"):
         if (fact.get("name") or "").endswith(":DocumentPeriodEndDate") and fact.get("contextref") in contexts:
@@ -251,7 +251,7 @@ def _named(name: str, near: str, paragraphs) -> str | None:
     if NOBODY.search(name) or GROUP.search(name) or name.lower() in ITSELF:
         return None
     # In a table, the name can be above the number and not beside it.
-    return _as_written(name, near) or _as_written(name, "\n".join(paragraphs()))
+    return as_written(name, near) or as_written(name, "\n".join(paragraphs()))
 
 
 def _shares(facts: list[dict], near: str, paragraphs) -> list[dict]:
@@ -261,7 +261,7 @@ def _shares(facts: list[dict], near: str, paragraphs) -> list[dict]:
         found.setdefault((f["member"], f["percent"]), f)
     out = []
     for f in sorted(found.values(), key=lambda f: -f["percent"]):
-        name = _spoken(f["member"])
+        name = spoken(f["member"])
         out.append(
             {
                 "percent": f["percent"],
@@ -279,9 +279,9 @@ def read(report, paragraphs) -> dict:
     that says there is no big customer. Then `none` is true. `before_none` says the same of the year before. If there is
     no such sentence either, `words` can still have a share that the company only writes down and does not mark.
     """
-    contexts = _contexts(report)
+    contexts = contexts_of(report)
     out = {"now": [], "before": [], "words": [], "none": False, "before_none": False, "until": None}
-    period = _period(report, contexts)
+    period = period_of(report, contexts)
     if not period:
         return out
     out["until"] = period[1].isoformat()

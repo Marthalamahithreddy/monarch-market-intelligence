@@ -14,7 +14,7 @@ from datetime import datetime
 
 import pandas as pd
 
-from app import changes, config, dividends, financials, insiders, portfolio, signs
+from app import changes, config, dividends, financials, insiders, parts, portfolio, signs
 
 OUT = config.ROOT / "frontend" / "site-data" / "site"
 COMPANIES = {
@@ -156,8 +156,12 @@ def build_companies() -> None:
         }
         data = found[c.symbol]
         everyone.append(profile | latest(data["annual"]))
-        parts = {"financials": data, "dividends": dividend_part(paid[c.symbol], data["annual"], c.sector)}
-        write(f"company/{c.symbol}", {"profile": profile, **parts})
+        about = {
+            "financials": data,
+            "dividends": dividend_part(paid[c.symbol], data["annual"], c.sector),
+            "parts": parts.parts(c.symbol),
+        }
+        write(f"company/{c.symbol}", {"profile": profile, **about})
     write("companies", everyone)
     print(f"{len(everyone)} companies")
 

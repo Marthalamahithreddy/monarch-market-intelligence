@@ -4,6 +4,7 @@ import { day, LINES, lineValue } from "../lib/format";
 import { Change, Failed, Loading } from "./Bits";
 import { DebtDue } from "./DebtDue";
 import { Help } from "./Help";
+import { SalesParts } from "./SalesParts";
 import { AllYears, YearBars, yearsOf } from "./YearBars";
 
 const BARS: Line[] = ["revenue", "free_cash_flow", "gross_margin", "operating_margin", "return_on_equity", "shares"];
@@ -107,6 +108,7 @@ export function Numbers({ symbol, currency }: { symbol: string; currency: string
         </div>
         <YearTable years={years} linked={data.source === "sec"} currency={currency} />
       </section>
+      {data.source === "sec" && <SalesParts symbol={symbol} currency={currency} />}
       {data.debt_due && <DebtDue of={data.debt_due} />}
       {data.valuation.length > 0 && (
         <Suspense fallback={null}>

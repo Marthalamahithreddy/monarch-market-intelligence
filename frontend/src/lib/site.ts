@@ -1,5 +1,5 @@
 /** Answers the app's requests from saved SEC data, so the public website needs no server. */
-import type { Compared, Dividends, Financials } from "./api";
+import type { Compared, Dividends, Financials, SalesParts } from "./api";
 import { readPlain } from "./plain";
 
 type Profile = { symbol: string; name: string; exchange: "Nasdaq" | "NYSE"; sector: string };
@@ -11,7 +11,7 @@ export type Listed = Profile & {
   profit: number;
   profit_growth: number | null;
 };
-type Saved = { profile: Profile; financials: Financials; dividends: Dividends };
+type Saved = { profile: Profile; financials: Financials; dividends: Dividends; parts?: SalesParts };
 
 const files = new Map<string, Promise<unknown>>();
 function file<T>(name: string, missing = "This part did not load. Reload the page."): Promise<T> {

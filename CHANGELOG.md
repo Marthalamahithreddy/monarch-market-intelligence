@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Where the sales come from:** a company's page now shows how much it sells with each product, part of the business and region, this year and the year before. One sentence names the largest part and the one behind most of the growth. At NVIDIA, Compute brings in 75% of sales. The split is the company's own, from its newest annual report, and MMI only shows it if it adds up to all sales.
 - **When the debt is due:** a company's page now shows what it must pay back within a year next to the cash it has, from its newest report. Below that is its long-term debt by year, from the annual report. If the report leaves out a year, MMI says how much of the debt has no date.
 - **What changed reads the debt footnotes:** they say who the company borrows from, what it promised its lenders and when it must pay back. MMI shows what is new, gone or reworded in them since the report before, also when a company splits them by kind of debt, as many banks do. If a report has none that MMI can find, it says so. Tables of figures are left out.
 - **Footnotes that suddenly grow:** if a legal or debt footnote is at least half as long again as last year's, a line says so.

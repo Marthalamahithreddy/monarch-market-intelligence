@@ -52,6 +52,7 @@ from . import (
     notices,
     outlook,
     own,
+    parts,
     past,
     portfolio,
     practice,
@@ -1125,6 +1126,11 @@ def company_dividends(symbol: Ticker):
 @app.get("/api/company/{symbol}/financials")
 def company_financials(symbol: Ticker):
     return financials.financials(symbol.upper())
+
+
+@app.get("/api/company/{symbol}/parts")
+def company_parts(symbol: Ticker):
+    return parts.parts(symbol.upper())
 
 
 @app.get("/api/company/{symbol}/changes")
