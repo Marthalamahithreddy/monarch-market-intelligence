@@ -17,6 +17,7 @@ import yfinance as yf
 from . import feeds, market
 from .cache import ttl_cache
 from .config import sec_identity
+from .due import debt_due
 from .filed import events_of, filing_url
 from .screener import clean
 from .spun import divide
@@ -468,6 +469,24 @@ def trailing_eps(facts, splits: pd.Series) -> list[dict]:
     return best
 
 
+def reports_in(facts) -> str:
+    """The money a company keeps its books in. Enbridge and a few others give the SEC Canadian dollars."""
+    known = [f for f in facts if _concept(f) == "Assets" and _usable(f)]
+    return (max(known, key=lambda f: f.filing_date).unit if known else None) or "USD"
+
+
+def in_own_money(close: pd.Series, currency: str) -> pd.Series:
+    """Prices in the money of the company's books, at each day's exchange rate. Empty when there is no rate."""
+    if currency == "USD":
+        return close
+    try:
+        rate = market.daily(f"{currency}USD=X", market.ALL_YEARS, False)["Close"]
+    except Exception:
+        log.warning("No exchange rate for %s", currency, exc_info=True)
+        return close.iloc[:0]
+    return (close / rate.reindex(close.index, method="ffill")).dropna()
+
+
 def valuation(rows: list[dict], close: pd.Series, trailing: list[dict] = ()) -> list[dict]:
     """Weekly P/E and EV/sales, using only the figures already published on each date.
 
@@ -697,10 +716,15 @@ def _sec(symbol: str) -> dict:
     except Exception:
         log.warning("Recent filings unavailable for %s", symbol, exc_info=True)
         filings = []
+    last = rows[-1]
+    known = None not in (last["operating_cash_flow"], last["capex"])
+    spare = last["operating_cash_flow"] - last["capex"] if known else None
     return {
+        "currency": reports_in(facts),
         "annual": rows,
         "quarters": quarters,
         "quarter": quarter_change(facts, company.cik),
+        "debt_due": debt_due(facts, company.cik, date.fromisoformat(last["period_end"]), spare, company.sic),
         "filings": filings,
         "trailing": trailing_eps(facts, splits),
     }
@@ -725,15 +749,17 @@ def financials(symbol: str) -> dict:
         rows = annual_from_yahoo(symbol)
         if not rows:
             raise market.DataUnavailable(f"No financial statements found for {symbol}.")
-        result = {"source": "yahoo", "annual": rows, "quarters": [], "quarter": None, "filings": []}
+        result = {"source": "yahoo", "annual": rows, "quarters": [], "quarter": None, "filings": [], "debt_due": None}
     # Copy so the cached SEC rows are not modified.
     years = add_ratios([{**r, "sources": dict(r["sources"])} for r in result["annual"]])
     result["earlier"], result["annual"] = years[:-SHOWN], years[-SHOWN:]
     result["quarters"] = add_ratios([{**r, "sources": dict(r["sources"])} for r in result["quarters"]])
     trailing = result.pop("trailing", [])
-    # Figures in another currency cannot be set against a price in dollars.
+    # Yahoo's figures in another currency cannot be set against a price in dollars. One share can stand for several.
     foreign = result["source"] == "yahoo" and market.profile(symbol)["currency"] not in (None, "USD")
-    close = as_traded(market.daily(symbol, market.ALL_YEARS, False), symbol)
+    close = in_own_money(
+        as_traded(market.daily(symbol, market.ALL_YEARS, False), symbol), result.pop("currency", "USD")
+    )
     result["valuation"] = [] if foreign else valuation(years, close[close.index >= years[0]["filed"]], trailing)
     result["note"] = note
     return result

@@ -13,15 +13,20 @@ import sys
 import tempfile
 from pathlib import Path
 
+from . import footnotes
 from .config import sec_identity
 from .filed import page_of
 
 log = logging.getLogger(__name__)
-RISKS, LEGAL, RESULTS = "Risk factors", "Legal proceedings", "Management's discussion"
+RISKS, LEGAL, DEBT = "Risk factors", "Legal proceedings", "Debt"
+POLICIES, RESULTS = "Accounting policies", "Management's discussion"
+PARTS = (RISKS, LEGAL, DEBT, POLICIES, RESULTS)  # in the order they are shown
 SECTIONS = {
     "10-K": {"Item 1A": RISKS, "Item 3": LEGAL, "Item 7": RESULTS},
     "10-Q": {"Part II, Item 1A": RISKS, "Part II, Item 1": LEGAL, "Part I, Item 2": RESULTS},
 }
+LIVES = "lives"  # how long things are used, by kind, beside the texts
+CUSTOMERS = "customers"  # the share of sales of the biggest ones
 LEGAL_NOTE = re.compile(r"litigat|contingenc|legal", re.I)
 NEEDED = ("cik", "company", "form", "filing_date", "accession_no")  # what the helper is told about a filing
 LONGEST = 180  # seconds for one report
@@ -34,13 +39,24 @@ def _section(report, key: str) -> str | None:
         return None
 
 
-def _sections(filing) -> dict[str, str | None]:
+def _sections(filing) -> dict:
     """The sections of one report. It is opened once for all of them, on a copy that goes away with it."""
     filing = copy.copy(filing)
     page = page_of(filing)
     filing.html = lambda: page
     report = filing.obj()
-    return {name: _section(report, key) for key, name in SECTIONS[filing.form].items()}
+    found = {name: _section(report, key) for key, name in SECTIONS[filing.form].items()}
+    try:
+        notes = footnotes.read(page)
+    except Exception:  # the other sections are still worth reading
+        log.warning("The footnotes of %s could not be read", filing.accession_no, exc_info=True)
+        notes = {}
+    return found | {
+        DEBT: notes.get("debt"),
+        POLICIES: notes.get("policies"),
+        LIVES: notes.get("lives") or {},
+        CUSTOMERS: notes.get("customers"),
+    }
 
 
 def _notes(filing) -> list:
@@ -69,7 +85,7 @@ def _legal_note(filing, number: str) -> str | None:
     return found[0] if found else None
 
 
-def read(filings: list) -> tuple[list[dict[str, str | None]], bool]:
+def read(filings: list) -> tuple[list[dict], bool]:
     """The sections of each report, and whether the legal ones came from the notes to the accounts.
 
     Many legal sections only point to a note. If the first report's does, every report's note is

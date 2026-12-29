@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- **When the debt is due:** a company's page now shows what it must pay back within a year next to the cash it has, from its newest report. Below that is its long-term debt by year, from the annual report. If the report leaves out a year, MMI says how much of the debt has no date.
+- **What changed reads the debt footnotes:** they say who the company borrows from, what it promised its lenders and when it must pay back. MMI shows what is new, gone or reworded in them since the report before, also when a company splits them by kind of debt, as many banks do. If a report has none that MMI can find, it says so. Tables of figures are left out.
+- **Footnotes that suddenly grow:** if a legal or debt footnote is at least half as long again as last year's, a line says so.
+- **What changed reads the accounting policies:** they decide how a company counts its sales and costs, so a change can move the profit without a single extra sale. MMI sets apart the passages that say something changed, and lists what is now written off over more or fewer years, such as servers. New rules that every company must follow are left out.
+- **Big customers:** What changed now shows how much of its sales a company gets from its largest customer, and how much it was a year before, with the company's own words. At NVIDIA it was 22%, after 12%. If a company only writes the share in a sentence, as Clorox does, MMI quotes it. If it says that it has no customer that large, MMI says so too. If the report gives nothing that MMI can read, it says that this proves nothing.
+- **What if it falls? guesses better:** a company that was not listed yet now follows a fund of its own sector instead of the S&P 500, by as much as it usually moves with it. Technology fell 82% after 2000, and financial companies 82% after 2007, while the S&P 500 lost about half. MMI names what each share follows. Without a sector fund at that time, and for coins and funds, the S&P 500 still stands in.
+- **Fixed: too low a price to earnings at some Canadian companies.** Enbridge, Imperial Oil and Canadian Pacific report in Canadian dollars. The charts under What investors paid for it set their US price against those figures, and so did Compare and Replay the past. Each week's price is now turned into Canadian dollars first. Enbridge's latest is 25 instead of 17.
+- **Fixed: missing links at some foreign companies.** Enbridge and others that report in another currency, but trade in US dollars, had no links to set a price alert or to practice buying. Now they do.
+- **The first look after you update takes longer:** MMI reads each company's reports once more, for up to a minute.
+
 ## v2.3.0
 
 This version makes MMI easier to install and to open: one line on a Mac, its own icon, and no window to keep open. Every page also has a calmer, tidier look. If you have an older version, the last lines below say what to do.

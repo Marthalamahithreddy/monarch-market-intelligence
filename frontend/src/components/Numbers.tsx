@@ -2,6 +2,7 @@ import { lazy, Suspense, useLayoutEffect, useRef, useState } from "react";
 import { type Financials, type Line, useApi, type Year } from "../lib/api";
 import { day, LINES, lineValue } from "../lib/format";
 import { Change, Failed, Loading } from "./Bits";
+import { DebtDue } from "./DebtDue";
 import { Help } from "./Help";
 import { AllYears, YearBars, yearsOf } from "./YearBars";
 
@@ -106,6 +107,7 @@ export function Numbers({ symbol, currency }: { symbol: string; currency: string
         </div>
         <YearTable years={years} linked={data.source === "sec"} currency={currency} />
       </section>
+      {data.debt_due && <DebtDue of={data.debt_due} />}
       {data.valuation.length > 0 && (
         <Suspense fallback={null}>
           <Valuation points={data.valuation} />

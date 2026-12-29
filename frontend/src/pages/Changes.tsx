@@ -6,10 +6,13 @@ import { Search } from "../components/Search";
 import {
   type Changes as Data,
   type ChangedSection,
+  type Customers,
+  type Life,
   type NumberChange,
   type Numbers as NumbersData,
   type Passage,
   type Report,
+  type Share,
   useApi,
 } from "../lib/api";
 import { day, LINES, lineValue, number, percent } from "../lib/format";
@@ -26,12 +29,12 @@ function Pieces({ pieces }: { pieces: [string, boolean][] }) {
   );
 }
 
-function Passages({ title, passages, total, gone }: { title: string; passages: Passage[]; total: number; gone?: boolean }) {
+function Passages({ title, passages, total, gone, closed = gone }: { title: string; passages: Passage[]; total: number; gone?: boolean; closed?: boolean }) {
   const [all, setAll] = useState(false);
   if (!passages.length) return null;
   const shown = all ? passages : passages.slice(0, FIRST);
   return (
-    <details className={gone ? "gone" : undefined} open={!gone}>
+    <details className={gone ? "gone" : undefined} open={!closed}>
       <summary>
         {title} ({total})
       </summary>
@@ -64,17 +67,98 @@ function Passages({ title, passages, total, gone }: { title: string; passages: P
   );
 }
 
-function Section({ section, report }: { section: ChangedSection; report: Report }) {
+const span = ([low, high]: [number, number]) => `${low === high ? "" : `${number(low, low % 1 ? 1 : 0)} to `}${number(high, high % 1 ? 1 : 0)} years`;
+
+/** The years over which a building or a server is written off. A change moves the profit without a single extra sale. */
+function Lives({ lives }: { lives: Life[] }) {
+  return (
+    <>
+      <h4>Written off over other years than before</h4>
+      <ul className="plain">
+        {lives.map((l) => (
+          <li key={l.kind}>
+            {l.kind[0].toUpperCase() + l.kind.slice(1)}: <strong>{span(l.now)}</strong>, before {span(l.before)}
+          </li>
+        ))}
+      </ul>
+      <p className="fine">
+        More years make the cost of each year smaller, and the profit larger. Sometimes only what belongs to a group has
+        changed, so read the company's own words too.
+      </p>
+    </>
+  );
+}
+
+/** Policies are polished every year, so what says that something changed is kept apart from the rest. */
+function PolicyPassages({ section, annual }: { section: ChangedSection; annual: boolean }) {
+  const changed = section.added.filter((p) => p.otherwise);
+  const rest = section.added.filter((p) => !p.otherwise);
+  return (
+    <>
+      {changed.length ? (
+        <Passages title="Says that something changed" passages={changed} total={changed.length} />
+      ) : (
+        <p>No new passage says outright that a method changed.</p>
+      )}
+      <Passages
+        title={annual ? "Other new wording this year" : "Other new wording this quarter"}
+        passages={rest}
+        total={section.added_total - changed.length}
+        closed
+      />
+    </>
+  );
+}
+
+function longer(grown: number): string {
+  return grown >= 100 ? `${number(1 + grown / 100, 1)} times as long as` : `${number(grown, 0)}% longer than`;
+}
+
+function Section({ section, report, symbol }: { section: ChangedSection; report: Report; symbol: string }) {
   const annual = report.now.form === "10-K";
+  const debt = section.name === "Debt";
+  const policies = section.name === "Accounting policies";
   const nothing = !section.added_total && !section.removed_total && !section.reworded_total;
   return (
     <section className="changed">
       <h3 data-part={section.name}>{section.name}</h3>
       {section.name === "Management's discussion" && <p className="fine">How the company explains its own results.</p>}
-      {section.from_note && (
+      {debt && (section.status === "compared" || section.status === "first") && (
+        <p className="fine">
+          What the company owes, from the notes to its accounts. Tables of figures are left out.{" "}
+          <Link to={`/company/${symbol}`}>Its page</Link> can show when the debt is due.
+        </p>
+      )}
+      {policies && section.status === "compared" && (
+        <p className="fine">
+          How the company chose to count its sales, costs and belongings. New rules that every company must follow are left
+          out.
+        </p>
+      )}
+      {section.from_note && !debt && !policies && (
         <p className="fine">Read from the notes to the accounts, because the section itself only points there.</p>
       )}
-      {section.status === "missing" && <p className="fine">This report has no such section that could be read.</p>}
+      {section.status === "missing" && (
+        <p className="fine">
+          {debt
+            ? "No debt footnote was found in this report. The company may have no debt, or write about it somewhere else."
+            : "This report has no such section that could be read."}
+        </p>
+      )}
+      {section.status === "gone" && (
+        <p>
+          This report has no debt footnote, but the one before did. The company may have paid off its debt, or now write
+          about it somewhere else.
+        </p>
+      )}
+      {section.status === "first" && (
+        <>
+          <p>No debt footnote was found in the report before, so there is nothing to compare this one with. It begins:</p>
+          <p className="prose">
+            <q>{section.text}</q>
+          </p>
+        </>
+      )}
       {section.status === "unreliable" && (
         <p className="fine">The two versions could not be compared reliably. Open both reports to read this section.</p>
       )}
@@ -85,16 +169,28 @@ function Section({ section, report }: { section: ChangedSection; report: Report 
       )}
       {section.status === "compared" && (
         <>
+          {section.grown_pct != null && (
+            <p>
+              <strong>
+                {section.from_note ? "This footnote" : "This section"} is {longer(section.grown_pct)} last year's.
+              </strong>
+            </p>
+          )}
           <p>
             {nothing
               ? "No new wording."
               : section.unchanged_pct != null
                 ? `${number(section.unchanged_pct, 0)}% of the text is in sentences that did not change.${
-                    section.unchanged_pct < 50 ? " Much of the section was rewritten, so many changes may only be style." : ""
+                    section.unchanged_pct < 50 && !debt ? " Much of the section was rewritten, so many changes may only be style." : ""
                   }`
                 : "Compared with the previous quarter and the latest annual report."}
           </p>
-          <Passages title={annual ? "New this year" : "New this quarter"} passages={section.added} total={section.added_total} />
+          {section.lives && section.lives.length > 0 && <Lives lives={section.lives} />}
+          {policies ? (
+            <PolicyPassages section={section} annual={annual} />
+          ) : (
+            <Passages title={annual ? "New this year" : "New this quarter"} passages={section.added} total={section.added_total} />
+          )}
           <Passages title="No longer there" passages={section.removed} total={section.removed_total} gone />
           {section.reworded.length > 0 && (
             <details>
@@ -172,6 +268,82 @@ function Numbers({ numbers, form }: { numbers: NumbersData; form: keyof typeof F
   );
 }
 
+const share = (s: Share) => percent(s.percent, s.percent % 1 ? 1 : 0);
+
+/** The largest single customer. Only without one, the share of a few together. */
+function largest(shares: Share[]): Share | undefined {
+  return shares.find((s) => !s.group) ?? shares[0];
+}
+
+/** Smaller shares are left to the company's own words. */
+const WORTH_NAMING = 5;
+
+/** What the largest customer was, as the start of a sentence. */
+function was(s: Share): string {
+  if (s.group) return `A few customers together were ${share(s)} of sales`;
+  return `The largest customer${s.name ? `, ${s.name},` : ""} was ${share(s)} of sales`;
+}
+
+/** How much of the sales would go if one customer left. */
+function BigCustomers({ customers, annual }: { customers: Customers; annual: boolean }) {
+  const now = largest(customers.now);
+  // A single customer is only set against a single one, and not against a few together.
+  const before = now ? customers.before.find((s) => s.group === now.group) : largest(customers.before);
+  const others = customers.now.filter((s) => s !== now && !s.group && !now?.group && s.percent >= WORTH_NAMING);
+  const written = !now && !customers.none && customers.words.length > 0;
+  const earlier = annual ? "The year before" : "In the same quarter a year before";
+  return (
+    <section className="changed">
+      <h3 data-part="Big customers">Big customers</h3>
+      <p className="fine">How much of its sales the company would lose if one customer left.</p>
+      {now ? (
+        <p>
+          <strong>
+            {was(now)}
+            {annual ? "" : " in this quarter"}.
+          </strong>
+          {others.length > 0 && ` Other large ones: ${others.map((s) => (s.name ? `${s.name} ${share(s)}` : share(s))).join(", ")}.`}
+        </p>
+      ) : (
+        <p>
+          {customers.none
+            ? "The company says that no customer is above about 10% of its sales."
+            : written
+              ? "The report does not mark a customer's share of this year's sales, so MMI shows what it says about it."
+              : "This report gives no customer's share of all sales that MMI can read. That does not prove that there is no big customer."}
+        </p>
+      )}
+      {before ? (
+        <p>
+          {earlier}: {was(before)[0].toLowerCase() + was(before).slice(1)}.
+        </p>
+      ) : (
+        now && (
+          <p>
+            {customers.before_none
+              ? "The company says that no customer was above about 10% of its sales the year before."
+              : "MMI found no share for the year before."}
+          </p>
+        )
+      )}
+      {customers.words.length > 0 && (
+        <details open={!customers.none}>
+          <summary>In the company's own words</summary>
+          <p className="prose">
+            <q>{customers.words.join(" ")}</q>
+          </p>
+        </details>
+      )}
+      {now && customers.words.length === 0 && <p className="fine">The report gives this in a table, without a sentence to quote.</p>}
+      {now && !now.name && (
+        <p className="fine">
+          Companies seldom say who the customer is.{before && " It can be a different one from the year before."}
+        </p>
+      )}
+    </section>
+  );
+}
+
 function Pick() {
   const navigate = useNavigate();
   const { data } = useWatchlist();
@@ -238,8 +410,9 @@ function Compared({ symbol }: { symbol: string }) {
           ) : (
             <p className="fine">The SEC has not published this report's figures as data, so only its text is compared.</p>
           )}
+          {r.customers && <BigCustomers customers={r.customers} annual={r.now.form === "10-K"} />}
           {r.sections.map((s) => (
-            <Section key={s.name} section={s} report={r} />
+            <Section key={s.name} section={s} report={r} symbol={symbol} />
           ))}
         </section>
       ))}

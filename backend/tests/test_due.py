@@ -1,0 +1,144 @@
+"""When the debt is due: nothing missing may look like nothing owed."""
+
+from datetime import date
+
+import pytest
+from test_financials import fact
+
+from app import due
+
+YEAR_END, QUARTER = date(2025, 12, 31), date(2026, 9, 30)
+
+
+def annual(end=YEAR_END, **lines):
+    return [fact(tag, value, end, date(2026, 2, 1)) for tag, value in {"Assets": 1000, **lines}.items()]
+
+
+def quarter(**lines):
+    given = {"Assets": 1000, **lines}
+    return [fact(tag, value, QUARTER, date(2026, 11, 1), form="10-Q") for tag, value in given.items()]
+
+
+def table(*years, later=None):
+    found = {tag: v for tag, v in zip(due.BY_YEAR, years, strict=False) if v is not None}
+    return found | ({due.LATER: later} if later is not None else {})
+
+
+def told(facts, spare=50.0, sic=None, end=YEAR_END):
+    return due.debt_due(facts, 1, end, spare, sic)
+
+
+def amounts(found):
+    return [y["amount"] for y in found["by_year"]["years"]]
+
+
+def test_the_newest_report_says_what_is_due_and_the_annual_one_gives_the_years():
+    old = annual(**table(10, 20, 30, 40, 50, later=60), LongTermDebt=210, LongTermDebtCurrent=10)
+    new = quarter(LongTermDebtCurrent=20, CashAndCashEquivalentsAtCarryingValue=15, ShortTermInvestments=9)
+    found = told(old + new)
+    assert (found["now"]["due"], found["now"]["cash"], found["now"]["covered"]) == (20, 24, "cash")
+    assert found["now"]["quarterly"] and found["now"]["date"] == "2026-09-30"
+    assert amounts(found) == [10, 20, 30, 40, 50]
+    assert (found["by_year"]["later"], found["by_year"]["rest"], found["by_year"]["date"]) == (60, None, "2025-12-31")
+    assert [y["until"][:7] for y in found["by_year"]["years"]] == [f"{y}-12" for y in range(2026, 2031)]
+
+
+@pytest.mark.parametrize(
+    ("cash", "spare", "answer"), [(100, 0, "cash"), (60, 50, "year"), (60, 30, "neither"), (60, None, None)]
+)
+def test_what_pays_for_it(cash, spare, answer):
+    found = told(annual(DebtCurrent=100, CashAndCashEquivalentsAtCarryingValue=cash), spare)
+    assert found["now"]["covered"] == answer and found["by_year"] is None
+
+
+def test_debt_without_a_year_is_pointed_out():
+    # Coca-Cola gives five years and nothing for the time after them.
+    found = told(annual(**table(10, 10, 10, 10, 10), LongTermDebtNoncurrent=90, LongTermDebtCurrent=10))
+    assert (found["by_year"]["later"], found["by_year"]["rest"]) == (None, 50)
+    # Fox leaves out the years between.
+    found = told(annual(**table(0, later=60), LongTermDebt=100))
+    assert amounts(found) == [0, None, None, None, None]
+    assert (found["by_year"]["later"], found["by_year"]["rest"]) == (60, 40)
+
+
+def test_a_year_left_out_is_nothing_when_the_others_are_all_of_the_debt():
+    found = told(annual(**table(5, 5, 88), LongTermDebt=100))
+    assert amounts(found) == [5, 5, 88, 0, 0]
+    assert (found["by_year"]["later"], found["by_year"]["rest"]) == (0, None)
+
+
+def test_a_table_that_nothing_confirms_is_left_out():
+    assert told(annual(**table(None, 6, 5, 6, 5))) is None  # Berkshire Hathaway
+    assert told(annual(**table(500, 500, later=500), LongTermDebt=100, DebtCurrent=5))["by_year"] is None
+
+
+def test_leases_on_the_balance_sheet_are_not_missing_debt():
+    lines = {"LongTermDebt": 100, "LongTermDebtAndCapitalLeaseObligations": 99, "LongTermDebtCurrent": 15}
+    assert told(annual(**table(10, 10, 10, 10, 10, later=50), **lines))["by_year"]["rest"] is None  # Target
+
+
+def test_a_name_for_all_debt_that_holds_only_the_later_part():
+    lines = {"LongTermDebt": 90, "LongTermDebtNoncurrent": 90, "LongTermDebtCurrent": 60}
+    assert told(annual(**table(60, 20, 0, 0, 0), **lines))["by_year"]["rest"] == 70  # Cintas
+
+
+def test_a_quarterly_report_that_leaves_something_out_is_not_used():
+    # Public Storage gives only its short-term loans between two annual reports.
+    old = annual(**table(100, 0, 0, 0, 0), LongTermDebt=100)
+    found = told(old + quarter(CommercialPaper=2))
+    assert (found["now"]["due"], found["now"]["quarterly"]) == (100, False)
+    # T-Mobile has one figure for all of it, in every report.
+    found = told(annual(ShortTermBorrowings=50, LongTermDebt=100) + quarter(ShortTermBorrowings=60))
+    assert (found["now"]["due"], found["now"]["quarterly"]) == (60, True)
+
+
+def test_a_reported_zero_is_a_zero():
+    old = annual(**table(40, 0, 60, 0, 0), LongTermDebt=100, LongTermDebtCurrent=40)
+    assert told(old + quarter(LongTermDebtCurrent=0))["now"]["due"] == 0
+
+
+def test_short_term_loans_count_once():
+    lines = {**table(10, 0, 0, 0, 0, later=90), "LongTermDebt": 100, "LongTermDebtCurrent": 10}
+    both = told(annual(**lines, ShortTermBorrowings=30))
+    assert (both["now"]["due"], both["by_year"]["short"]) == (40, 30)
+    same = told(annual(**lines, ShortTermBorrowings=10))
+    assert (same["now"]["due"], same["by_year"]["short"]) == (10, None)  # IBM
+
+
+def test_loans_counted_as_long_term_are_still_due():
+    # Chevron can put them off with a credit line, so its balance sheet has 10 of the 100 that are due.
+    lines = {"DebtCurrent": 100, "ShortTermBorrowings": 10, "LongTermDebtCurrent": 20, "LongTermDebtNoncurrent": 370}
+    found = told(annual(**table(20, 60, 60, 60, 60, later=60), **lines))
+    assert found["now"]["due"] == 100
+    assert (found["by_year"]["short"], found["by_year"]["rest"]) == (80, None)
+
+
+def test_money_set_aside_is_not_cash_for_debt():
+    everything = "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents"
+    found = told(annual(DebtCurrent=9, RestrictedCashCurrent=2, RestrictedCashNoncurrent=8, **{everything: 70}))
+    assert found["now"]["cash"] == 60
+
+
+def test_a_lender_is_not_judged_by_its_cash():
+    facts = annual(DebtCurrent=100, CashAndCashEquivalentsAtCarryingValue=10)
+    assert told(facts, sic="6021")["now"]["covered"] is None and told(facts, sic="6021")["lender"]
+    assert not told(facts, sic="7389")["lender"]
+
+
+def test_the_short_term_loans_of_a_bank_are_not_all_that_is_due():
+    assert told(annual(ShortTermBorrowings=60) + quarter(ShortTermBorrowings=70), sic="6021") is None  # JPMorgan
+    old = annual(**table(40, 0, 0, 0, 0, later=60), LongTermDebt=100, ShortTermBorrowings=50)
+    found = told(old + quarter(ShortTermBorrowings=50), sic="6021")
+    assert (found["now"]["due"], found["now"]["quarterly"]) == (90, False)
+
+
+def test_a_year_that_ends_early_in_january_is_the_year_before():
+    end = date(2026, 1, 3)
+    found = told(annual(end, **table(1, 1, 1, 1, 1, later=5), LongTermDebt=10), end=end)
+    assert found["by_year"]["years"][0]["until"][:7] == "2026-12"
+
+
+def test_no_debt_shows_nothing():
+    assert told(annual(CashAndCashEquivalentsAtCarryingValue=10)) is None
+    assert told(annual(LongTermDebtCurrent=0)) is None
+    assert told([]) is None

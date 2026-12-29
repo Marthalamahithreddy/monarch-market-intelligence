@@ -75,7 +75,10 @@ export type Profile = {
   fund?: boolean;
   employees?: number | null;
   website?: string | null;
+  /** Of its reports. Enbridge's are in Canadian dollars, and its shares trade in US dollars. */
   currency: string | null;
+  /** Missing from copies saved before v2.4 */
+  price_currency?: string | null;
   price: number;
   price_time?: number | null;
   price_source?: string;
@@ -212,6 +215,36 @@ export type Financials = {
     lines: { line: Line; now: number; year_ago: number | null }[];
   } | null;
   filings: { form: string; filed: string; events: string[]; url: string }[];
+  /** Null without debt or without figures for it. The website's figures saved before v2.4 lack it. */
+  debt_due?: DebtDue | null;
+};
+export type DebtDue = {
+  /** From the newest balance sheet that gives it. */
+  now: {
+    due: number;
+    cash: number | null;
+    /** What pays for it: the cash, with a year of free cash flow on top, or not even both. Null when it cannot be told. */
+    covered: "cash" | "year" | "neither" | null;
+    quarterly: boolean;
+    date: string;
+    url: string;
+  } | null;
+  /** From the annual report. */
+  by_year: {
+    years: { until: string; amount: number | null }[];
+    later: number | null;
+    /** Debt that the report gives no year for */
+    rest: number | null;
+    /** Loans for less than a year, on top of the rest */
+    short: number | null;
+    date: string;
+    url: string;
+  } | null;
+  /** Last year's free cash flow */
+  spare: number | null;
+  /** A bank, a broker or an insurer */
+  lender: boolean;
+  currency: string;
 };
 export type Intraday = {
   /** Seconds since 1970, at the end of each step. */
@@ -656,14 +689,22 @@ export type Passage = {
   pieces: [string, boolean][];
   words: number;
   topics: string[];
+  /** Among accounting policies: the company says that it does something in another way */
+  otherwise?: boolean;
 };
+/** What is written off over other years than before, with the shortest and the longest time */
+export type Life = { kind: string; now: [number, number]; before: [number, number] };
 export type ChangedSection = {
   name: string;
-  status: "compared" | "missing" | "short" | "unreliable";
+  /** "first" and "gone": only one of the two reports has a debt footnote. */
+  status: "compared" | "missing" | "short" | "unreliable" | "first" | "gone";
   text?: string;
   /** Read from the notes to the accounts, because the section itself only points there. */
   from_note: boolean;
   unchanged_pct: number | null;
+  /** By how many percent a legal or debt footnote grew, if that is a lot. */
+  grown_pct?: number | null;
+  lives?: Life[];
   added: Passage[];
   removed: Passage[];
   reworded: { heading: string | null; before: string; after: string; pieces: [string, boolean][] }[];
@@ -682,7 +723,25 @@ export type NumberChange = {
   url: string | null;
 };
 export type Numbers = { period_end: string; before_end: string; lines: NumberChange[] };
-export type Report = { now: ReportInfo; before: ReportInfo | null; sections: ChangedSection[]; numbers: Numbers | null };
+/** One big customer's share of all sales, or that of a few together. The name is there only if the report gives it. */
+export type Share = { percent: number; name: string | null; group: boolean };
+export type Customers = {
+  now: Share[];
+  before: Share[];
+  /** The company's own sentences about it */
+  words: string[];
+  /** The company says that no customer is that large. */
+  none: boolean;
+  before_none: boolean;
+};
+export type Report = {
+  now: ReportInfo;
+  before: ReportInfo | null;
+  sections: ChangedSection[];
+  numbers: Numbers | null;
+  /** Missing if a quarterly report leaves the subject to the annual one */
+  customers?: Customers | null;
+};
 export type Changes = { symbol: string; reports: Report[] };
 export type Trade = {
   id: number;
@@ -820,7 +879,8 @@ export type Falls = {
       months: number | null;
       market: { pct: number; months: number | null };
       points: { date: string; value: number; market: number }[];
-      holdings: { symbol: string; pct: number; lost: number; stand_in: boolean }[];
+      /** stand_in: what a share that was not listed yet follows, such as "technology stocks" */
+      holdings: { symbol: string; pct: number; lost: number; stand_in: string | null }[];
       /** The part of the money whose share was not listed yet, in percent */
       estimated: number;
     }

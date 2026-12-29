@@ -21,6 +21,15 @@ const SHOWN = 6;
 const span = (months: number) =>
   months < 24 ? `${months} ${months === 1 ? "month" : "months"}` : `${(months / 12).toFixed(1).replace(".0", "")} years`;
 
+const LISTED = new Intl.ListFormat("en", { type: "conjunction" });
+
+/** "Meta and Reddit follow technology stocks. Bitcoin follows the S&P 500." */
+function follows(holdings: NonNullable<Data>["falls"][Year]["holdings"]): string {
+  const groups = new Map<string, string[]>();
+  for (const h of holdings) if (h.stand_in) groups.set(h.stand_in, [...(groups.get(h.stand_in) ?? []), called(h.symbol)]);
+  return [...groups].map(([what, who]) => `${LISTED.format(who)} ${who.length === 1 ? "follows" : "follow"} ${what}.`).join(" ");
+}
+
 /** Today's shares taken through a past market fall. */
 export function Falls({ holdings, scope }: { holdings: Holding[]; scope: string }) {
   const key = holdings.map((h) => `${h.symbol} ${h.shares}`).join();
@@ -36,7 +45,7 @@ export function Falls({ holdings, scope }: { holdings: Holding[]; scope: string 
   );
   if (!holdings.length) return null;
   const top = now?.holdings.filter((h) => h.lost > 0).slice(0, SHOWN) ?? [];
-  const guessed = now?.holdings.filter((h) => h.stand_in).map((h) => called(h.symbol)) ?? [];
+  const guessed = now?.holdings.filter((h) => h.stand_in).length ?? 0;
   const most = top[0]?.lost ?? 1;
   return (
     <section>
@@ -84,8 +93,8 @@ export function Falls({ holdings, scope }: { holdings: Holding[]; scope: string 
           </div>
           <p className="fine">
             {STORY[year]} From {day(now.from)} to the lowest day, {day(now.low.day)}, with dividends.{" "}
-            {guessed.length > 0 &&
-              `${guessed.join(", ")} ${guessed.length === 1 ? "was" : "were"} not listed yet, so ${percent(now.estimated, 0)} of the money is an estimate: it follows the S&P 500, by as much as the share usually moves with it. `}
+            {guessed > 0 &&
+              `${percent(now.estimated, 0)} of the money is an estimate, because not everything you own was listed yet. ${follows(now.holdings)} ${guessed === 1 ? "It" : "Each"} moves by as much as it usually does with what it follows. `}
             The next fall will be different.
           </p>
         </>

@@ -265,6 +265,8 @@ export function Company() {
       </Waiting>
     );
   }
+  /** Alerts and practice trades work with prices in US dollars, whatever money the company reports in. */
+  const inDollars = (data.price_currency ?? data.currency) === "USD";
   return (
     <>
       <header className="page-head company-head">
@@ -308,11 +310,11 @@ export function Company() {
       </header>
       <p className="actions">
         <WatchButton symbol={symbol} />
-        {data.currency === "USD" && <Link to={`/alerts?symbol=${symbol}`}>{alertWords ?? "Set a price alert"}</Link>}
+        {inDollars && <Link to={`/alerts?symbol=${symbol}`}>{alertWords ?? "Set a price alert"}</Link>}
         {!data.fund && <Link to={`/changes/${symbol}`}>See what changed in its reports</Link>}
         {!data.fund && <Link to={`/compare?tickers=${symbol}`}>Compare with others</Link>}
         <Link to={`/practice/test?symbol=${symbol}`}>Test a strategy on it</Link>
-        {data.currency === "USD" && <Link to={`/practice?symbol=${symbol}`}>Practice buying it</Link>}
+        {inDollars && <Link to={`/practice?symbol=${symbol}`}>Practice buying it</Link>}
       </p>
       <SectionBar />
       <Prices symbol={symbol} range={range} onRange={(range) => setPicked({ symbol, range })} buys={insiders.data?.buys} normal={normal} />

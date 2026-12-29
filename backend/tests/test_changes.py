@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from app import changes, market, reading
+from app import changes, footnotes, market, reading
 
 RISK = "Our suppliers may raise prices or stop making the parts that we need for our products."
 OUTAGE = "A long outage at our main data center could interrupt sales and harm our reputation with customers."
@@ -288,3 +288,224 @@ def test_a_fund_is_told_it_has_no_reports_and_missing_figures_do_not_hide_the_te
         changes.changes("FUND")
     assert changes.changes("CO")["reports"] == [{"now": report, "numbers": None}]
     changes.changes.clear()
+
+
+def page(*notes: str) -> str:
+    return f"<html><body><div>Cover</div>{''.join(notes)}</body></html>"
+
+
+def note(name: str, text: str, more: str = "") -> str:
+    return f'<ix:nonNumeric contextRef="c1" name="{name}" id="n1"{more} escape="true">{text}</ix:nonNumeric>'
+
+
+MAIN = "us-gaap:DebtDisclosureTextBlock"
+LOAN = "In May 2025, we borrowed $2 billion from a group of banks to pay for the purchase of a rival."
+BONDS = "Our bonds rank equally with all of our other unsecured debt and have no covenants on profits."
+
+
+def debt_in(text: str) -> str | None:
+    return footnotes.read(text)["debt"]
+
+
+def test_a_debt_footnote_is_put_together_from_all_its_parts():
+    # A page ends inside the footnote. The page number and the heading of the next page are marked as not part of it.
+    text = page(
+        note(MAIN, f"<div>Debt</div><div>{LOAN}</div>", ' continuedAt="p2"'),
+        "<div>41</div>",
+        '<ix:continuation id="p3"><p>The last part.</p></ix:continuation>',
+        '<ix:continuation id="p2" continuedAt="p3"><ix:exclude><div>Table of Contents</div></ix:exclude>'
+        f"<div>Our bonds rank <span>equally</span> with all of our\nother{BONDS.partition('other')[2]}</div>"
+        "</ix:continuation>",
+        "<div>Leases</div>",
+    )
+    assert debt_in(text) == f"Debt\n\n{LOAN}\n\n{BONDS}\n\nThe last part."
+
+
+def test_tables_of_figures_are_left_out_and_bullets_stay():
+    cells = "".join(f"<td>{c}</td>" for c in ("Bonds due 2030", "$", "500", "$", "400", "Bonds due 2040", "300", "200"))
+    figures = f"<p>______</p><p>Our debt was:</p><table><tr>{cells}</tr></table>"  # the line above goes with them
+    bullets = f"<p>Loans:</p><table><tr><td>•</td><td>{LOAN}</td></tr></table>"
+    text = page(note(MAIN, f"{figures}{bullets}<p>{BONDS}</p>"))
+    assert debt_in(text) == f"Loans:\n\n• {LOAN}\n\n{BONDS}"
+
+
+@pytest.mark.parametrize(
+    ("name", "counts"),
+    [
+        ("us-gaap:DebtDisclosureTextBlock", True),
+        ("us-gaap:LongTermDebtTextBlock", True),
+        ("us-gaap:ShortTermDebtTextBlock", True),
+        ("us-gaap:FederalHomeLoanBankAdvancesDisclosureTextBlock", True),
+        ("us-gaap:SubordinatedBorrowingsDisclosureTextBlock", True),
+        ("abc:RevolvingCreditFacilityTextBlock", True),
+        ("us-gaap:ScheduleOfDebtTableTextBlock", False),
+        ("us-gaap:DebtPolicyTextBlock", False),
+        ("us-gaap:DebtInstrumentFaceAmount", False),
+        ("us-gaap:InvestmentsInDebtAndMarketableEquitySecuritiesAndCertainTradingAssetsDisclosureTextBlock", False),
+        ("us-gaap:LoansNotesTradeAndOtherReceivablesDisclosureTextBlock", False),
+        ("us-gaap:IncomeTaxDisclosureTextBlock", False),
+        ("debt:IncomeTaxDisclosureTextBlock", False),
+    ],
+)
+def test_only_footnotes_about_the_companys_own_debt_count(name, counts):
+    assert footnotes.about_debt(name) == counts
+
+
+def test_several_debt_footnotes_are_one_text_without_repeats():
+    # A bank has one for each kind of debt. In a group, two companies can print the same one.
+    text = page(
+        note("us-gaap:ShortTermDebtTextBlock", f"<p>{LOAN}</p>"),
+        note("us-gaap:IncomeTaxDisclosureTextBlock", "<p>We paid tax.</p>"),
+        note("us-gaap:LongTermDebtTextBlock", f"<p>{LOAN}</p><p>{BONDS}</p>"),
+    )
+    assert debt_in(text) == f"{LOAN}\n\n{BONDS}"
+    assert debt_in(page("<p>We have no debt.</p>")) is None
+
+
+def test_a_footnote_that_points_to_itself_ends():
+    part = f'<ix:continuation id="p2" continuedAt="p2"><p>{BONDS}</p></ix:continuation>'
+    assert debt_in(page(note(MAIN, f"<p>{LOAN}</p>", ' continuedAt="p2"'), part)) == f"{LOAN}\n\n{BONDS}"
+
+
+def test_a_debt_footnote_that_cannot_be_read_does_not_hide_the_rest(reports, monkeypatch):
+    def broken(page):
+        raise ValueError
+
+    monkeypatch.setattr(footnotes, "read", broken)
+    (now,), _ = reading.read([Filing("Risks", [])])
+    assert (now[reading.RISKS], now[reading.DEBT], now[reading.LIVES]) == ("Risks", None, {})
+
+
+def debt(now, before, annual=True, extra=None) -> dict:
+    return changes.compare_section(reading.DEBT, now, before, extra or [], annual)
+
+
+def test_short_debt_footnotes_are_compared_too():
+    out = debt(f"{BONDS}\n\n{LOAN}", BONDS)
+    assert (out["status"], new_text(out["added"]), out["removed"]) == ("compared", LOAN, [])
+    assert out["added"][0]["topics"] == []  # "Debt and cash" above every passage would say nothing
+    shrunk = debt(BONDS, "\n\n".join([BONDS, LOAN, *FILLER]))
+    assert shrunk["status"] == "compared"
+    assert LOAN in new_text(shrunk["removed"])
+
+
+def test_a_debt_footnote_that_came_or_went_is_said_and_not_called_a_failure():
+    assert debt(None, BONDS)["status"] == "gone"
+    assert debt(None, None)["status"] == "missing"
+    first = debt(" ".join([LOAN, *FILLER * 2]), None)
+    assert first["status"] == "first"
+    assert first["text"].startswith(LOAN) and first["text"].endswith("quarters.") and len(first["text"]) <= 1500
+    # A quarterly report may leave the footnote out. That does not mean that the debt is gone.
+    assert debt(None, BONDS, annual=False)["status"] == "missing"
+
+
+def test_a_footnote_that_grew_a_lot_is_pointed_out():
+    long = "\n\n".join(FILLER * 2)
+    assert debt("\n\n".join([long, *FILLER]), long)["grown_pct"] == 50
+    assert debt("\n\n".join([long, *FILLER[:4]]), long)["grown_pct"] is None
+    assert debt(f"{BONDS} {LOAN}", BONDS)["grown_pct"] is None  # twice as long, but only by a sentence
+    assert debt("\n\n".join([long, *FILLER]), long, annual=False)["grown_pct"] is None
+    assert section("\n\n".join([long, *FILLER]), long)["grown_pct"] is None  # only for the legal and debt ones
+
+
+def test_policies_are_read_one_by_one_and_new_rules_for_everyone_are_left_out():
+    text = page(
+        note("us-gaap:RevenueRecognitionPolicyTextBlock", "<p>We count a sale when the goods arrive.</p>"),
+        note("us-gaap:SignificantAccountingPoliciesTextBlock", "<p>All of our policies in one footnote.</p>"),
+        note("us-gaap:NewAccountingPronouncementsPolicyPolicyTextBlock", "<p>A new rule for every company.</p>"),
+        note("us-gaap:RevenueRecognitionTableTextBlock", "<p>Sales by country.</p>"),
+    )
+    assert footnotes.read(text)["policies"] == "We count a sale when the goods arrive."
+    whole = page(note("us-gaap:SignificantAccountingPoliciesTextBlock", "<p>All of our policies in one footnote.</p>"))
+    assert footnotes.read(whole)["policies"] == "All of our policies in one footnote."
+
+
+@pytest.mark.parametrize(
+    ("text", "form", "found"),
+    [
+        ("5", "ixt-sec:duryear", 5), ("5.5", "ixt-sec:duryear", 5.5), ("P2Y", "", 2), ("P1Y6M", "", 1.5),
+        ("seven years", "ixt-sec:durwordsen", 7), ("five\u2011year", "ixt-sec:durwordsen", 5),
+        ("thirty-five years", "ixt-sec:durwordsen", 35), ("50 years", "ixt-sec:durwordsen", 50),
+        ("18", "ixt-sec:durmonth", 1.5), ("eighteen months", "ixt-sec:durwordsen", 1.5),
+        ("the lease term", "", None), ("", "", None),
+    ],
+)  # fmt: skip
+def test_years_are_read_however_they_are_written(text, form, found):
+    assert footnotes.years(text, form) == found
+
+
+def life(member: str, text: str, end: str = "", name: str = "us-gaap:PropertyPlantAndEquipmentUsefulLife") -> str:
+    key = f"{member}{end}{text}".replace(" ", "")
+    ends = f'<xbrldi:explicitMember dimension="r">us-gaap:{end}imumMember</xbrldi:explicitMember>' if end else ""
+    kind = f'<xbrldi:explicitMember dimension="k">{member}</xbrldi:explicitMember>' if member else ""
+    return (
+        f'<xbrli:context id="{key}"><xbrli:segment>{kind}{ends}</xbrli:segment></xbrli:context>'
+        f'<ix:nonNumeric contextRef="{key}" name="{name}" format="ixt-sec:duryear">{text}</ix:nonNumeric>'
+    )
+
+
+def test_useful_lives_are_compared_by_kind():
+    policy = note("us-gaap:RevenueRecognitionPolicyTextBlock", "<p>We count sales.</p>")
+
+    def lives(*facts):
+        return footnotes.read(page(policy, *facts))["lives"]
+
+    before = lives(
+        life("co:ServersAndNetworkEquipmentMember", "6"),
+        life("us-gaap:BuildingMember", "20", "Min"),
+        life("us-gaap:BuildingMember", "40", "Max"),
+        life("us-gaap:VehiclesMember", "8"),
+        life("", "3"),  # of what, it does not say
+        life("us-gaap:PatentsMember", "9", name="us-gaap:FiniteLivedIntangibleAssetUsefulLife"),
+    )
+    assert before == {"servers and network equipment": [6, 6], "building": [20, 40], "vehicles": [8, 8]}
+    now = lives(
+        life("co:ServersAndNetworkEquipmentMember", "5"),
+        life("us-gaap:BuildingMember", "20", "Min"),
+        life("us-gaap:BuildingMember", "40", "Max"),
+        life("us-gaap:FurnitureAndFixturesMember", "7"),
+    )
+    assert changes.lives_changed(now, before) == [
+        {"kind": "servers and network equipment", "now": [5, 5], "before": [6, 6]}
+    ]
+
+
+def test_a_policy_that_says_something_changed_comes_first():
+    polished = "Our loyalty points in Peru are worth what a careful buyer would pay. We look at sales in every shop."
+    changed = "We changed our estimate of the useful lives of our servers from six to five years. It cost us money."
+    rule = "We changed our accounting policies when we adopted ASU 2023-09 in the past year. It had no effect on taxes."
+    out = changes.compare_section(reading.POLICIES, "\n\n".join([OLD, polished, rule, changed]), OLD, [], True)
+    assert [p["otherwise"] for p in out["added"]].count(True) == 1
+    assert polished in new_text(out["added"][1:]) and rule in new_text(out["added"][1:])
+    assert new_text(out["added"][:1]) == changed
+
+
+@pytest.mark.parametrize(
+    ("text", "says"),
+    [
+        ("Certain amounts in prior years were reclassified to match.", True),
+        ("We have recast certain prior period amounts on our statements.", True),
+        ("Amounts have been revised to conform to the current year presentation.", True),
+        ("The Company has elected the fair value option for these loans.", False),
+        ("Changes in fair value are recorded in other income.", False),
+        ("We recognize revenue when control passes to the customer.", False),
+    ],
+)
+def test_which_words_say_that_something_changed(text, says):
+    assert changes._says_otherwise({"pieces": [[text, True]]}) == says
+
+
+def test_a_quarter_without_its_own_policies_does_not_mention_them(monkeypatch, tmp_path):
+    def reports(filings):
+        text = {reading.RISKS: OLD, reading.POLICIES: None, reading.LIVES: {"servers": [5, 5]}}
+        return [dict(text) for _ in filings], False
+
+    monkeypatch.setattr(changes, "SAVED", tmp_path)
+    monkeypatch.setattr(changes, "read", reports)
+    monkeypatch.setattr(changes, "_report", lambda *_: {})
+    company, filing, older = Filing("", []), Filing("", []), Filing("", [])
+    older.accession_no = "0"
+    quarter = [s["name"] for s in changes._compare(company, "10-Q", filing, None, [filing])["sections"]]
+    year = changes._compare(company, "10-K", filing, older, [])["sections"]
+    assert reading.POLICIES not in quarter and reading.DEBT in quarter
+    assert [s["lives"] for s in year if s["name"] == reading.POLICIES] == [[]]

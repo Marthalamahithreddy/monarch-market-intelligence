@@ -512,12 +512,12 @@ def profile(symbol: str) -> dict:
 
 
 def sort_of(symbol: str) -> dict:
-    """The sector, whether it is a fund, and its yearly fee in percent. A profile from this week is enough for these."""
+    """The sector and industry, whether it is a fund, and its yearly fee in percent. A week old is new enough."""
     path = feeds.SAVED / f"profile_{symbol}.json"
     found = json.loads(path.read_text()) if is_recent(path, 7 * 24) else profile(symbol)
     if found.get("fund") and "fee" not in found:  # saved before v1.9
         found = profile(symbol)
-    return {k: found.get(k) for k in ("sector", "fund", "fee")}
+    return {k: found.get(k) for k in ("sector", "industry", "fund", "fee")}
 
 
 def priced(symbol: str) -> dict:
@@ -570,7 +570,8 @@ def _fetch_profile(symbol: str) -> dict:
         "place": ", ".join(filter(None, (info.get("city"), info.get("state") or info.get("country")))) or None,
         "employees": info.get("fullTimeEmployees"),
         "website": site if (site := info.get("website") or "").startswith(("https://", "http://")) else None,
-        "currency": info.get("financialCurrency") or info.get("currency"),
+        "currency": info.get("financialCurrency") or info.get("currency"),  # of its reports
+        "price_currency": info.get("currency"),
         "price": info.get("regularMarketPrice"),
         "price_time": info.get("regularMarketTime"),
         "price_source": YAHOO,

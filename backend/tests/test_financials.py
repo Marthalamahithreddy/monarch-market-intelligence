@@ -244,6 +244,27 @@ def test_valuation_uses_only_published_figures():
     assert out["2021-02-12"] == 10
 
 
+def test_a_price_in_dollars_is_turned_into_the_money_of_the_books(monkeypatch):
+    days = pd.to_datetime(["2024-01-05", "2024-01-12", "2024-01-19"])
+    close = pd.Series([60.0, 60.0, 60.0], index=days)
+    # No rate before the second day, and none on the third, so the last known one counts.
+    rates = {"CADUSD=X": pd.DataFrame({"Close": [0.75]}, index=days[1:2])}
+    monkeypatch.setattr(fin.market, "daily", lambda symbol, *_: rates[symbol])
+    assert fin.in_own_money(close, "CAD").to_dict() == {days[1]: 80.0, days[2]: 80.0}
+    assert fin.in_own_money(close, "USD") is close
+    assert fin.in_own_money(close, "EUR").empty  # no rate, so no price to earnings either
+
+
+def test_the_newest_report_gives_the_money_of_the_books():
+    old, new = (
+        fact("Assets", 9, date(2020, 12, 31), date(2021, 2, 1)),
+        fact("Assets", 9, date(2024, 12, 31), date(2025, 2, 1)),
+    )
+    new.unit = "CAD"
+    assert fin.reports_in([new, old]) == "CAD"
+    assert fin.reports_in([old]) == fin.reports_in([]) == "USD"
+
+
 def test_quarter_is_compared_with_the_same_quarter_a_year_before():
     def quarter(value, y, start, end):
         return fact("NetIncomeLoss", value, date(y, *end), date(y, 11, 1), start=date(y, *start), form="10-Q")

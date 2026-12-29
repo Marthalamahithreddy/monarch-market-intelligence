@@ -15,16 +15,18 @@ from . import feeds, market
 from .cache import ttl_cache
 from .config import DATA, sec_identity
 from .financials import filing_url, financials
-from .reading import LEGAL, SECTIONS, read
+from .reading import CUSTOMERS, DEBT, LEGAL, LIVES, PARTS, POLICIES, read
+from .sentences import sentences
 
 log = logging.getLogger(__name__)
 SAVED = DATA / "changes"
-VERSION = 4  # raise this when the comparison changes, so saved results are worked out again
+VERSION = 7  # raise this when the comparison changes, so saved results are worked out again
 
 SAME_SENTENCE = 0.6  # share of words two sentences have in common to count as one reworded
 CONTAINED = 0.85  # or the share of the new sentence found in a single old one
 SHORT = 1500  # characters. Below this, a section only points to another part of the report
 MOST = 12  # passages shown per list
+LONGER, MORE_WORDS = 50, 100  # a footnote that grew by this many percent, and words, is pointed out
 
 # What a passage is about, from the words in it. Only used to decide what to show first.
 TOPICS = {
@@ -42,15 +44,21 @@ TOPICS = {
     "Supply": r"shortages?|supply constraints?|sole[- ]source\w*",
 }
 TOPICS = {name: re.compile(rf"\b(?:{words})\b", re.I) for name, words in TOPICS.items()}
+# Companies polish their accounting policies every year. These words say that something is done in another way.
+OTHERWISE = re.compile(
+    r"\b(?:reclassif\w+|recast\w*|restate(?:d|ments?)|(?:revised|adjusted|conform\w*) (?:to conform )?(?:to|with) the"
+    r" current|previously (?:presented|reported|included|classified|recorded|recognized|disclosed)"
+    r"|(?:we|company) (?:have |has )?(?:changed|revised|reassessed|re-?evaluated|began|ceased|stopped)"
+    r"|chang(?:e|es|ed) (?:in|to|our|its|the) (?:[\w-]+ ){0,4}(?:accounting (?:estimates?|principles?|polic(?:y|ies))"
+    r"|useful li(?:fe|ves)|presentation|reportable segments?))\b",
+    re.I,
+)
+NEW_RULE = re.compile(r"\bASU\b|Accounting Standards Update|\bFASB\b")  # these reach every company at once
 MONTH = "January|February|March|April|May|June|July|August|September|October|November|December"
 SPECIFIC = re.compile(rf"\$\s?\d|\b(?:{MONTH})(?: \d{{1,2}},)? 20\d\d\b")  # an amount or a date
 
 PAGE_FURNITURE = re.compile(r"^(\W*\d{1,3}\W*|table of contents|part i{1,2}|.{0,60}\|\s*\d{1,3})$", re.I)
 PAGE_FOOTER = re.compile(r"[A-Z][\w'’.&]* Corporation (?:19|20)\d\d Annual Report \d{1,3}\b")
-SENTENCE_END = re.compile(r"(?:(?<=[.!?])|(?<=[.!?][\"”’)]))\s+(?=[A-Z“\"(•])")
-ABBREVIATION = re.compile(
-    r"\b(?:U\.S|U\.K|E\.U|Inc|Corp|Co|Ltd|No|Nos|vs|v|Mr|Ms|Mrs|Dr|Jr|St|e\.g|i\.e|[A-Z]|Items?\s\d+[A-Z]?)\.$"
-)
 YEAR = re.compile(r"\b(?:19|20)\d\d\b")
 WORD = re.compile(r"[a-z][a-z'’-]*")
 
@@ -77,16 +85,6 @@ def paragraphs(text: str) -> list[str]:
         else:
             out.append(block)
     return out
-
-
-def sentences(paragraph: str) -> list[str]:
-    out: list[str] = []
-    for part in SENTENCE_END.split(paragraph):
-        if out and ABBREVIATION.search(out[-1]):
-            out[-1] += " " + part
-        else:
-            out.append(part)
-    return [s for s in out if s.strip()]
 
 
 def _words(sentence: str) -> frozenset[str]:
@@ -210,36 +208,101 @@ def _top(found: list[dict]) -> list[dict]:
         p["specific"] = bool(SPECIFIC.search(text))
 
     def rank(p: dict) -> tuple:
-        return 2 * bool(p["topics"]) + p["specific"] + p["new_heading"], len(p["topics"]), p["words"]
+        serious = 2 * bool(p["topics"]) + p["specific"] + p["new_heading"]
+        return p.get("otherwise", False), serious, len(p["topics"]), p["words"]
 
     return sorted(found, key=rank, reverse=True)[:MOST]
 
 
+def _grown(now: str, before: str) -> int | None:
+    """By how many percent a text became longer, if that is a lot. Tables do not count."""
+    new, old = (sum(len(p.split()) for p in paragraphs(text)) for text in (now, before))
+    if not old or new - old < MORE_WORDS or 100 * (new / old - 1) < LONGER:
+        return None
+    return round(100 * (new / old - 1))
+
+
+def _says_otherwise(passage: dict) -> bool:
+    new = " ".join(t for t, is_new in passage["pieces"] if is_new)
+    return any(OTHERWISE.search(s) and not NEW_RULE.search(s) for s in sentences(new))
+
+
+def lives_changed(now: dict, before: dict) -> list[dict]:
+    """What is written off over other years than before. Only kinds that both reports name can be compared."""
+    both = [kind for kind in now if kind in before and list(now[kind]) != list(before[kind])]
+    return [{"kind": kind, "now": now[kind], "before": before[kind]} for kind in sorted(both)]
+
+
+def big_customers(now: dict | None, before: dict | None, annual: bool) -> dict | None:
+    """The share of sales of the biggest customers, now and a year before.
+
+    A report usually gives both. If an annual one does not, or only gives a few customers together, the report of the
+    year before may have it. Many quarterly
+    reports leave the subject to the annual one, so nothing is said about it then.
+    """
+    now = now or {}
+    if not now.get("until") or not annual and not (now["now"] or now["before"]):
+        return None
+    out = {k: now[k] for k in ("now", "before", "words", "none", "before_none")}
+    single = any(not s["group"] for s in out["before"])
+    if annual and not single and before and before.get("until"):
+        apart = (date.fromisoformat(now["until"]) - date.fromisoformat(before["until"])).days
+        if 350 <= apart <= 380:
+            if any(not s["group"] for s in before["now"]) or not out["before"]:
+                out["before"] = before["now"]
+            out["before_none"] = not out["before"] and (out["before_none"] or before["none"])
+    return out
+
+
+def _begins(text: str) -> str:
+    """The first whole sentences of a text, at least one."""
+    first, *others = [s for p in paragraphs(text) for s in sentences(p)] or [""]
+    for s in others:
+        if len(first) + len(s) >= SHORT:
+            break
+        first += " " + s
+    return first
+
+
 def compare_section(name: str, now: str | None, before: str | None, extra: list[str], annual: bool) -> dict:
-    """Compare one section. `extra` holds other older text that also counts as already known."""
+    """Compare one section. `extra` holds other older text that also counts as already known.
+
+    The footnotes about debt and accounting policies are marked in the report itself, so they cannot have been cut
+    wrongly. They are compared however short they are, and however much their length changed.
+    """
+    debt, marked = name == DEBT, name in (DEBT, POLICIES)
     out = {"name": name, "status": "compared", "unchanged_pct": None}
     out |= {"added": [], "removed": [], "reworded": [], "added_total": 0, "removed_total": 0, "reworded_total": 0}
     if not now:
-        return out | {"status": "missing"}
-    if len(now) < SHORT:
+        return out | {"status": "gone" if debt and annual and before else "missing"}
+    if not marked and len(now) < SHORT:
         return out | {"status": "short", "text": " ".join(paragraphs(now))[:SHORT]}
     if not before and not extra:
-        return out | {"status": "missing"}
+        return out | ({"status": "first", "text": _begins(now)} if debt else {"status": "missing"})
     # One text several times the length of the other usually means a section was cut wrongly.
-    if annual and (len(before or "") < SHORT or not 1 / 3 <= len(now) / len(before) <= 3):
+    if annual and not marked and (len(before or "") < SHORT or not 1 / 3 <= len(now) / len(before) <= 3):
         return out | {"status": "unreliable"}
     known = [t for t in [before, *extra] if t]
     added, reworded, unchanged = passages(now, Baseline(known))
     # A quarterly report may list only updates, so text it leaves out has not been dropped.
     removed = passages(before, Baseline([now]))[0] if annual else []
+    added_total, removed_total = len(added), len(removed)
+    if name == POLICIES:
+        for p in added:
+            p["otherwise"] = _says_otherwise(p)
+    added, removed = _top(added), _top(removed)
+    if debt:  # every passage here is about debt, so saying it above each one tells nothing
+        for p in [*added, *removed]:
+            p["topics"] = [t for t in p["topics"] if t != "Debt and cash"]
     ranked = sorted(reworded, key=lambda r: len(_words(r["after"]) - _words(r["before"])), reverse=True)[:MOST]
     return out | {
         "unchanged_pct": round(unchanged, 1) if annual else None,
-        "added": _top(added),
-        "removed": _top(removed),
+        "grown_pct": _grown(now, before) if annual and name in (DEBT, LEGAL) else None,
+        "added": added,
+        "removed": removed,
         "reworded": [{**r, "pieces": _marked(r["before"], r["after"])} for r in ranked],
-        "added_total": len(added),
-        "removed_total": len(removed),
+        "added_total": added_total,
+        "removed_total": removed_total,
         "reworded_total": len(reworded),
     }
 
@@ -294,14 +357,22 @@ def _compare(company, form: str, now, before, extra: list) -> dict:
     filings = [f for f in (now, before, *extra) if f]
     reports, noted = read(filings)
     sections = []
-    for name in SECTIONS[form].values():
-        texts = [r[name] for r in reports]
+    for name in PARTS:
+        texts = [r.get(name) for r in reports]
         older = texts[1 + bool(before) :]
         parts = (texts[0], texts[1] if before else None, [t for t in older if t])
-        sections.append({**compare_section(name, *parts, annual=form == "10-K"), "from_note": name == LEGAL and noted})
+        found = compare_section(name, *parts, annual=form == "10-K")
+        found["from_note"] = name in (DEBT, POLICIES) or name == LEGAL and noted
+        if name == POLICIES:
+            if form == "10-Q" and found["status"] != "compared":
+                continue  # many quarterly reports only point to the annual one
+            if form == "10-K":
+                found["lives"] = lives_changed(*(r.get(LIVES) or {} for r in reports[:2]))
+        sections.append(found)
     result = {
         "now": _report(now, company.cik),
         "before": _report(before, company.cik) if before else None,
+        "customers": big_customers(*(r.get(CUSTOMERS) for r in (reports + [{}])[:2]), annual=form == "10-K"),
         "sections": sections,
     }
     SAVED.mkdir(exist_ok=True)

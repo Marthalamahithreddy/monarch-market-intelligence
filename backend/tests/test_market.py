@@ -261,6 +261,18 @@ def test_a_missing_price_to_earnings_is_not_taken_for_a_loss(monkeypatch, earned
     assert found["pe"] is None and found["loss"] is loss
 
 
+def test_the_money_of_the_price_is_told_apart_from_that_of_the_reports(monkeypatch):
+    """Enbridge reports in Canadian dollars, but its shares in New York trade in US dollars."""
+
+    class Ticker:
+        news = []
+        info = {"regularMarketPrice": 48.0, "currency": "USD", "financialCurrency": "CAD"}
+
+    monkeypatch.setattr(market.yf, "Ticker", lambda symbol: Ticker)
+    found = market._fetch_profile("ENB")
+    assert (found["currency"], found["price_currency"]) == ("CAD", "USD")
+
+
 def test_the_list_of_companies_leaves_out_what_is_gone_or_not_american(tmp_path, monkeypatch):
     def table(**columns):
         return pd.DataFrame(columns | {"summary": "Long words that are not read"})
@@ -415,7 +427,7 @@ def test_a_saved_profile_gives_the_sector_and_the_closing_price(shut, monkeypatc
     assert {k: again[k] for k in ("name", "price", "price_time", "change_pct", "old")} == {
         k: first[k] for k in ("name", "price", "price_time", "change_pct", "old")
     }
-    assert market.sort_of("AAA") == {"sector": None, "fund": True, "fee": 0.1} and asked == ["AAA"]
+    assert market.sort_of("AAA") == {"sector": None, "industry": None, "fund": True, "fee": 0.1} and asked == ["AAA"]
     os.utime(market.feeds.SAVED / "profile_AAA.json", (0, 0))
     market.sort_of("AAA")
     assert asked == ["AAA", "AAA"]  # a sector is looked up again after a week

@@ -20,7 +20,7 @@ flowchart LR
     SC[screener.py + strength.py]
     ST[strategy.py + many.py + blend.py]
     WL[watchlist.py + events.py]
-    CH[changes.py + reading.py]
+    CH[changes.py + reading.py + footnotes.py]
     IN[insiders.py]
     SG[signs.py + filed.py]
     IV[investors.py]
@@ -75,21 +75,43 @@ Raw SEC data does not form a clean table. `financials.py` handles these problems
 - **New numbers.** Disney, Alphabet, BlackRock and nine others got a new SEC number when a new parent company took over. Their earlier years are read from the old number, and joined only if both give about the same profit for a year that they share.
 - **Partial figures.** Some companies tag only part of their sales, costs or debt. A worked-out gross profit is shown only if a second source agrees, and part of a debt is never shown as the whole.
 - **Another meaning.** Disney files the sum of its divisions as operating income. The app takes all costs off its sales instead, which adds up to the profit it reports.
+- **Other money.** Enbridge and a few others report in Canadian dollars. For past valuations, each week's US price is turned into Canadian dollars at that day's exchange rate.
 - **Wrong units.** A few filings give share counts in thousands or millions. These are repaired using net income and earnings per share.
 
 I compared the results with Yahoo Finance for 50 large companies over the four years both cover. Net income matched within 2% in 187 of 190 company-years, operating cash flow in 189, and total assets, shareholder equity and share counts in every year both sources had.
 
 For the years before those, I compared 40 large companies with the text of the report that each number links to, for one year from 2010 to 2012. Of 235 figures, 232 were in the report. Two more are the total less what belongs to outside owners, and one, Johnson & Johnson's equity for 2009, was 1% too low. I also read all companies in the S&P 500, which showed where a company's own figures did not fit together. More than 400 of them have 17 years or more.
 
+## When the debt is due
+
+`due.py` puts what a company must pay back within a year next to its cash. Both come from the newest report whose figures the SEC has published as data. The years after come from a table in the annual report.
+
+- **A zero must be a real zero.** Some quarterly reports leave out a part of what is due, such as Public Storage's. The annual report is used then.
+- **Nothing is left out quietly.** The table is compared with all of the long-term debt. What it gives no year for gets a row of its own. A table that nothing confirms is not shown.
+- **Loans under two names count once,** and loans that a company counts as long-term, but that are due within a year, count as due.
+- **Banks and insurers** hold cash for their customers, so theirs is not compared.
+
+Of 310 companies, 170 have the years, and 48 more have what is due within a year. For 36 large ones I compared the results with Yahoo Finance. The debt due agreed within 5% for 32, and Yahoo has no figure for two of the others. The cash agreed for 35.
+
 ## Finding what is new in a 100-page report
 
-`changes.py` splits each section into sentences, repairs the ones cut by page breaks, and matches every sentence to its closest one in the older report by the words they share.
+`changes.py` splits each section into sentences, repairs the ones cut by page breaks, and matches every sentence to its closest one in the older report by the words they share. `footnotes.py` finds the footnotes about debt by the official names that companies give them inside the report, so nothing more is downloaded. On 86 companies, it found them in both years for 80. Four of the others had no debt. It reads the accounting policies in the same way, and the years over which things are written off, which companies publish as data for each kind.
 
 - A changed year or amount alone does not count as new wording.
 - A quarterly report is compared with the last quarter and the last annual report, because many list only updates.
 - If a section is missing, only points elsewhere, or is a very different length from last year's, the page says so and does not guess.
 - Many legal sections only point to a note in the accounts. The page then compares that note, matched by its title as well as its number.
 - Tables are left out, because their figures are compared separately.
+
+`customers.py` reads the share of sales of the biggest customers, which companies mark in the same page.
+
+- **Only sales, and only customers.** The same marks are used for unpaid bills, suppliers, countries and single segments, so those are left out.
+- **The sentence decides.** Enbridge marks 10%, but its sentence says that no customer exceeded it. A mark without a sentence that a reader can see is not used.
+- **"No other customer" is not "no customer",** and what Berkshire says about its company Lubrizol is not said about Berkshire. That nobody was large in an older year says nothing about this one.
+- **What is only written is quoted.** Clorox and Lockheed Martin give the share in a sentence without marking it. MMI shows the sentence and does not turn it into a number of its own.
+- **Shares are never added up,** because one mark can stand for two customers with the same share.
+
+I built it on 51 reports of 19 companies, and then tried it on two annual reports each of 40 more. That showed several mistakes, which are corrected and tested. Of those 40 companies, 25 now give a share, 7 a sentence that is quoted, and 3 say that they have no customer that large. For the other 5, MMI says that it found nothing. I also set the year before in each newer report against the older report. One share differed: Hasbro marks 11% for Walmart in 2024, while its text says 12%.
 
 An opened report can need 300 MB, and Python keeps most of that. So `reading.py` opens each one in a short helper program that sends back the text and ends. For JPMorgan Chase, this cut the most memory used from 1.3 GB to 640 MB, and the time from 104 seconds to 44.
 
@@ -250,6 +272,8 @@ A filing or headline is matched to a move by the exact time it was published. Ne
 That is for the rules that trade in and out. The two that save every month have no settings to choose: both get the same money on the same days, a fall is measured to the day before, and what the other sizes of fall would have done is marked as hindsight.
 
 The tests check this. They change future prices and confirm past results stay the same, they compare the tester with a separate simulator across every combination of settings, and they confirm that no strategy finds an edge in random prices.
+
+`falls.py` lets a company that was not listed yet follow a fund of its sector. To check that, today's large companies that were listed had their older prices hidden and were guessed both ways. Following the sector missed by fewer points on average than following the S&P 500 in all four falls: 49 instead of 52 for 2000, 16 instead of 21 for 2008, 11 instead of 20 for 2020 and 14 instead of 17 for 2022. For 2000 both guesses are rough.
 
 `replay.py` hides a stock's name, dates and later prices until a round is over. A test plays a round and checks everything the page receives for them. Another changes later prices and confirms that what was already played stays the same. Six random rounds match a separate walk through the calendar.
 
