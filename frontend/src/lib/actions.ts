@@ -16,6 +16,7 @@ const SETTINGS: [part: string, words: string, site: boolean][] = [
   ["Personalisation", "start page help marks", true],
   ["Clock", "time zone", true],
   ["Accessibility", "contrast motion keyboard shortcuts", true],
+  ["Starting and stopping", "stop quit exit close icon sign in login window", false],
   ["Reminders", "monthly message results", false],
   ["SEC filings", "name email contact", false],
   ["Backups", "restore copy", false],

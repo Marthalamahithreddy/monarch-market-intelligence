@@ -10,3 +10,5 @@ mkdir "$work/home"
 unzip -q MMI.zip -d "$work"
 env -i HOME="$work/home" PATH=/usr/bin:/bin:/usr/sbin:/sbin TMPDIR="$work" \
   "$work/Monarch Market Intelligence/Start MMI.command" --check < /dev/null
+# The icon, starting at sign-in, stopping, and a newer download taking over. Also with a home folder of its own.
+MMI_REHEARSAL=icon uv run -q --no-project python .github/try-update.py MMI.zip

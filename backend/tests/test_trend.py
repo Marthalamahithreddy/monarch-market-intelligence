@@ -67,3 +67,42 @@ def test_forecasts_end_with_the_next_one():
         ("2027-02-17", None),
     ]
     assert earnings.forecasts({d("2027-02-17T08:00"): (3.66, None)}, d("2026-12-23T12:00")) == []
+
+
+def test_the_low_and_high_follow_the_range_of_the_chart(monkeypatch):
+    days = pd.bdate_range("2020-01-01", "2026-12-28")
+    prices = pd.DataFrame({"Close": 100.0, "Low": 99.0, "High": 101.0}, index=days)
+    prices.loc["2021-03-01", "High"] = 500.0  # long ago
+    prices.loc["2026-01-05", "Low"] = 40.0  # this year
+    prices.loc["2026-08-03", "High"] = 200.0  # within six months
+    prices.loc["2026-11-27", "Close"] = 120.0  # the close from which the month starts
+    prices.loc["2026-12-24", "Low"] = float("nan")
+    quote = {"price": 100.5, "price_time": at("2026-12-28T15:00"), "day_low": 98.0, "day_high": 103.0}
+    monkeypatch.setattr(market, "profile", lambda _: quote)
+    monkeypatch.setattr(market, "daily", lambda *_: prices)
+    got = {w: tuple(trend.span("X", w).values()) for w in ("1m", "6m", "ytd", "1y", "5y", "all")}
+    assert got == {
+        "1m": (98.0, 120.0),  # the day's own low is newer than the saved prices
+        "6m": (98.0, 200.0),
+        "ytd": (40.0, 200.0),
+        "1y": (40.0, 200.0),
+        "5y": (40.0, 500.0),
+        "all": (40.0, 500.0),
+    }
+
+
+def test_the_low_and_high_of_a_day_come_from_that_day(monkeypatch):
+    found = {"points": [{"at": at("2026-12-28T15:55"), "price": 100.0}], "low": 97.0, "high": 104.0}
+    monkeypatch.setattr(trend, "intraday", lambda *_: found)
+    quote = {"price": 100.0, "price_time": at("2026-12-28T16:00"), "day_low": 96.5, "day_high": None}
+    monkeypatch.setattr(market, "profile", lambda _: quote)
+    assert trend.span("X", "1d") == {"low": 96.5, "high": 104.0}
+    quote["price_time"], quote["price"] = at("2026-12-29T09:31"), 150.0  # the chart still shows the day before
+    assert trend.span("X", "1d") == {"low": 97.0, "high": 104.0}
+    quote["price_time"] = None
+    assert trend.span("X", "5d") == {"low": 97.0, "high": 104.0}
+
+
+def test_a_range_without_prices_has_no_low_or_high():
+    assert trend.extremes(pd.DataFrame({"Low": [], "High": []}, dtype=float), [None]) == {"low": None, "high": None}
+    assert trend.extremes(pd.DataFrame({"Low": [0.0, 5.0], "High": [6.0, 7.0]}), [])["high"] == 7.0

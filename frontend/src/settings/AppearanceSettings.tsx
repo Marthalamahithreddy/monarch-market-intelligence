@@ -42,7 +42,7 @@ function ThemeButton({ theme, onRemove }: { theme: SavedTheme; onRemove?: () => 
   return (
     <li>
       <button type="button" aria-pressed={same(theme, preferences)} onClick={() => update({ accent, surface, rail })}>
-        <span className="chip" aria-hidden="true">
+        <span className="swatch" aria-hidden="true">
           <i style={{ background: colours.rail }} />
           <i style={{ background: colours.sky }} />
           <i style={{ background: colours.accent }} />

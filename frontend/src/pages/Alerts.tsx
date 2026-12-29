@@ -319,7 +319,7 @@ export function Alerts() {
             <span className="fine">
               {data.channels.length
                 ? `Also sent by ${data.channels.join(" and ")}, while MMI or its background check runs. Your month is only sent if you choose that in Settings.`
-                : "MMI must be running to notice them. The README shows how to get them by Telegram too."}
+                : "MMI must be running to notice them, and Settings can start it when you sign in. The README shows how to get them by Telegram too."}
             </span>
           </p>
           {data.items.length ? (

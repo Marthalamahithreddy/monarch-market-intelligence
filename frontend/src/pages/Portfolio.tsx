@@ -319,7 +319,7 @@ export function Portfolio() {
         <ShowAccounts accounts={accounts} scope={scope} onChange={show} />
         {!empty && (
           <button type="button" className="hide-amounts" aria-pressed={hidden} onClick={() => hideAmounts(!hidden)}>
-            <Icon name={hidden ? "unseen" : "watchlist"} />
+            <Icon name={hidden ? "unseen" : "seen"} />
             Hide amounts
           </button>
         )}

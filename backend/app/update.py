@@ -50,8 +50,10 @@ class CannotUpdate(Exception):
 def _uv() -> str | None:
     """uv tells the programs it runs where it is."""
     own = versions.HOME / ".tools" / ("uv.exe" if sys.platform == "win32" else "uv")
-    given = os.environ.get("UV")
-    return given if given and Path(given).is_file() else str(own) if own.is_file() else shutil.which("uv")
+    for given in (os.environ.get("UV"), versions.state().get("uv")):  # the icon remembers it, see icon.py
+        if isinstance(given, str) and Path(given).is_file():
+            return given
+    return str(own) if own.is_file() else shutil.which("uv")
 
 
 def why_not() -> str | None:
@@ -65,6 +67,10 @@ def why_not() -> str | None:
     if not _uv():
         return "uv, the tool that sets up MMI, was not found. Download the new version instead."
     return None
+
+
+def going() -> bool:
+    return _lock.locked()
 
 
 def view() -> dict:
@@ -134,6 +140,14 @@ def _unpack(content: bytes, version: str) -> Path:
     return root
 
 
+def _uv_folders(uv: str) -> dict[str, str]:
+    """The uv that Start MMI got keeps everything in MMI's own folder. See there."""
+    own = versions.HOME / ".tools"
+    if Path(uv).parent != own or not (own / "python").is_dir():
+        return {}
+    return {"UV_CACHE_DIR": str(own / "cache"), "UV_PYTHON_INSTALL_DIR": str(own / "python")}
+
+
 def _run(command: list[str], root: Path, env: dict[str, str], seconds: int, problem: str) -> None:
     # An input of its own: launch.py is reading MMI's, and on Windows a program that shares it hangs at its start.
     quiet = {"creationflags": subprocess.CREATE_NO_WINDOW} if sys.platform == "win32" else {}
@@ -163,7 +177,8 @@ def _without_secrets(**new: str) -> dict[str, str]:
 
 def _packages(root: Path) -> None:
     problem = "The new version's packages could not be set up. Check your internet connection and try again."
-    _run([_uv() or "uv", "sync", "--locked", "--no-dev"], root, _without_secrets(), 1200, problem)
+    uv = _uv() or "uv"
+    _run([uv, "sync", "--locked", "--no-dev"], root, _without_secrets(**_uv_folders(uv)), 1200, problem)
 
 
 def _trial(root: Path) -> None:

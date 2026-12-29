@@ -467,7 +467,7 @@ def freshest(quote: dict | None, symbol: str) -> dict:
         if backup and days[1] > days[0]:
             quote = {"name": symbol, "market_cap": None, **(quote or {}), **backup}
             # These were worked out from the older price.
-            quote |= {k: None for k in ("market_cap", "pe") if k in quote}
+            quote |= {k: None for k in ("market_cap", "pe", "day_low", "day_high") if k in quote}
     if quote is None:
         raise DataUnavailable(f"No price is available for {symbol} right now.")
     return {**quote, "old": is_behind(quote["price_time"], closes=2)}
@@ -578,6 +578,8 @@ def _fetch_profile(symbol: str) -> dict:
         "market_cap": info.get("marketCap"),
         "pe": info.get("trailingPE"),
         "loss": (info.get("trailingEps") or 0) < 0,  # no price to earnings can also mean that it is not known
+        "day_low": info.get("dayLow"),
+        "day_high": info.get("dayHigh"),
         "high_52w": info.get("fiftyTwoWeekHigh"),
         "low_52w": info.get("fiftyTwoWeekLow"),
         # The first day on which buying no longer brings the next dividend.

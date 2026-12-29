@@ -1,6 +1,7 @@
 """Starts MMI and opens it in the browser. "Start MMI" runs this, so that nobody needs to type a command.
 
-uv run python launch.py             start, or open the copy that is already running
+uv run python launch.py             start in the background, or open the copy that is already running (background.py)
+uv run python launch.py --window    start in this window, and stop when it is closed
 uv run python launch.py --check     start, make sure that every part answers, and stop
 
 This program only starts the version to use, which can be an update in a folder of its own. See versions.py.
@@ -72,8 +73,10 @@ def open_when_ready(url: str, again: bool) -> None:
         return
     if os.environ.get("MMI_READY"):
         Path(os.environ["MMI_READY"]).write_text(url)
-    print(f"\n  MMI is open in your browser at {url}\n  Keep this window open. Close it to stop MMI.\n", flush=True)
-    if not again:  # after an update, the page that is open finds the new version by itself
+    if not os.environ.get("MMI_BACKGROUND"):
+        print(f"\n  MMI is open in your browser at {url}\n  Keep this window open. Close it to stop MMI.\n", flush=True)
+    # After an update, the page that is open finds the new version by itself.
+    if not again and not os.environ.get("MMI_QUIET"):
         webbrowser.open(url)
     from app import update
 
@@ -133,16 +136,22 @@ def serve(args: argparse.Namespace) -> None:
 
     import uvicorn
 
-    from app import update
+    from app import stopping, update
     from app.main import app
 
-    server = uvicorn.Server(uvicorn.Config(app, log_level="warning", timeout_graceful_shutdown=3))
-    again = threading.Event()
+    # Without settings of its own, uvicorn writes what goes wrong where MMI does, which leaves out the user's keys.
+    server = uvicorn.Server(uvicorn.Config(app, log_level="warning", log_config=None, timeout_graceful_shutdown=3))
+    again, over = threading.Event(), threading.Event()
 
     def restart() -> None:
         again.set()
         server.should_exit = True
 
+    def stop() -> None:
+        over.set()
+        server.should_exit = True
+
+    stopping.stop = stop
     if args.watched:
         update.restart, update.port = restart, place.getsockname()[1]
         threading.Thread(target=stop_with, args=(0,), daemon=True).start()
@@ -151,7 +160,7 @@ def serve(args: argparse.Namespace) -> None:
 
     async def answer() -> None:
         await server.serve(sockets=[place])
-        if args.check or again.is_set():
+        if args.check or again.is_set() or over.is_set():
             # Now. Python would first wait for every download that is still going on, for minutes on a slow internet.
             os._exit(RESTART if again.is_set() else 0)
 
@@ -201,9 +210,28 @@ def keep_running(options: list[str]) -> int:
         extra = ["--again", *(["--port", str(port)] if port in PORTS else [])] if code == RESTART or extra else []
 
 
+def in_background() -> int:
+    """What a double-click on Start MMI does. The window it opened is no longer needed afterwards."""
+    import background
+    import icon
+    import installed
+
+    url, problem = background.start(say=lambda text: print(f"  {text}", flush=True))
+    if problem:
+        print(f"\n  MMI could not start. {problem}")
+        return 1
+    print(f"\n  MMI is open in your browser at {url}")
+    if said := icon.on_first_start(only_way=installed.here()):
+        print(f"  {said}")
+    installed.lead_here()
+    print("  You can close this window. To stop MMI, open its Settings, then Starting and stopping.\n", flush=True)
+    return 0
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--check", action="store_true")
+    parser.add_argument("--window", action="store_true")
     for name in ("serve", "watched", "again"):  # how one version is started by another
         parser.add_argument(f"--{name}", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--port", type=int, help=argparse.SUPPRESS)
@@ -212,6 +240,8 @@ def main() -> None:
         sys.exit("The web pages are missing from this copy. Download MMI.zip from the project's releases page instead.")
     if args.serve:
         return serve(args)
+    if not (args.check or args.window or os.environ.get("MMI_BACKGROUND")):
+        sys.exit(in_background())
     running = None if args.check else next((p for p in PORTS if is_mmi(p)), None)
     if running:
         print("MMI is already running. Opening it.")

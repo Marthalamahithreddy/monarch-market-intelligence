@@ -69,7 +69,7 @@ function Track({ of: { values, format } }: { of: Measure }) {
 /** Every company as a dot on the same line, one line for each measure. The small mark on a line is zero. */
 export function Standing({ measures }: { measures: Measure[] }) {
   return (
-    <div className="standing">
+    <div className="standings">
       {measures.map((m) => (
         <div key={m.title}>
           <h3>{m.title}</h3>

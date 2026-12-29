@@ -100,7 +100,7 @@ export function InGroups({ symbol, groups }: { symbol: string; groups: Group[] }
           <p>
             <strong>{symbol}</strong> is in these groups:
           </p>
-          <div className="ticks">
+          <div className="tick-list">
             {groups.map((g) => (
               <label key={g.id}>
                 <input

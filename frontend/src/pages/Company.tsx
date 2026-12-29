@@ -118,9 +118,10 @@ function PricesWaiting() {
   );
 }
 
-function Prices({ symbol, buys, normal }: { symbol: string; buys?: Insiders["buys"]; normal?: Normal }) {
+type PricesProps = { symbol: string; range: RangeName; onRange: (range: RangeName) => void; buys?: Insiders["buys"]; normal?: Normal };
+
+function Prices({ symbol, range, onRange, buys, normal }: PricesProps) {
   const { data, error, reload } = useApi<Price[]>(`/company/${symbol}/prices`);
-  const [range, setRange] = useState<RangeName>(useTheme().preferences.range);
   const long = useApi<Price[]>(LONG[range] ? `/company/${symbol}/prices?years=${LONG[range]}` : null);
   const longDip = useApi<Pick<Normal, "dip">>(LONG[range] ? `/company/${symbol}/dip?years=${LONG[range]}` : null);
   const shown = LONG[range] ? long.data : data;
@@ -170,7 +171,7 @@ function Prices({ symbol, buys, normal }: { symbol: string; buys?: Insiders["buy
             )
           )}
         </p>
-        <Segments label="Time range" options={SHORT} names={FULL} value={range} onChange={setRange} numbers />
+        <Segments label="Time range" options={SHORT} names={FULL} value={range} onChange={onRange} numbers />
       </div>
       {within ? (
         minutes.error ? (
@@ -196,13 +197,37 @@ function Prices({ symbol, buys, normal }: { symbol: string; buys?: Insiders["buy
   );
 }
 
-/** Where today's price sits between the lowest and highest of the last year. */
-function YearRange({ price, low, high }: { price: number; low: number | null; high: number | null }) {
+const SPANS: Record<RangeName, string> = {
+  "1 day": "1-day range",
+  "5 days": "5-day range",
+  "1 month": "1-month range",
+  "6 months": "6-month range",
+  "This year": "This year's range",
+  "1 year": "1-year range",
+  "5 years": "5-year range",
+  "10 years": "10-year range",
+  "All years": "All-time range",
+};
+type Span = { low: number | null; high: number | null };
+
+/** Where the price sits between the lowest and highest of the time that the chart shows. */
+function PriceRange({ symbol, range, profile }: { symbol: string; range: RangeName; profile: Profile }) {
+  const { data, error } = useApi<Span>(`/company/${symbol}/range/${SHORT[range].toLowerCase()}`);
+  /** The last one that arrived. It stays, with its own name, until the next one is here. */
+  const [before, setBefore] = useState<{ of: RangeName; span: Span } | null>(null);
+  useEffect(() => {
+    if (data) setBefore({ of: range, span: data });
+  }, [data, range]);
+  const year = { of: "1 year" as RangeName, span: { low: profile.low_52w, high: profile.high_52w } };
+  const { of, span } = data ? { of: range, span: data } : error ? year : (before ?? year);
+  const waiting = !data && !error && !before;
+  const { price } = profile;
+  const { low, high } = span;
   if (low == null || high == null || high <= low) return null;
   const place = Math.min(100, Math.max(0, ((price - low) / (high - low)) * 100));
   return (
-    <div className="span">
-      <span className="fine">1-year range</span>
+    <div className="span" style={waiting ? { visibility: "hidden" } : undefined}>
+      <span className="fine">{SPANS[of]}</span>
       <div className="span-track" aria-hidden="true">
         <i style={{ left: `${place}%` }} />
       </div>
@@ -218,6 +243,10 @@ export function Company() {
   const symbol = (useParams().symbol ?? "").toUpperCase();
   const { data, error, reload } = useApi<Profile>(`/company/${encodeURIComponent(symbol)}`);
   const alertWords = useAlertWords(symbol);
+  /** What the chart shows, and the strip beside the price. Each company starts with the range from Settings. */
+  const { range: usual } = useTheme().preferences;
+  const [picked, setPicked] = useState<{ symbol: string; range: RangeName } | null>(null);
+  const range = picked?.symbol === symbol ? picked.range : usual;
   const { data: normal } = useApi<Normal>(data ? `/company/${symbol}/normal` : null);
   /** The company whose insiders were asked for over a longer time. */
   const [longerFor, setLongerFor] = useState<string | null>(null);
@@ -240,21 +269,25 @@ export function Company() {
     <>
       <header className="page-head company-head">
         <div>
-          <h1>{data.name}</h1>
-          <p className="ticker">
-            {symbol}
-            {data.industry && `, ${data.industry}`}
-            {data.exchange && " "}
-            {data.exchange && <span className="exchange">{data.exchange}</span>}
-          </p>
-          <p className="price flare">
-            {money(data.price)} <Change value={data.change_pct} />
-            <UsualMove of={normal} />
-          </p>
-          <PriceAge time={data.price_time} source={data.price_source} old={data.old} />
+          <div className="company-name">
+            <h1>{data.name}</h1>
+            <p className="ticker">
+              {symbol}
+              {data.industry && `, ${data.industry}`}
+              {data.exchange && " "}
+              {data.exchange && <span className="exchange">{data.exchange}</span>}
+            </p>
+          </div>
+          <div>
+            <p className="price flare">
+              {money(data.price)} <Change value={data.change_pct} />
+              <UsualMove of={normal} />
+            </p>
+            <PriceAge time={data.price_time} source={data.price_source} old={data.old} />
+          </div>
         </div>
         <div className="company-facts">
-          <YearRange price={data.price} low={data.low_52w} high={data.high_52w} />
+          <PriceRange key={symbol} symbol={symbol} range={range} profile={data} />
           <dl className="facts">
             <div>
               <dt>Company value <Help id="company-value" /></dt>
@@ -282,7 +315,7 @@ export function Company() {
         {data.currency === "USD" && <Link to={`/practice?symbol=${symbol}`}>Practice buying it</Link>}
       </p>
       <SectionBar />
-      <Prices symbol={symbol} buys={insiders.data?.buys} normal={normal} />
+      <Prices symbol={symbol} range={range} onRange={(range) => setPicked({ symbol, range })} buys={insiders.data?.buys} normal={normal} />
       {/* A fund files no accounts, and has no insiders who buy its shares. */}
       {!data.fund && <WarningSigns symbol={symbol} />}
       <Outlook key={symbol} symbol={symbol} />

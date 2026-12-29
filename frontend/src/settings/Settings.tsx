@@ -12,6 +12,7 @@ import { PrivacySettings } from "./PrivacySettings";
 import { ReminderSettings } from "./ReminderSettings";
 import { SecSettings } from "./SecSettings";
 import { Setting } from "./Setting";
+import { StartingSettings } from "./StartingSettings";
 import { SpaceSettings } from "./SpaceSettings";
 import { TerminalSettings } from "./TerminalSettings";
 import { UpdateSettings } from "./UpdateSettings";
@@ -56,6 +57,7 @@ export function Settings() {
       <PersonalisationSettings />
       <ClockSettings />
       <AccessibilitySettings />
+      {!SITE && <StartingSettings />}
       {!SITE && <ReminderSettings />}
       {!SITE && !first && <SecSettings />}
       {!SITE && <BackupSettings />}

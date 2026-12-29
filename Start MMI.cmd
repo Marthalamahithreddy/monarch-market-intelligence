@@ -25,6 +25,8 @@ if errorlevel 1 (
 )
 "%UV%" run --no-sync python launch.py %*
 if errorlevel 1 goto failed
+rem Time to read where the icon is. MMI does not need this window any more.
+if "%~1"=="" timeout /t 20 >nul 2>nul
 exit /b 0
 :failed
 echo.

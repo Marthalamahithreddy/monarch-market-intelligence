@@ -152,7 +152,7 @@ export function Reason({ symbol, heading }: { symbol: string; heading: ReactNode
   if (loading) return null;
   if (error) return <Failed message={error} retry={reload} />;
   return (
-    <div className="reason">
+    <div className="your-reason">
       {heading}
       {editing ? (
         <Editor

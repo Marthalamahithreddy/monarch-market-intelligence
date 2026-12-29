@@ -15,7 +15,7 @@ const APP_PAGES = [
   { to: "/watchlist", icon: "watchlist", full: "Watchlist", short: "Watch" },
   { to: "/portfolio", icon: "portfolio", full: "Portfolio", short: "Portfolio" },
   { to: "/compare", icon: "compare", full: "Compare", short: "Compare" },
-  { to: "/practice", icon: "test", full: "Practice", short: "Practice" },
+  { to: "/practice", icon: "practice", full: "Practice", short: "Practice" },
 ] as const;
 /** In the app, Watchlist, Portfolio and each company lead to it. The website has no lists to lead from. */
 const CHANGES = { to: "/changes", icon: "changes", full: "What changed", short: "Changes" } as const;

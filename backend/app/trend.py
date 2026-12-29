@@ -12,6 +12,7 @@ from .screener import clean
 
 log = logging.getLogger(__name__)
 BARS = {1: 5, 5: 15}  # days shown: minutes in each step
+SPANS = {"1d": 1, "5d": 5, "1m": 1, "6m": 6, "ytd": 0, "1y": 12, "5y": 5, "10y": 10, "all": market.ALL_YEARS}
 PERIODS = {"year": "This year", "1": "1 year", "3": "3 years", "5": "5 years", "10": "10 years", "20": "20 years"}
 GRACE = timedelta(days=7)  # a history asked for from a weekend starts on the next trading day
 
@@ -48,7 +49,44 @@ def intraday(symbol: str, days: int) -> dict:
     if len(points) < 2:
         raise market.DataUnavailable(f"There are no prices within the day for {symbol}.")
     first = market.price_day(points[0]["at"]).date()
-    return {"points": points, "start": start(first, quote, market.daily(symbol, 5, False)["Close"])}
+    return {
+        "points": points,
+        "start": start(first, quote, market.daily(symbol, 5, False)["Close"]),
+        **extremes(bars, [p["price"] for p in points]),
+    }
+
+
+def extremes(bars: pd.DataFrame, also: list[float | None]) -> dict:
+    """The lowest and highest price anyone paid, and not only at the end of a step."""
+    prices = [bars["Low"].min(), bars["High"].max(), *also]
+    prices = [float(p) for p in prices if p is not None and p > 0]  # leaves out NaN too
+    return {"low": min(prices, default=None), "high": max(prices, default=None)}
+
+
+def shown(bars: pd.DataFrame, which: str, last: pd.Timestamp) -> pd.DataFrame:
+    """The days a range of the price chart covers, after the close it starts from."""
+    if which in ("5y", "10y", "all"):
+        return bars
+    since = pd.Timestamp(last.year - 1, 12, 31) if which == "ytd" else last - pd.DateOffset(months=SPANS[which])
+    return bars[bars.index > since]
+
+
+def span(symbol: str, which: str) -> dict:
+    """The lowest and highest price within a range of the price chart."""
+    quote = market.profile(symbol)
+    now = pd.Timestamp(market.price_day(quote["price_time"]).date()) if quote["price_time"] else None
+    # The day's own low and high can be newer than the saved daily prices.
+    today = [quote["price"], quote.get("day_low"), quote.get("day_high")]
+    if which in ("1d", "5d"):
+        found = intraday(symbol, SPANS[which])
+        same_day = now is not None and market.price_day(found["points"][-1]["at"]).date() == now.date()
+        return extremes(pd.DataFrame({"Low": [found["low"]], "High": [found["high"]]}), today if same_day else [])
+    bars = market.daily(symbol, SPANS[which] if which in ("10y", "all") else 5, False)
+    last = max(bars.index[-1], now) if now is not None else bars.index[-1]
+    days = shown(bars, which, last)
+    before = bars[bars.index < days.index[0]] if len(days) else bars
+    start_from = [float(before["Close"].iloc[-1])] if len(before) else []
+    return extremes(days, start_from + (today if now == last else []))
 
 
 def returns(stock: pd.Series, index: pd.Series) -> list[dict]:

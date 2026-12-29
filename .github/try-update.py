@@ -7,7 +7,7 @@ It starts a downloaded copy the way a user does, with an empty home folder, and 
 this computer: to good versions, a damaged file, and versions that do not start. Nothing outside a temporary folder is
 used, apart from uv's store of packages. Works on a Mac, Linux and Windows.
 
-The first has two halves, updates that fail and updates that work. The second fills the older version with something
+The first has four parts: updates that fail, updates that work, MMI without a window, and installing. The second fills the older version with something
 in every table (see full_data.py), and gives it an internet that never answers: v2.0.0 would have refused v2.1.0 for
 that, and only if the user had set a price alert. All rehearsals run side by side, each with its own copy and ports.
 """
@@ -37,7 +37,8 @@ from pathlib import Path
 
 WINDOWS = sys.platform == "win32"
 FOLDER = "Monarch Market Intelligence"
-ROLE = os.environ.get("MMI_REHEARSAL")  # "bad", "good" or the older download. None for the one that starts them
+FILE = sys.argv[1] if len(sys.argv) > 1 else "MMI.zip"
+ROLE = os.environ.get("MMI_REHEARSAL")  # a name in ROLES, or the older download. None for the one that starts them
 PLACE = int(os.environ.get("MMI_REHEARSAL_PLACE", "0"))
 PORTS = range(8020 + 10 * PLACE, 8030 + 10 * PLACE)
 GITHUB, INTERNET = 8100 + PLACE, 8110 + PLACE
@@ -132,6 +133,7 @@ def edition(original: bytes, version: str | None, change: tuple[str, str, str] |
                     ("webbrowser.open(", "print('browser:', "),
                     ("SLOWEST = 300", f"SLOWEST = {slowest}"),
                 ],
+                "backend/background.py": [("webbrowser.open(", "print('browser:', ")],
             }.get(path, [])
             swaps += [change[1:]] if change and change[0] == path else []
             for a, b in swaps:
@@ -171,32 +173,81 @@ class Copy:
     """One downloaded copy, with a home folder of its own."""
 
     def __init__(self, folder: Path, content: bytes):
-        self.home, self.root, self.log = folder / "home", folder / FOLDER, folder / "log.txt"
+        folder.mkdir(exist_ok=True)
+        self.home, self.download, self.log = folder / "home", folder / FOLDER, folder / "log.txt"
         self.home.mkdir()
         with zipfile.ZipFile(io.BytesIO(content)) as z:
             z.extractall(folder)
         env = {k: v for k, v in os.environ.items() if not k.startswith(("MMI_", "VIRTUAL_ENV", "TELEGRAM", "SMTP", "SEC_"))}
         store = lambda what: subprocess.run(["uv", *what], capture_output=True, text=True, check=True).stdout.strip()  # noqa: E731
-        env |= {"HOME": str(self.home), "LOCALAPPDATA": str(self.home), "UV_CACHE_DIR": store(["cache", "dir"])}
+        for name in ("XDG_DATA_HOME", "XDG_CONFIG_HOME"):
+            env.pop(name, None)
+        env |= dict.fromkeys(("HOME", "USERPROFILE", "LOCALAPPDATA", "APPDATA"), str(self.home))
+        env |= {"MMI_PORT": str(PORTS.start), "UV_CACHE_DIR": store(["cache", "dir"])}
         self.env = env | {"UV_PYTHON_INSTALL_DIR": store(["python", "dir"]), "NO_COLOR": "1", "PYTHONUTF8": "1"}
         self.runs = None
 
+    @property
+    def root(self) -> Path:
+        """Where it runs. From v2.3.0 on, it puts itself in its own place, except on Windows."""
+        folder = "Library/Application Support/MMI" if sys.platform == "darwin" else ".local/share/mmi"
+        place = self.home / folder / "program"
+        return place if place.is_dir() and (self.download / "backend" / "installed.py").exists() else self.download
+
     def start(self) -> None:
-        script = ["cmd", "/c", str(self.root / "Start MMI.cmd")] if WINDOWS else ["sh", str(self.root / "Start MMI.command")]
+        script = ["cmd", "/c", str(self.download / "Start MMI.cmd")] if WINDOWS else ["sh", str(self.download / "Start MMI.command")]
         group = {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if WINDOWS else {"start_new_session": True}
         with self.log.open("a") as log:
             self.runs = subprocess.Popen(script, env=self.env, stdin=subprocess.DEVNULL, stdout=log, stderr=log, **group)
         until("MMI answers", version)
 
     def stop(self) -> None:
-        """As when the window is closed."""
-        if self.runs and self.runs.poll() is None:
+        """With its Stop button, or for a version that has none, as when its window is closed."""
+        if ask("stop", "POST") is None and self.runs and self.runs.poll() is None:
             if WINDOWS:
                 subprocess.run(["taskkill", "/T", "/F", "/PID", str(self.runs.pid)], capture_output=True)
             else:
                 os.killpg(self.runs.pid, signal.SIGHUP)
             self.runs.wait(20)
         until("MMI has stopped", lambda: version() is None, 20)
+        until("its window is free", lambda: self.runs is None or self.runs.poll() is not None, 40)
+        # It answers no more, but may still be finishing what it was at, such as deleting an old version.
+        if WINDOWS:
+            time.sleep(5)
+        else:
+            until("its programs have ended", lambda: not self.launchers(), 20)
+
+    def said(self) -> str:
+        """In its window, and in the file it uses without one."""
+        logs = [self.log, *self.home.rglob("mmi.log")]
+        return "\n".join(p.read_text(encoding="utf-8", errors="replace") for p in logs if p.exists())
+
+    def launchers(self) -> list[int]:
+        """The programs that watch over the version that runs, and end after it. Not on Windows."""
+        out = subprocess.run(["ps", "-axww", "-o", "pid=,command="], capture_output=True, text=True).stdout
+        mine = [line.split(None, 1) for line in out.splitlines() if str(self.root) in line and "launch.py" in line]
+        return [int(pid) for pid, command in mine if "--serve" not in command and "/python" in command.split(" launch.py")[0]]
+
+    def places(self) -> tuple[Path, Path]:
+        """Where its icon is, and what starts it when the user signs in."""
+        if WINDOWS:
+            menu = self.home / "Microsoft" / "Windows" / "Start Menu" / "Programs"
+            return menu / "MMI.lnk", menu / "Startup" / "MMI.lnk"
+        if sys.platform == "darwin":
+            agents = self.home / "Library" / "LaunchAgents"
+            return self.home / "Applications" / "MMI.app", agents / "io.github.marthalamahithreddy.mmi.plist"
+        return self.home / ".local/share/applications/mmi.desktop", self.home / ".config/autostart/mmi.desktop"
+
+    def click(self, *options: str) -> subprocess.Popen:
+        """On the icon."""
+        icon = self.places()[0]
+        if WINDOWS and not options:
+            command = ["cmd", "/c", "start", "/wait", "", str(icon)]
+        elif sys.platform == "darwin":
+            command = [str(icon / "Contents" / "MacOS" / "MMI"), *options]
+        else:
+            command = [self.python(), "-I", str(self.root / "versions" / "open.py"), *options]
+        return subprocess.Popen(command, env=self.env, cwd=self.home, stdin=subprocess.DEVNULL)
 
     def state(self) -> dict:
         path = self.root / "versions" / "current.json"
@@ -235,7 +286,7 @@ class Copy:
 def every(file: str, older: list[str]) -> None:
     started = [
         subprocess.Popen([sys.executable, __file__, file], env=os.environ | {"MMI_REHEARSAL": role, "MMI_REHEARSAL_PLACE": str(n)})
-        for n, role in (enumerate(older, 2) if older else enumerate(("bad", "good")))
+        for n, role in (enumerate(older, len(ROLES)) if older else enumerate(role for role in ROLES if role != "install" or not WINDOWS))
     ]
     if any([one.wait() for one in started]):
         sys.exit("A rehearsal failed.")
@@ -329,16 +380,148 @@ def good(copy: Copy, offer, said, trades, folder: Path) -> None:
     said("without the folder of updates, the downloaded version still runs")
 
     if not WINDOWS:
-        pids = subprocess.run(["pgrep", "-f", f"{copy.root}|launch.py --serve --watched"], capture_output=True, text=True)
-        starter = [p for p in pids.stdout.split() if "--serve" not in subprocess.run(
-            ["ps", "-o", "command=", "-p", p], capture_output=True, text=True).stdout and "launch.py" in subprocess.run(
-            ["ps", "-o", "command=", "-p", p], capture_output=True, text=True).stdout
-            and os.getpgid(int(p)) == copy.runs.pid]
-        for p in starter:
-            os.kill(int(p), signal.SIGKILL)
-        assert starter
+        (starter,) = copy.launchers()
+        os.kill(starter, signal.SIGKILL)
         until("the version ends with its starter", lambda: version() is None, 15)
         said("if the starter is killed, nothing is left running")
+    copy.stop()
+
+
+def icon(copy: Copy, offer, said, trades, folder: Path) -> None:
+    """MMI without a window: its icon, starting when the user signs in, stopping, and a newer download taking over."""
+    shown, at_sign_in = copy.places()
+    now = ask("opening")
+    assert now["icon"] and not now["sign_in"] and now["can_stop"] and now["path"] == str(shown) and shown.exists(), now
+    assert now["installed"] is not WINDOWS, now
+    until("its window is free", lambda: copy.runs.poll() is not None, 40)
+    assert copy.runs.returncode == 0 and "You can close this window" in copy.said(), copy.said()
+    said("the first start makes the icon, and MMI goes on after the window is done")
+
+    copy.stop()
+    clicks = [copy.click(), copy.click()]
+    until("MMI answers", version)
+    assert [c.wait(60) for c in clicks] == [0, 0]
+    time.sleep(2)
+    others = [port for port in list(PORTS)[1:] if ask("newer", port=port)]
+    assert version() == "90.0.0" and trades() == 1 and not others, others
+    assert WINDOWS or len(copy.launchers()) == 1
+    said("two quick clicks on the icon start one MMI")
+
+    assert ask("opening", "PUT", {"sign_in": True}) and at_sign_in.exists()
+    copy.stop()
+    if WINDOWS:
+        subprocess.run(["cmd", "/c", "start", "/wait", "", str(at_sign_in)], env=copy.env, cwd=copy.home, check=True)
+    else:
+        assert copy.click("--quiet").wait(120) == 0
+    until("MMI answers", version)
+    time.sleep(2)
+    log = next(copy.home.rglob("mmi.log")).read_text(encoding="utf-8", errors="replace")
+    assert "browser:" not in log, log
+    said("when the user signs in, it starts without opening a page")
+
+    offer("90.1.0")
+    copy.update()
+    assert version() == "90.1.0" and trades() == 1 and ask("opening")["icon"]
+    copy.stop()
+    assert copy.click().wait(120) == 0 and version() == "90.1.0"
+    said("after an update, the same icon starts the new version")
+
+    newer = Copy(folder / "again", edition(Path(FILE).read_bytes(), "90.2.0"))
+    newer.env, newer.home = copy.env, copy.home
+    before = copy.launchers() if not WINDOWS else None
+    newer.start()
+    until("its window is free", lambda: newer.runs.poll() is not None, 40)
+    assert WINDOWS or (len(newer.launchers()) == 1 and newer.launchers() != before), "the older one still runs"
+    assert version() == "90.2.0" and trades() == 1 and ask("opening") == now | {"sign_in": True}, ask("opening")
+    newer.stop()
+    assert newer.click().wait(120) == 0 and version() == "90.2.0"
+    said("a newer download stops the older MMI and takes over its icon, with the same trades")
+
+    assert ask("opening", "PUT", {"icon": False, "sign_in": False}) and not shown.exists() and not at_sign_in.exists()
+    newer.stop()
+    newer.start()
+    until("its window is free", lambda: newer.runs.poll() is not None, 40)
+    assert shown.exists() is not WINDOWS
+    said("a removed icon stays away on Windows, and comes back where nothing else opens MMI")
+    newer.stop()
+
+
+def install(copy: Copy, offer, said, trades, folder: Path) -> None:
+    """The line to paste, on a computer that has MMI already, and everything that can go wrong with it."""
+    program, line = copy.root, Path(__file__).resolve().parent.parent / "frontend" / "site-data" / "install.sh"
+    parent = program.parent
+    until("its window is free", lambda: copy.runs.poll() is not None, 40)
+    assert program == copy.home / program.relative_to(copy.home) != copy.download, program
+    (program / ".env").write_text("NOTHING=kept\n")
+
+    def paste(number: str, change=None, wait: bool = True):
+        zip_file = folder / "line.zip"
+        zip_file.write_bytes(edition(Path(FILE).read_bytes(), number, change))
+        env = copy.env | {"MMI_ZIP": zip_file.as_uri(), "TMPDIR": str(folder)}
+        with line.open() as text, copy.log.open("a") as log:
+            runs = subprocess.Popen(["sh"], stdin=text, stdout=log, stderr=log, env=env, cwd=copy.home)
+        return runs.wait(300) if wait else runs
+
+    def whole(number: str) -> bool:
+        left = {p.name for p in parent.iterdir()} & {"program.new", "program.old", "installing"}
+        kept = (program / ".env").read_text() == "NOTHING=kept\n"
+        return version() == number and trades() == 1 and kept and not left and ask("opening")["icon"]
+
+    shutil.rmtree(copy.download)
+    copy.download = program
+    assert whole("90.0.0")
+    said("the downloaded folder can go, and MMI goes on")
+
+    assert paste("90.0.0") == 0 and whole("90.0.0") and "is already installed" in copy.said()
+    said("the line opens the MMI that is there")
+
+    before = copy.launchers()
+    assert paste("90.1.0") == 0 and whole("90.1.0")
+    assert len(copy.launchers()) == 1 and copy.launchers() != before, "the older one still runs"
+    assert not list(folder.glob("tmp.*")), "the download was left behind"
+    said("the line installs a newer version over an older one that runs, with the same trades and keys")
+
+    assert paste("90.0.0") == 0 and whole("90.1.0")
+    said("an older download does not replace a newer MMI")
+
+    copy.stop()
+    assert paste("90.2.0", ("backend/app/main.py", "import asyncio\n", "import asyncio\nraise SystemExit(1)\n")) == 1
+    assert "is back in its place" in copy.said() and version() is None
+    assert copy.click().wait(120) == 0 and whole("90.1.0")
+    said("a version that does not start gives way to the one before")
+
+    copy.stop()
+    program.rename(parent / "program.old")
+    (parent / "installing").mkdir()
+    (parent / "installing" / "pid").write_text("999999")
+    assert paste("90.1.0") == 0 and whole("90.1.0")
+    said("an install that was cut short is put right by the next one")
+
+    copy.stop()
+    (program / "backend" / "app" / "main.py").unlink()
+    assert paste("90.1.0") == 0 and whole("90.1.0") and "Installing it again" in copy.said()
+    said("a damaged copy is repaired by the same version")
+
+    copy.stop()
+    two = [paste("90.3.0", wait=False), paste("90.3.0", wait=False)]
+    ends = sorted(one.wait(300) for one in two)
+    assert ends[0] == 0 and whole("90.3.0"), ends
+    assert ends[1] == 0 or "in another window" in copy.said(), ends
+    said("two installs at once leave one whole MMI")
+
+    done = subprocess.run([copy.python(), "mmi.py", "install"], cwd=program / "backend", env=copy.env | {"MMI_HOME": str(program), "SHELL": "/bin/sh"})
+    command = copy.home / ".local" / "bin" / "mmi"
+    assert done.returncode == 0 and command.exists()
+    assert ask("opening", "PUT", {"sign_in": True})
+    told = ask("remove", "POST")
+    assert told and Path(told["data"]) == parent, told
+    until("the program is gone", lambda: not program.exists(), 40)
+    assert version() is None and not command.exists() and not any(p.exists() for p in copy.places()) and not copy.launchers()
+    assert (parent / "portfolio.db").exists() and any((parent / "backups").iterdir())
+    said("Remove takes away the program, its icon and the mmi command, and leaves the trades")
+
+    assert paste("90.3.0") == 0 and version() == "90.3.0" and trades() == 1
+    said("installed again, it finds the trades")
 
 
 def full(copy: Copy, offer, said) -> None:
@@ -392,17 +575,18 @@ def full(copy: Copy, offer, said) -> None:
     done = subprocess.run(read, cwd=copy.root / "backend", env=copy.env, capture_output=True, text=True, encoding="utf-8")
     assert "Added later" in done.stdout, done.stderr
     said(f"if it breaks later, v{old} runs again, and reads everything, also what was added since")
-    log = copy.log.read_text(encoding="utf-8", errors="replace")
-    assert "sqlite3." not in log, "the log names a fault in the saved data"
+    assert "sqlite3." not in copy.said(), "the log names a fault in the saved data"
+
+
+ROLES = {"bad": bad, "good": good, "icon": icon, "install": install}
 
 
 def main() -> None:
     sys.stdout.reconfigure(encoding="utf-8")  # the saved data has names that Windows could not print otherwise
-    file = sys.argv[1] if len(sys.argv) > 1 else "MMI.zip"
     if ROLE is None:
-        return every(file, sys.argv[2:])
-    older = None if ROLE in ("bad", "good") else Path(ROLE).read_bytes()
-    original = Path(file).read_bytes()
+        return every(FILE, sys.argv[2:])
+    older = None if ROLE in ROLES else Path(ROLE).read_bytes()
+    original = Path(FILE).read_bytes()
     threading.Thread(target=http.server.ThreadingHTTPServer(("127.0.0.1", GITHUB), Answer).serve_forever, daemon=True).start()
 
     def offer(number: str, change=None, digest: str | None = None) -> None:
@@ -431,9 +615,9 @@ def main() -> None:
         assert trades() == 1, "the trade was not saved"
         said("a new user's copy starts, and says that it can update")
 
-        (bad if ROLE == "bad" else good)(copy, offer, said, trades, folder)
+        ROLES[ROLE](copy, offer, said, trades, folder)
     except BaseException:
-        seen = "\n".join([traceback.format_exc(), copy.log.read_text(encoding="utf-8", errors="replace")[-3000:], f"{ask('update')}", f"{copy.state()}", f"{unanswered}"])
+        seen = "\n".join([traceback.format_exc(), copy.said()[-3000:], f"{ask('update')}", f"{copy.state()}", f"{unanswered}"])
         print(seen)
         if os.environ.get("GITHUB_ACTIONS"):  # shown on the page of the run, where the full log needs a sign-in
             print("::error title=Update rehearsal::" + seen.replace("%", "%25").replace("\r", "").replace("\n", "%0A"), flush=True)

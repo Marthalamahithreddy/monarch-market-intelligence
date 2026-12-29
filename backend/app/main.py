@@ -13,6 +13,8 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 
+import icon
+import installed
 import shortcut
 
 from . import (
@@ -65,6 +67,7 @@ from . import (
     signs,
     space,
     spinoffs,
+    stopping,
     strategy,
     strength,
     tables,
@@ -78,7 +81,9 @@ from . import (
 )
 from .cache import clear_all, ttl_cache
 
-logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+_said = logging.StreamHandler()
+_said.setFormatter(config.WithoutKeys("%(levelname)s %(name)s: %(message)s"))
+logging.basicConfig(level=logging.INFO, handlers=[_said])
 logging.getLogger("edgar").setLevel(logging.WARNING)  # it describes every page it reads
 log = logging.getLogger(__name__)
 
@@ -190,6 +195,7 @@ async def know_the_strong():
 async def save_space():
     while True:
         try:
+            await asyncio.to_thread(space.trim_log)
             await asyncio.to_thread(space.trim)
         except Exception:
             log.warning("Old SEC files could not be deleted; trying again in an hour", exc_info=True)
@@ -239,6 +245,9 @@ async def cannot_update(_: Request, exc: update.CannotUpdate):
     return JSONResponse({"detail": str(exc)}, status_code=409)
 
 
+@app.exception_handler(icon.Cannot)
+@app.exception_handler(installed.Cannot)
+@app.exception_handler(stopping.CannotStop)
 @app.exception_handler(shortcut.Cannot)
 async def cannot_set_up(_: Request, exc: shortcut.Cannot):
     return JSONResponse({"detail": str(exc)}, status_code=409)
@@ -1069,6 +1078,11 @@ def intraday(symbol: Ticker, days: Literal["1", "5"] = "1"):
     return trend.intraday(symbol.upper(), int(days))
 
 
+@app.get("/api/company/{symbol}/range/{which}")
+def company_range(symbol: Ticker, which: Literal["1d", "5d", "1m", "6m", "ytd", "1y", "5y", "10y", "all"]):
+    return trend.span(symbol.upper(), which)
+
+
 @app.get("/api/company/{symbol}/returns")
 def company_returns(symbol: Ticker):
     return trend.against_market(symbol.upper())
@@ -1205,6 +1219,48 @@ def add_command():
 @app.delete("/api/terminal")
 def remove_command():
     return {"said": shortcut.remove()}
+
+
+class Opening(BaseModel):
+    """Only what the user changed. What a page shows can be out of date."""
+
+    icon: bool | None = None
+    sign_in: bool | None = None
+
+
+@app.get("/api/opening")
+def get_opening():
+    return {
+        **icon.view(),
+        "can_stop": stopping.stop is not None,
+        "installed": installed.here(),
+        "data": str(config.DATA),
+    }
+
+
+@app.put("/api/opening")
+def change_opening(body: Opening):
+    """Without its icon, MMI cannot start by itself either."""
+    said = None
+    if body.icon is not None:
+        said = icon.add() if body.icon else icon.remove()
+    if body.sign_in is not None and body.icon is not False:
+        said = icon.set_sign_in(body.sign_in)
+    return {"said": said}
+
+
+@app.post("/api/stop", status_code=202)
+def stop_mmi():
+    stopping.soon()
+    return {"stopping": True}
+
+
+@app.post("/api/remove", status_code=202)
+def remove_mmi():
+    """The program only. What the user saved stays."""
+    stopping.allowed()
+    installed.begin_removing(f"http://127.0.0.1:{update.port}")
+    return {"data": str(config.DATA)}
 
 
 @app.get("/api/space")

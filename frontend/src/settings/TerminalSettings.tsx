@@ -29,7 +29,7 @@ export function TerminalSettings() {
         <>
           <Setting
             title="The mmi command"
-            hint="For people who like to type: mmi today, mmi portfolio or mmi stock AAPL gives a short answer in a terminal window. It only reads, and works while MMI runs."
+            hint="For people who like to type: mmi today, mmi portfolio or mmi stock AAPL gives a short answer in a terminal window. It changes nothing you saved, and answers while MMI runs."
           >
             <button type="button" onClick={() => change(data.installed ? "DELETE" : "POST")} disabled={busy}>
               {data.installed ? "Remove" : "Set up"}

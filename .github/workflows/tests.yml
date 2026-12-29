@@ -2,7 +2,8 @@
 name: Tests
 on:
   push:
-    branches: [main]
+    # A branch named try-something is tested like main, but the website is not published from it.
+    branches: [main, "try-**"]
   pull_request:
 permissions:
   contents: read

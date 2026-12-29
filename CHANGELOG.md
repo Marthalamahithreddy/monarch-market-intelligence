@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased
+
+- **Install it on a Mac with one line:** paste it in Terminal, and MMI is set up and open a few minutes later, without a security warning or a password. The line is on the website and in the README. The download still works too: press Open Anyway once, as before.
+- **No folder to keep on a Mac:** MMI now puts itself in its own place in your Library, so you can delete what you downloaded. If you install a newer version and it does not start, the one you had comes back. Your trades and your keys stay.
+- **Remove MMI:** a button in Settings takes the program and its icon off your Mac. Your trades, notes and backups stay.
+- **MMI without a window:** you no longer have to keep a small window open. Double-click Start MMI once, and MMI gets its own icon: in the Applications folder of your home folder on a Mac, or in the Start menu on Windows. From then on, open it there like any other app.
+- **Stop MMI:** MMI keeps running when you close its page, so that it can watch your price alerts. A button in Settings, under Starting and stopping, ends it. `mmi stop` does the same in a terminal window.
+- **Start when you sign in:** a switch in the same place starts MMI by itself, without opening a page. It is off at first.
+- **A newer download takes over:** if an older MMI from this version on is still running, the new one stops it and starts in its place, with all your data.
+- **Tidier everywhere:** every space, corner and line in MMI now comes from one small scale, so rows, forms, panels and headings line up on every page. What you have chosen always looks chosen. A menu or a table that goes on past the edge of the screen fades out there in most browsers, so you can see that there is more.
+- **The low and high follow the chart:** on a company page, the strip beside the price now shows the range you chose on the chart, from the last day to all years. It always showed one year before.
+- **Pages start higher:** on a wide screen, the clock and the name of the page now share one row. A company's price, range and value stand in one row too, so its chart is higher up.
+- **Calmer text:** MMI now has eight sizes of text and three weights, instead of about seventeen sizes and eight weights. Whatever is larger matters more, on every page.
+- **Clearer icons:** the watchlist is a star, Compare is two columns side by side, and Practice is a flask. The eye now only means hiding your amounts.
+- **Fixed: a grey Portfolio headline.** What your portfolio is worth, and how it did next to an S&P 500 fund, were grey and out of place since v2.2.0. The themes in Settings also showed an arrow that did nothing.
+- **What goes wrong is written down:** without a window, MMI's messages go into a small file beside your trades. Your keys and email address are left out.
+
+If you have v2.2.0 or older on a Mac, close its window and install this version with the line. It finds your trades by itself, and you can delete the old folder. If you put your keys in a file named `.env` in the old folder, move that file to `~/Library/Application Support/MMI` first. On Windows, press Update, and then **Add** in Settings, under Starting and stopping, to get the icon.
+
 ## v2.2.0
 
 This version helps you find companies, look back at your own choices and practise more like with a real broker. It also answers in a terminal window. If you have v2.0.0 or v2.1.0, press **Update** in MMI. If you have v1.9 or older, download MMI.zip once more and start the new copy. It finds your trades and notes by itself.

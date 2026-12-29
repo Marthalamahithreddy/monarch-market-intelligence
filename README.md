@@ -8,15 +8,33 @@ See what moves a stock, what it could return and why that may be wrong, what a c
 
 ## Get the live app
 
-1. Download [**MMI.zip**](https://github.com/Marthalamahithreddy/monarch-market-intelligence/releases/latest/download/MMI.zip) for a Mac with an Apple chip (M1 or newer) or for Windows, and unzip it.
-2. Double-click **Start MMI**. The first time, it downloads about 130 MB and takes a few minutes. Then it opens in your browser.
-3. Add your name and email when the app asks. The SEC wants a contact from every program that reads its filings, and it is the only one to receive them.
+MMI is free and needs a Mac with an Apple chip (M1 or newer), or Windows.
+
+### On a Mac
+
+Open **Terminal** (press ⌘ and Space, and type Terminal), paste this line and press Return:
+
+```sh
+curl -fsSL https://marthalamahithreddy.github.io/monarch-market-intelligence/install.sh | sh
+```
+
+It downloads about 130 MB, takes a few minutes and asks for no password. Then MMI opens in your browser. You can [read what the line does](frontend/site-data/install.sh) first.
+
+**Without Terminal:** download [**MMI.zip**](https://github.com/Marthalamahithreddy/monarch-market-intelligence/releases/latest/download/MMI.zip), unzip it and double-click **Start MMI**. Your Mac blocks it the first time, because MMI is not signed with a paid Apple certificate. Open System Settings, then Privacy & Security, scroll down and choose **Open Anyway**. Afterwards you can delete what you downloaded.
+
+### On Windows
+
+Download [**MMI.zip**](https://github.com/Marthalamahithreddy/monarch-market-intelligence/releases/latest/download/MMI.zip), unzip it where it can stay, and double-click **Start MMI**. If Windows blocks it, choose More info, then Run anyway.
+
+### From then on
+
+- Open MMI with its butterfly icon: in the Applications folder of your home folder on a Mac, or in the Start menu on Windows.
+- MMI keeps running when you close its page. To end it, press **Stop MMI** in Settings.
+- Add your name and email when the app asks. The SEC wants a contact from every program that reads its filings, and it is the only one to receive them.
 
 What is new in each version is in the [changelog](CHANGELOG.md).
 
-There is no account to create and no key to buy. Your trades and notes stay on your computer, outside the downloaded folder, so a newer copy finds them again.
-
-**If your computer blocks it:** MMI is not signed with a paid Apple or Microsoft certificate. On a Mac, open System Settings, then Privacy & Security, scroll down and choose Open Anyway. On Windows, choose More info, then Run anyway.
+There is no account to create and no key to buy. Your trades and notes stay on your computer, apart from the program, so a newer copy finds them again.
 
 ### What is real
 
@@ -237,11 +255,23 @@ The terminal command works from the code as well, without setting it up: `cd bac
 
 Once a day, MMI asks GitHub for the number of the newest version, and a note at the top says when there is one. Nothing about you is sent, and nothing is installed by itself. You can turn it off in Settings, under Updates.
 
-From version 2.0 on, press **Update** and MMI does the rest. It backs up your data, checks the download, tries the new version on a copy of your data, and only then switches. If the new version does not start, MMI goes back to the one you had. With version 1.9 or older, download the new MMI.zip by hand once more. A copy made with git is updated with `git pull`.
+From version 2.0 on, press **Update** and MMI does the rest. It backs up your data, checks the download, tries the new version on a copy of your data, and only then switches. If the new version does not start, MMI goes back to the one you had. The icon always opens the version in use. With version 1.9 or older, download the new MMI.zip by hand once more. A copy made with git is updated with `git pull`.
+
+### The icon
+
+The first start makes it. Settings, under Starting and stopping, has a switch that starts MMI when you sign in to your computer. It is off at first. For a copy made with git, press **Add** there to get the icon. If such a copy is on your Desktop, a Mac asks once whether MMI may open that folder: choose Allow.
+
+On a Mac, MMI puts itself in `~/Library/Application Support/MMI/program`, so you never have to keep a downloaded folder. On Windows, the icon leads to the folder you unzipped, so keep that one.
+
+### Removing MMI
+
+On a Mac, press **Remove MMI** in Settings, under Starting and stopping. On Windows, remove the icon there, stop MMI and delete its folder. Your trades, notes and backups stay in both cases, and MMI finds them if you install it again.
+
+MMI runs without a window, and writes what goes wrong into `mmi.log`, beside your trades. Your keys and your email address are left out of it. To see it work in a window instead, type `uv run python launch.py --window` in the `backend` folder.
 
 ### Alerts when the browser is closed
 
-Copy `.env.example` to `.env`, in the app's folder or in the folder with your trades, and add the Telegram or email settings. While the app is running, it checks prices you set every 3 minutes and everything else every 15. To get alerts when it is not:
+Copy `.env.example` to `.env`, in the app's folder or in the folder with your trades, and add the Telegram or email settings. While MMI is running, with or without its page, it checks prices you set every 3 minutes and everything else every 15. The simplest way to keep it running is the switch above. To get alerts without MMI running:
 
 ```sh
 cd backend
@@ -445,6 +475,10 @@ The amount it names lasted from 90% of the starts, not 80% as for a goal, becaus
 
 While the US market is closed, prices cannot change, so MMI shows the ones it saved after the close. Yahoo keeps correcting its averages overnight, so a copy over an hour old is renewed in the background. When the market is open, prices are always asked for again.
 
+### An icon without an installer
+
+On a Mac, `Start MMI.command` copies MMI to its own place, and the line for Terminal only downloads MMI and starts that file. A newer version takes the place of the older one, which comes back if the newer one does not start. `icon.py` makes the icon on your own computer from a few small files, so nothing needs an installer, a password or a paid certificate. `background.py` starts MMI apart from the window or icon that asked for it. A second click opens the MMI that runs and never starts another one. If you start a newer download, it stops the older MMI first and takes over its icon. MMI only replaces or deletes an icon that it made itself. `.github/try-update.py` rehearses all of this.
+
 ### Updates that can be undone
 
 `update.py` puts each version in a folder of its own and never changes the running one. The download must match the fingerprint GitHub gives for it, and the new version must start and read a copy of your data before `launch.py` switches to it. If it then fails to start, going back means changing one small file. A test script, `.github/try-update.py`, rehearses this with good, damaged and broken versions. It also fills older releases with data in every table, updates them to the newest code while the internet does not answer, and checks that nothing is lost.
@@ -489,9 +523,13 @@ The Fed's calendar calls each date tentative until the meeting before it, so `fe
 
 `theme/engine.ts` turns a person's choices into CSS variables, and nothing else in the app sets a colour. It moves a colour lighter or darker until it reaches a contrast of 4.5 for text and 3 for buttons, the usual accessibility limits. I checked this with 300 random accents, plus black, white and pure colours, in every combination of background, sidebar, contrast and mode.
 
+### One measure for every space
+
+The top of `styles.css` holds one small scale: eight spaces, four corners, three lines, eight sizes of text, three weights, and two heights for everything you can press or type in. The closer two things stand, the more they belong together. A line stands between two things and never after the last, and an outline means that something can be pressed or typed in. A test reads the styles and fails if a new page brings a distance or a text size of its own, or if two parts of the app share a name and could change each other.
+
 ### A terminal command that cannot do harm
 
-`mmi.py` asks the app that is already running, over the same addresses as its pages, and has no way to send anything but a question. A test runs every command against a stand-in for the app and fails if one does more than read. It uses only Python's own library, so an answer takes about a tenth of a second once the app has the data. Company names and news come from elsewhere, so characters that could steer a terminal are taken out. After an update, the same command runs the new version, and files that happen to lie in the folder where you type it are never loaded. `mmi doctor` opens your data for reading only, and never opens the file with your keys.
+`mmi.py` asks the app that is already running, over the same addresses as its pages, and its answers have no way to send anything but a question. A test runs each of them against a stand-in for the app and fails if one does more than read. `mmi start` and `mmi stop` start and stop MMI, and touch nothing you saved. It uses only Python's own library, so an answer takes about a tenth of a second once the app has the data. Company names and news come from elsewhere, so characters that could steer a terminal are taken out. After an update, the same command runs the new version, and files that happen to lie in the folder where you type it are never loaded. `mmi doctor` opens your data for reading only, and never opens the file with your keys.
 
 ### What else happened that day
 

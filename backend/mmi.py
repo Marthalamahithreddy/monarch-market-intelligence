@@ -671,7 +671,7 @@ EXAMPLES = """examples:
   mmi portfolio --hide        amounts as dots, to show someone
   mmi stock AAPL --json       the same data, for a script
 
-It only reads. Nothing here can change what you saved, or place a trade.
+Nothing here can change what you saved, or place a trade.
 """
 
 
@@ -688,7 +688,7 @@ def open_page(what: str | None) -> None:
 
 
 def start() -> int:
-    """As the Start MMI file does. The copy that was downloaded starts the newest version."""
+    """As the Start MMI file does, without needing this window afterwards."""
     if found := find():
         webbrowser.open(found.url)
         print("MMI is already running. Opening it.")
@@ -699,6 +699,14 @@ def start() -> int:
     with contextlib.suppress(KeyboardInterrupt):
         return subprocess.run([str(shortcut.python()), "launch.py"], cwd=folder, env=env).returncode
     return 0
+
+
+def stop() -> None:
+    import background
+
+    if problem := background.stop(running().url):
+        raise Problem(problem)
+    print("MMI has stopped.")
 
 
 def set_up(add: bool) -> None:
@@ -741,6 +749,7 @@ def parser() -> argparse.ArgumentParser:
     one = commands.add_parser("open", help="open MMI in the browser")
     one.add_argument("page", nargs="?", help=f"a symbol, or {', '.join(PAGES)}")
     commands.add_parser("start", help="start MMI, or open the one that is running")
+    commands.add_parser("stop", help="stop MMI")
     commands.add_parser("install", help='make "mmi" work in every terminal window')
     commands.add_parser("uninstall", help="take that away again")
     return out
@@ -756,6 +765,8 @@ def run(words: list[str] | None = None) -> int:
         return open_page(args.page) or 0
     if args.command == "start":
         return start()
+    if args.command == "stop":
+        return stop() or 0
     if args.command in ("install", "uninstall"):
         return set_up(args.command == "install") or 0
     ask, show, _ = ANSWERS[args.command]

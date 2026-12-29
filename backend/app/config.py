@@ -1,5 +1,6 @@
 """Paths and settings. Secrets come only from the environment or the git-ignored .env file."""
 
+import logging
 import os
 import re
 import sys
@@ -42,6 +43,23 @@ EMAIL = re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(\.[A-Za-z0-9\-]+)*\.[A-Za
 
 def setting(name: str) -> str | None:
     return os.environ.get(name, "").strip() or None
+
+
+KEYS = (
+    "TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID", "ALPHA_VANTAGE_KEY", "SMTP_PASSWORD", "SMTP_USER", "ALERT_EMAIL",
+    "SEC_IDENTITY",
+)  # fmt: skip
+
+
+class WithoutKeys(logging.Formatter):
+    """What MMI says can go into a file. The user's keys and addresses never do, whatever an error quotes."""
+
+    def format(self, record: logging.LogRecord) -> str:
+        text = super().format(record)
+        for value in (sec_identity(), *map(setting, KEYS)):
+            if value and len(value) > 3:
+                text = text.replace(value, "(left out)")
+        return text
 
 
 def _from_env() -> str | None:

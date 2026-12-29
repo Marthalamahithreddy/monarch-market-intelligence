@@ -127,7 +127,10 @@ def look(mmi) -> list[dict]:
     folder = versions.data_folder(versions.HOME, Path.home(), sys.platform, os.environ)
     out = copy() + data(folder) + backups(folder, dt.date.today())
     if mmi is None:
-        return [*out, note('MMI is not running, so its data sources were not checked. Type "mmi start" to start it.')]
+        out.append(note('MMI is not running, so its data sources were not checked. Type "mmi start" to start it.'))
+        if (folder / "mmi.log").is_file():
+            out.append(good(f"What MMI said the last time it ran is in {folder / 'mmi.log'}"))
+        return out
     try:
         return out + live(mmi)
     except Exception as exc:  # whatever it is, the rest is still worth reading

@@ -94,7 +94,7 @@ export function SiteCompany() {
   return (
     <>
       <header className="page-head company-head">
-        <div>
+        <div className="company-name">
           <h1>{name}</h1>
           {company && (
             <p className="ticker">

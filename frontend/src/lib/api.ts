@@ -294,6 +294,17 @@ export type Updating = {
   /** The last version that did not start, so that MMI went back */
   failed: string | null;
 };
+export type Opening = {
+  icon: boolean;
+  sign_in: boolean;
+  path: string;
+  /** False for a copy that was started with a command. */
+  can_stop: boolean;
+  /** In its own place, and not in a folder that the user downloaded. */
+  installed: boolean;
+  /** The folder with what the user saved. */
+  data: string;
+};
 export type Newer = { version: string; ask: boolean; newer: string | null };
 export type FundCosts = {
   funds: { symbol: string; name: string; value: number; fee: number; yearly: number; later: number[] }[];

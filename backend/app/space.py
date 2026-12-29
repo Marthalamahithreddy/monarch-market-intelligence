@@ -1,6 +1,8 @@
 """How much room the saved SEC files take. Only copies of what the SEC can send again are ever deleted here."""
 
 import logging
+import os
+import stat
 import threading
 import time
 from pathlib import Path
@@ -10,6 +12,7 @@ from .config import DATA
 log = logging.getLogger(__name__)
 FOLDER = DATA / "edgar" / "_tcache"  # edgartools makes it, and nothing of the user's is in it
 LIMIT = 300_000_000  # bytes
+LOG_LIMIT = 2_000_000  # bytes
 BUSY = 60  # seconds in which a file may still be in use
 _lock = threading.Lock()
 
@@ -51,3 +54,13 @@ def trim(limit: int = LIMIT) -> int:
                 continue
             freed += size
         return freed
+
+
+def trim_log() -> None:
+    """Without a window, what MMI says goes into a file, see background.py. Once that is long, it starts anew."""
+    if not os.environ.get("MMI_BACKGROUND"):
+        return
+    about = os.fstat(1)
+    if stat.S_ISREG(about.st_mode) and about.st_size > LOG_LIMIT:
+        os.ftruncate(1, 0)
+        os.lseek(1, 0, os.SEEK_SET)

@@ -42,10 +42,13 @@ function Bell() {
 
 /** The top right of every page: the clock, if it is on, and the notifications. The website has none. */
 export function TopLine() {
-  const clock = useTheme().preferences.clock === "on";
+  const { clock: shown, clocks } = useTheme().preferences;
+  const clock = shown === "on";
   if (SITE && !clock) return null;
+  // One clock with a short name leaves room for the name of the page beside it.
+  const beside = !clock || (clocks.length === 1 && clocks[0].name.length <= 12);
   return (
-    <div className="topline">
+    <div className={beside ? "topline beside" : "topline"}>
       {clock && <Row />}
       {!SITE && <Bell />}
     </div>

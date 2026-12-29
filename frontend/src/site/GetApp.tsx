@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import company from "../../../docs/mmi-company.png";
 import falls from "../../../docs/mmi-falls.png";
@@ -9,6 +9,47 @@ import watchlist from "../../../docs/mmi-watchlist.png";
 
 const DOWNLOAD = "https://github.com/Marthalamahithreddy/monarch-market-intelligence/releases/latest/download/MMI.zip";
 const HOW = "https://github.com/Marthalamahithreddy/monarch-market-intelligence#get-the-live-app";
+
+const LINE = "curl -fsSL https://marthalamahithreddy.github.io/monarch-market-intelligence/install.sh | sh";
+
+/** How to install it. Both ways are always shown, because people also read this on another computer. */
+function Install() {
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="install">
+      <section>
+        <h2>On a Mac</h2>
+        <p>Open Terminal: press ⌘ and Space, and type Terminal. Paste this line there and press Return. It asks for no password.</p>
+        <div className="line">
+          <code tabIndex={0}>{LINE}</code>
+          <button
+            type="button"
+            onClick={() =>
+              navigator.clipboard.writeText(LINE).then(
+                () => setCopied(true),
+                () => setCopied(false),
+              )
+            }
+          >
+            {copied ? "Copied" : "Copy"}
+          </button>
+        </div>
+        <p className="fine">
+          For a Mac with an Apple chip (M1 or newer). It gets about 130 MB, and MMI opens a few minutes later. <a href={HOW}>You can also install it without Terminal</a>.
+        </p>
+      </section>
+      <section>
+        <h2>On Windows</h2>
+        <p>Download MMI, unzip it where it can stay, and double-click Start MMI. If Windows blocks it, choose More info, then Run anyway.</p>
+        <p className="actions">
+          <a className="button" href={DOWNLOAD}>
+            Download MMI
+          </a>
+        </p>
+      </section>
+    </div>
+  );
+}
 
 /** What the app has and this website cannot, because it needs prices of its own or a place to keep yours. */
 const PARTS = [
@@ -44,11 +85,8 @@ export function GetApp() {
           The app is free, runs on your own Mac or Windows computer, and needs no account.
         </p>
       </header>
+      <Install />
       <p className="actions">
-        <a className="button" href={DOWNLOAD}>
-          Download MMI
-        </a>
-        <a href={HOW}>How to install it</a>
         <Link to="/guide">Read the guide</Link>
       </p>
       <div className="tour">
