@@ -19,7 +19,7 @@ import { day, LINES, lineValue, number, percent } from "../lib/format";
 import { useWatchlist } from "../lib/watch";
 import { Help } from "../components/Help";
 
-/** Passages shown before the reader asks for more. The server puts those most likely to matter first. */
+/** Passages that are gone, shown before the reader asks for more. The server puts those most likely to matter first. */
 const FIRST = 3;
 const FORM = { "10-K": "annual report", "10-Q": "quarterly report" };
 
@@ -29,19 +29,19 @@ function Pieces({ pieces }: { pieces: [string, boolean][] }) {
   );
 }
 
-function Passages({ title, passages, total, gone, closed = gone }: { title: string; passages: Passage[]; total: number; gone?: boolean; closed?: boolean }) {
+function Passages({ title, passages, total, gone }: { title: string; passages: Passage[]; total: number; gone?: boolean }) {
   const [all, setAll] = useState(false);
   if (!passages.length) return null;
   const shown = all ? passages : passages.slice(0, FIRST);
   return (
-    <details className={gone ? "gone" : undefined} open={!closed}>
+    <details className={gone ? "gone" : undefined} open={!gone}>
       <summary>
         {title} ({total})
       </summary>
       <ol className="passages">
         {shown.map((p, i) => (
           <li key={i}>
-            {p.topics.length > 0 && <p className="topics">{p.topics.join(", ")}</p>}
+            {p.topics && p.topics.length > 0 && <p className="topics">{p.topics.join(", ")}</p>}
             {p.heading && (
               <h4>
                 {p.new_heading && <span className="tag">{gone ? "Topic removed" : "New topic"}</span>} {p.heading}
@@ -64,6 +64,95 @@ function Passages({ title, passages, total, gone, closed = gone }: { title: stri
         </p>
       )}
     </details>
+  );
+}
+
+const count = (n: number) => `${number(n, 0)} ${n === 1 ? "passage" : "passages"}`;
+
+/** The lines of one new passage. Pressing them opens all of it. */
+function Told({ passage: p }: { passage: Passage }) {
+  const title = p.new_heading ? p.heading : null;
+  const words = p.pieces.reduce((sum, [text]) => sum + text.split(/\s+/).filter(Boolean).length, 0);
+  const lines = [
+    ...(title
+      ? [
+          <>
+            <span className="tag">New topic</span> <strong>{title}</strong>
+          </>,
+        ]
+      : []),
+    ...(p.lines ?? []),
+    ...(p.later
+      ? [
+          <>
+            <strong>Later in the same passage:</strong> {p.later}
+          </>,
+        ]
+      : []),
+  ];
+  return (
+    <li>
+      <details>
+        <summary>
+          <span className="told-lines">
+            {lines.map((line, i) => (
+              <span key={i}>
+                {line}
+                {i === lines.length - 1 && <span className="fine"> {number(words, 0)} words</span>}
+              </span>
+            ))}
+          </span>
+        </summary>
+        <div className="told-whole">
+          {p.heading && !title && <p className="fine">Under: {p.heading}</p>}
+          <p>
+            <Pieces pieces={p.pieces} />
+          </p>
+        </div>
+      </details>
+    </li>
+  );
+}
+
+function ToldList({ passages }: { passages: Passage[] }) {
+  return (
+    <ul className="told">
+      {passages.map((p, i) => (
+        <Told key={i} passage={p} />
+      ))}
+    </ul>
+  );
+}
+
+/** What is new, one line for each fact. Nothing is left out: what only warns or repeats is folded below. */
+function New({ title, passages }: { title: string; passages: Passage[] }) {
+  if (!passages.length) return null;
+  // The website shows older comparisons, without lines, until its data is renewed.
+  if (passages.some((p) => !p.lines)) return <Passages title={title} passages={passages} total={passages.length} />;
+  const [first, general, repeats] = (["first", "general", "repeat"] as const).map((place) => passages.filter((p) => p.place === place));
+  return (
+    <div className="new-passages">
+      <h4>
+        {title} ({count(passages.length)})
+      </h4>
+      {first.length > 0 && <ToldList passages={first} />}
+      {general.length > 0 && (
+        <details>
+          <summary>
+            {general.length} {first.length ? "more " : ""}that mostly {general.length === 1 ? "warns or explains" : "warn or explain"}
+          </summary>
+          <ToldList passages={general} />
+        </details>
+      )}
+      {repeats.length > 0 && (
+        <details>
+          <summary>
+            {repeats.length} {first.length || general.length ? "more " : ""}that {repeats.length === 1 ? "repeats" : "repeat"} other lines of this report
+          </summary>
+          <ToldList passages={repeats} />
+        </details>
+      )}
+    </div>
   );
 }
 
@@ -96,16 +185,11 @@ function PolicyPassages({ section, annual }: { section: ChangedSection; annual: 
   return (
     <>
       {changed.length ? (
-        <Passages title="Says that something changed" passages={changed} total={changed.length} />
+        <New title="Says that something changed" passages={changed} />
       ) : (
         <p>No new passage says outright that a method changed.</p>
       )}
-      <Passages
-        title={annual ? "Other new wording this year" : "Other new wording this quarter"}
-        passages={rest}
-        total={section.added_total - changed.length}
-        closed
-      />
+      <New title={annual ? "Other new wording this year" : "Other new wording this quarter"} passages={rest} />
     </>
   );
 }
@@ -189,7 +273,7 @@ function Section({ section, report, symbol }: { section: ChangedSection; report:
           {policies ? (
             <PolicyPassages section={section} annual={annual} />
           ) : (
-            <Passages title={annual ? "New this year" : "New this quarter"} passages={section.added} total={section.added_total} />
+            <New title={annual ? "New this year" : "New this quarter"} passages={section.added} />
           )}
           <Passages title="No longer there" passages={section.removed} total={section.removed_total} gone />
           {section.reworded.length > 0 && (
@@ -403,7 +487,9 @@ function Compared({ symbol }: { symbol: string }) {
                 </a>
               </>
             )}
-            . New wording is highlighted, and passages about serious subjects come first.
+            . Each line about something new is the company's own sentence. Press it to read the whole passage, with the
+            new wording highlighted. What happened comes first. Fixed rules choose the lines and their order, and they
+            can misjudge.
           </p>
           {r.numbers ? (
             <Numbers numbers={r.numbers} form={r.now.form} />

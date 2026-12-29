@@ -4,7 +4,7 @@ import re
 
 SENTENCE_END = re.compile(r"(?:(?<=[.!?])|(?<=[.!?][\"”’)]))\s+(?=[A-Z“\"(•])")
 ABBREVIATION = re.compile(
-    r"\b(?:U\.S|U\.K|E\.U|Inc|Corp|Co|Ltd|No|Nos|vs|v|Mr|Ms|Mrs|Dr|Jr|St|e\.g|i\.e|[A-Z]|Items?\s\d+[A-Z]?)\.$"
+    r"\b(?:U\.S|U\.K|E\.U|Inc|Corp|Co|Ltd|Pte|No|Nos|vs|v|al|Mr|Ms|Mrs|Dr|Jr|St|e\.g|i\.e|[A-Z]|Items?\s\d+[A-Z]?)\.$"
 )
 
 

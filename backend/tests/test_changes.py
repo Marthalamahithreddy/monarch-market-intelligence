@@ -1,9 +1,10 @@
 import json
+from datetime import date
 from pathlib import Path
 
 import pytest
 
-from app import changes, footnotes, market, reading
+from app import changes, footnotes, lines, market, reading
 
 RISK = "Our suppliers may raise prices or stop making the parts that we need for our products."
 OUTAGE = "A long outage at our main data center could interrupt sales and harm our reputation with customers."
@@ -142,9 +143,12 @@ def test_serious_events_come_before_longer_general_wording():
     )
     lawsuit = "On March 3, 2026, a class action was filed against us over faulty batteries sold in Europe."
     out = section(f"{OLD}\n\n{general}\n\n{lawsuit}")
-    first = out["added"][0]
-    assert new_text([first]) == lawsuit
-    assert (first["topics"], first["specific"]) == (["Legal"], True)
+    lines.arrange([out], date(2025, 11, 1))
+    first, second = out["added"]
+    assert (new_text([first]), first["lines"], first["place"]) == (lawsuit, [lawsuit], "first")
+    assert second["place"] == "general"
+    gone = section(OLD, f"{OLD}\n\n{general}\n\n{lawsuit}")["removed"][0]
+    assert (new_text([gone]), gone["topics"], gone["specific"]) == (lawsuit, ["Legal"], True)
 
 
 def test_tables_are_left_to_the_numbers_section():
@@ -383,10 +387,10 @@ def debt(now, before, annual=True, extra=None) -> dict:
 def test_short_debt_footnotes_are_compared_too():
     out = debt(f"{BONDS}\n\n{LOAN}", BONDS)
     assert (out["status"], new_text(out["added"]), out["removed"]) == ("compared", LOAN, [])
-    assert out["added"][0]["topics"] == []  # "Debt and cash" above every passage would say nothing
     shrunk = debt(BONDS, "\n\n".join([BONDS, LOAN, *FILLER]))
     assert shrunk["status"] == "compared"
     assert LOAN in new_text(shrunk["removed"])
+    assert "Debt and cash" not in shrunk["removed"][0]["topics"]  # above every passage, it would say nothing
 
 
 def test_a_debt_footnote_that_came_or_went_is_said_and_not_called_a_failure():
@@ -475,6 +479,7 @@ def test_a_policy_that_says_something_changed_comes_first():
     changed = "We changed our estimate of the useful lives of our servers from six to five years. It cost us money."
     rule = "We changed our accounting policies when we adopted ASU 2023-09 in the past year. It had no effect on taxes."
     out = changes.compare_section(reading.POLICIES, "\n\n".join([OLD, polished, rule, changed]), OLD, [], True)
+    lines.arrange([out], date(2025, 11, 1))
     assert [p["otherwise"] for p in out["added"]].count(True) == 1
     assert polished in new_text(out["added"][1:]) and rule in new_text(out["added"][1:])
     assert new_text(out["added"][:1]) == changed

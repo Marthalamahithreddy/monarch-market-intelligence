@@ -15,17 +15,18 @@ from . import feeds, market
 from .cache import ttl_cache
 from .config import DATA, sec_identity
 from .financials import filing_url, financials
+from .lines import arrange
 from .reading import CUSTOMERS, DEBT, LEGAL, LIVES, PARTS, POLICIES, read
 from .sentences import sentences
 
 log = logging.getLogger(__name__)
 SAVED = DATA / "changes"
-VERSION = 7  # raise this when the comparison changes, so saved results are worked out again
+VERSION = 8  # raise this when the comparison changes, so saved results are worked out again
 
 SAME_SENTENCE = 0.6  # share of words two sentences have in common to count as one reworded
 CONTAINED = 0.85  # or the share of the new sentence found in a single old one
 SHORT = 1500  # characters. Below this, a section only points to another part of the report
-MOST = 12  # passages shown per list
+MOST = 12  # passages kept of what is gone or reworded. New ones are all kept
 LONGER, MORE_WORDS = 50, 100  # a footnote that grew by this many percent, and words, is pointed out
 
 # What a passage is about, from the words in it. Only used to decide what to show first.
@@ -209,7 +210,7 @@ def _top(found: list[dict]) -> list[dict]:
 
     def rank(p: dict) -> tuple:
         serious = 2 * bool(p["topics"]) + p["specific"] + p["new_heading"]
-        return p.get("otherwise", False), serious, len(p["topics"]), p["words"]
+        return serious, len(p["topics"]), p["words"]
 
     return sorted(found, key=rank, reverse=True)[:MOST]
 
@@ -286,13 +287,13 @@ def compare_section(name: str, now: str | None, before: str | None, extra: list[
     added, reworded, unchanged = passages(now, Baseline(known))
     # A quarterly report may list only updates, so text it leaves out has not been dropped.
     removed = passages(before, Baseline([now]))[0] if annual else []
-    added_total, removed_total = len(added), len(removed)
+    removed_total = len(removed)
     if name == POLICIES:
         for p in added:
             p["otherwise"] = _says_otherwise(p)
-    added, removed = _top(added), _top(removed)
+    removed = _top(removed)
     if debt:  # every passage here is about debt, so saying it above each one tells nothing
-        for p in [*added, *removed]:
+        for p in removed:
             p["topics"] = [t for t in p["topics"] if t != "Debt and cash"]
     ranked = sorted(reworded, key=lambda r: len(_words(r["after"]) - _words(r["before"])), reverse=True)[:MOST]
     return out | {
@@ -301,7 +302,7 @@ def compare_section(name: str, now: str | None, before: str | None, extra: list[
         "added": added,
         "removed": removed,
         "reworded": [{**r, "pieces": _marked(r["before"], r["after"])} for r in ranked],
-        "added_total": added_total,
+        "added_total": len(added),
         "removed_total": removed_total,
         "reworded_total": len(reworded),
     }
@@ -369,6 +370,9 @@ def _compare(company, form: str, now, before, extra: list) -> dict:
             if form == "10-K":
                 found["lives"] = lives_changed(*(r.get(LIVES) or {} for r in reports[:2]))
         sections.append(found)
+    # What a quarter reports began with the month in which the report before came out.
+    since = date.fromisoformat(str((before or [*extra, now][0]).filing_date))
+    arrange(sections, since.replace(day=1) if form == "10-Q" else since)
     result = {
         "now": _report(now, company.cik),
         "before": _report(before, company.cik) if before else None,

@@ -711,7 +711,14 @@ export type Passage = {
   new_heading: boolean;
   pieces: [string, boolean][];
   words: number;
-  topics: string[];
+  /** Only for what is gone */
+  topics?: string[];
+  /** Only for what is new: its sentences worth a line each, shortened, in the order of the report */
+  lines?: string[];
+  /** How something in those lines ended, if the passage says so further on */
+  later?: string | null;
+  /** "general" mostly warns or explains, and "repeat" says nothing that another passage has not */
+  place?: "first" | "general" | "repeat";
   /** Among accounting policies: the company says that it does something in another way */
   otherwise?: boolean;
 };

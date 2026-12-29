@@ -20,7 +20,7 @@ flowchart LR
     SC[screener.py + strength.py]
     ST[strategy.py + many.py + blend.py]
     WL[watchlist.py + events.py]
-    CH[changes.py + reading.py + footnotes.py + breakdown.py]
+    CH[changes.py + lines.py + reading.py + footnotes.py + breakdown.py]
     IN[insiders.py]
     SG[signs.py + filed.py]
     IV[investors.py]
@@ -109,6 +109,7 @@ Of 310 companies, 170 have the years, and 48 more have what is due within a year
 `changes.py` splits each section into sentences, repairs the ones cut by page breaks, and matches every sentence to its closest one in the older report by the words they share. `footnotes.py` finds the footnotes about debt by the official names that companies give them inside the report, so nothing more is downloaded. On 86 companies, it found them in both years for 80. Four of the others had no debt. It reads the accounting policies in the same way, and the years over which things are written off, which companies publish as data for each kind.
 
 - A changed year or amount alone does not count as new wording.
+- `lines.py` chooses which sentences of a new passage get a line. A sentence scores more if something happened, on a serious subject, with an amount or a new date, and less if it warns, explains or points elsewhere. No text is written or summarised. The rules were set on 20 companies and then tried on 15 others, whose reports were first read by hand for serious news. The lines showed 51 of 53 such items there, and the other two were one press away.
 - A quarterly report is compared with the last quarter and the last annual report, because many list only updates.
 - If a section is missing, only points elsewhere, or is a very different length from last year's, the page says so and does not guess.
 - Many legal sections only point to a note in the accounts. The page then compares that note, matched by its title as well as its number.

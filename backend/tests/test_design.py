@@ -33,7 +33,7 @@ def test_every_space_is_on_the_scale():
         if re.search(r"\d(?:rem|px|em|mm)\b", value) and not any(part in selector for part in DRAWN + OTHER)
     ]
     # Passages of a filing are marked in the size of their own words.
-    assert [o for o in own if o[0] != ".passages mark"] == []
+    assert [o for o in own if o[0] != ":is(.passages, .told-whole) mark"] == []
 
 
 def test_every_corner_and_line_is_on_the_scale():
