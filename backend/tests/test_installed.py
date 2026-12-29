@@ -206,7 +206,9 @@ def test_a_removed_icon_comes_back_where_nothing_else_opens_mmi(home):
 
 def test_the_command_and_the_background_check_follow(home, monkeypatch):
     monkeypatch.setattr(sys, "platform", "darwin")
-    root = versions.HOME
+    root = installed.place()  # a Mac's, also where this runs on Linux
+    (root / "backend").mkdir(parents=True, exist_ok=True)
+    monkeypatch.setattr(versions, "HOME", root)
     monkeypatch.setattr(shortcut, "found", lambda: True)
     installed.lead_here()
     assert not shortcut.place().exists() and not installed._alerts_file().exists()  # nothing that was not there

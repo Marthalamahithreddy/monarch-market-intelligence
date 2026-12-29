@@ -22,7 +22,7 @@ jobs:
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       # GitHub shows its logs only to people who are signed in, but these notes to everyone.
-      - run: uv run pytest 2>&1 | tee said.txt || { grep -E '^(E  |FAILED|ERROR) ' said.txt | head -n 9 | sed 's/^/::error::/'; exit 1; }
+      - run: uv run pytest 2>&1 | tee said.txt || { grep -E '^(FAILED|ERROR) ' said.txt | head -n 9 | sed 's/^/::error::/'; exit 1; }
         shell: bash
       # Every package must come ready-made for a Mac (Apple chip). This needs no Mac.
       - run: uv sync --locked --no-dev --no-build --dry-run --python-platform aarch64-apple-darwin
