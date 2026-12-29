@@ -46,6 +46,9 @@ SALES = [
     "RevenuesExcludingInterestAndDividends",
     "RegulatedAndUnregulatedOperatingRevenue",
     "RevenueFromRelatedParties",
+    # Together, these are all sales of a bank
+    "InterestIncomeExpenseNet",
+    "NoninterestIncome",
 ]
 PROFIT = [
     "NetIncomeLoss",

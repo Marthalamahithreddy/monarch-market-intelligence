@@ -50,6 +50,14 @@ def test_every_passage_stays_and_warnings_are_only_folded():
     assert [(p["lines"], p["place"]) for p in out] == [([sued], "first"), ([WARNING], "general")]
 
 
+def test_a_list_of_new_lawsuits_is_not_folded_as_a_warning():
+    item = passage("we shared how our customers drive with others without asking them first;")
+    for name, place in (("Legal proceedings", "first"), ("Risk factors", "general")):
+        section = {"name": name, "added": [dict(item)]}
+        lines.arrange([section], SINCE)
+        assert section["added"][0]["place"] == place
+
+
 def test_each_fact_of_a_passage_has_its_own_line_in_the_order_of_the_report():
     sold = "In May 2026, we completed the sale of our paper business for $1.2 billion in cash."
     cut = "In June 2026, we announced a restructuring that will close our plant in Ohio."
@@ -103,6 +111,39 @@ def test_a_policy_that_says_it_changed_is_never_folded():
     assert [p["place"] for p in out] == ["first", "repeat"]
 
 
+def test_a_comparison_with_the_year_before_is_not_old_news():
+    rose = "Net revenue of $1.0 billion increased 8.1% from $938.2 million in the third quarter of 2025."
+    past = "Net revenue of $1.0 billion was reached with great effort in the third quarter of 2025."
+    assert lines.score(rose, SINCE) > lines.GENERAL > lines.score(past, SINCE)
+
+
+def test_what_a_word_means_is_not_news():
+    s = "“Penalties” means fines, penalties or other sanctions that were imposed by governmental authorities."
+    assert lines.score(s, SINCE) < lines.GENERAL
+
+
 def test_a_report_filed_in_december_already_covered_its_year():
     s = "Net sales in 2025 declined because we had cancelled two programs for older products."
     assert lines.score(s, date(2025, 12, 1)) < lines.score(s, date(2025, 11, 1))
+
+
+def test_a_dated_event_stays_news_when_the_sentence_also_says_what_may_follow():
+    since = date(2026, 8, 5)
+    fell = (
+        "For example, in October 2026, the trading prices of our Class A common stock and of certain of our "
+        "outstanding notes declined significantly, which may make it harder for us to borrow."
+    )
+    taxed = (
+        "In September 2026, Illinois enacted a tax on certain digital asset transactions, and other states may follow."
+    )
+    only_a_risk = "Our lenders may declare a default, and the prices of our notes could decline significantly."
+    assert lines.score(fell, since) > lines.score(only_a_risk, since) + 3
+    assert lines.score(taxed, since) > lines.score(only_a_risk, since) + 3
+
+
+def test_a_point_in_a_list_needs_no_full_stop_when_it_gives_a_figure():
+    since = date(2026, 8, 5)
+    assert lines.score("• Net revenue of $1.0 billion, increased 8.1% from $938.2 million", since) > -9
+    assert lines.score("◦ Net interest margin increased 4 basis points to 3.57% from 3.53%", since) > -9
+    assert lines.score("• we violated the Telephone Consumer Protection Act; and", since) == -9
+    assert lines.score("Net revenue of $1.0 billion, increased 8.1% from $938.2 million", since) == -9

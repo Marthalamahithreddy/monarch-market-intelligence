@@ -138,14 +138,15 @@ def test_a_new_sec_number_keeps_the_earlier_reports():
 
 
 def test_every_line_the_company_page_needs_is_asked_for():
-    from app.financials import CONCEPTS
+    from app.financials import CONCEPTS, FEES, INTEREST, UTILITY, WHOLE
 
     asked = {tag for tag, _, _ in strength.wanted(TODAY)}
+    assert {INTEREST, FEES, UTILITY} <= asked  # what all sales are worked out from
     for line in ("net_income", "operating_cash_flow", "capex"):
         assert set(CONCEPTS[line]) <= asked
     assert {t for name, tags in CONCEPTS.items() if "term" in name or name == "_all_due" for t in tags} == set(DEBT)
     # The rest of the tags for sales ended in 2018.
-    assert set(CONCEPTS["revenue"]) - asked == {
+    assert set(CONCEPTS["revenue"]) - asked - {WHOLE} == {
         "SalesRevenueNet",
         "SalesRevenueGoodsNet",
         "SalesRevenueServicesNet",

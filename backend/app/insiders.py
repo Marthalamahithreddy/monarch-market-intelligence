@@ -8,6 +8,7 @@ import json
 import logging
 import re
 import sqlite3
+import time
 import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
@@ -28,6 +29,8 @@ YEAR = 365
 LOOK_BACK = 3  # years, when the user asks for more
 LARGE = 100_000  # dollars. One purchase of this size is worth an alert by itself
 SEVERAL, TOGETHER = 3, 30  # so is the third insider to buy within 30 days
+WAITS = (2, 5)  # seconds before each new try: now and then the SEC cannot send one of many filings for a moment
+FEW = 3  # so many may stay missing, and the page says how many. With more, something else is wrong
 SMALL = 10_000  # smaller purchases are often automatic, so they do not count towards that
 
 ENTITY = re.compile(
@@ -145,6 +148,31 @@ def _parsed(filing) -> dict | None:
     return data
 
 
+def _read_all(filings: list) -> list[dict | None]:
+    """All filings, in the same order. One that does not come must not hide the others."""
+    failed = []
+
+    def one(filing) -> dict | None:
+        for wait in (*WAITS, None):
+            if len(failed) > FEW:
+                return None
+            try:
+                return _parsed(filing)
+            except Exception as exc:
+                if wait is None:
+                    log.warning("Could not get %s", filing.accession_no, exc_info=True)
+                    failed.append(exc)
+                else:
+                    time.sleep(wait)
+        return None
+
+    with ThreadPoolExecutor(4) as pool:
+        out = list(pool.map(one, filings))
+    if failed and len(failed) > min(FEW, len(filings) - 1):
+        raise failed[0]
+    return out
+
+
 def _download(symbol: str, days: int) -> tuple[list[dict], int]:
     """Filings by the company's executives and directors, oldest first, and how many could not be read."""
     import edgar
@@ -159,8 +187,7 @@ def _download(symbol: str, days: int) -> tuple[list[dict], int]:
     listed = company.get_filings(form=["4", "4/A"], trigger_full_load=days > YEAR) or []
     recent = [f for f in listed if date.fromisoformat(str(f.filing_date)) >= since]
     recent.sort(key=lambda f: (str(f.filing_date), f.accession_no))
-    with ThreadPoolExecutor(4) as pool:
-        parsed = list(pool.map(_parsed, recent))
+    parsed = _read_all(recent)
     out = [
         {
             **data,

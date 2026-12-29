@@ -1,3 +1,5 @@
+from types import SimpleNamespace
+
 import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
@@ -204,3 +206,25 @@ def test_looking_back_further_asks_for_the_older_filings_too(monkeypatch):
     year, longer = (client.get(f"/api/company/ZZZ/insiders{q}").json() for q in ("", "?longer=true"))
     assert asked == [False, True] and longer["since"][:4] == str(int(year["since"][:4]) - 2)
     insiders.insiders.clear()
+
+
+def test_one_filing_that_does_not_come_does_not_hide_the_others(monkeypatch):
+    tried = []
+
+    def read(f):
+        tried.append(f.accession_no)
+        if f.accession_no == "late" and tried.count("late") < 3 or f.accession_no.startswith("never"):
+            raise OSError("The SEC sent a web page")
+        return {"id": f.accession_no}
+
+    def names(*ids):
+        return [SimpleNamespace(accession_no=i) for i in ids]
+
+    monkeypatch.setattr(insiders, "WAITS", (0, 0))
+    monkeypatch.setattr(insiders, "_parsed", read)
+    assert insiders._read_all(names("a", "late", "b")) == [{"id": "a"}, {"id": "late"}, {"id": "b"}]
+    assert insiders._read_all(names("a", "never", "b")) == [{"id": "a"}, None, {"id": "b"}]
+    assert insiders._read_all([]) == []
+    for gone in (["never"], ["a", *(f"never{i}" for i in range(9))]):  # then "no purchases" would not be true
+        with pytest.raises(OSError):
+            insiders._read_all(names(*gone))

@@ -86,10 +86,10 @@ def test_a_quarterly_report_that_leaves_something_out_is_not_used():
     # Public Storage gives only its short-term loans between two annual reports.
     old = annual(**table(100, 0, 0, 0, 0), LongTermDebt=100)
     found = told(old + quarter(CommercialPaper=2))
-    assert (found["now"]["due"], found["now"]["quarterly"]) == (100, False)
+    assert (found["now"]["due"], found["now"]["quarterly"], found["now"]["newer"]) == (100, False, "2026-09-30")
     # T-Mobile has one figure for all of it, in every report.
     found = told(annual(ShortTermBorrowings=50, LongTermDebt=100) + quarter(ShortTermBorrowings=60))
-    assert (found["now"]["due"], found["now"]["quarterly"]) == (60, True)
+    assert (found["now"]["due"], found["now"]["quarterly"], found["now"]["newer"]) == (60, True, None)
 
 
 def test_a_reported_zero_is_a_zero():
@@ -130,6 +130,11 @@ def test_the_short_term_loans_of_a_bank_are_not_all_that_is_due():
     old = annual(**table(40, 0, 0, 0, 0, later=60), LongTermDebt=100, ShortTermBorrowings=50)
     found = told(old + quarter(ShortTermBorrowings=50), sic="6021")
     assert (found["now"]["due"], found["now"]["quarterly"]) == (90, False)
+
+
+def test_short_term_loans_alone_are_not_all_that_is_due():
+    """Realty Income gives 1.5 billion of commercial paper as data, and 27 billion of notes only in its text."""
+    assert told(annual(CommercialPaper=5) + quarter(CommercialPaper=15)) is None
 
 
 def test_a_year_that_ends_early_in_january_is_the_year_before():

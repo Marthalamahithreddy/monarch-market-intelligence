@@ -193,6 +193,10 @@ def test_a_share_that_is_only_written_is_quoted_and_not_turned_into_a_number():
     said = "Sales to our largest customer, Walmart, were 26% and 27% of consolidated net sales in 2025 and 2024."
     out = read(f"<p>We make bleach. {said} One customer was 30% of our segment sales in 2025.</p>")
     assert out["now"] == [] and not out["none"] and out["words"] == [said]
+    drugs = (
+        "In 2025, our three largest wholesalers each made up between 16 percent and 24 percent of consolidated revenue."
+    )
+    assert read(f"<p>{drugs}</p>")["words"] == [drugs]  # Eli Lilly
     army = "In 2025, 72% of our total sales were from the U.S. Government."
     others = "In 2025, 17% of our total sales were from non-U.S. government customers."
     assert read(f"<p>{others} {army}</p>")["words"] == [army]

@@ -36,7 +36,11 @@ What you see after you press a name.
 
 **Where the sales come from.** How much a company sells with each product, part of its business and region, this year and the year before, from its newest annual report. One sentence names the largest part and the one behind most of the growth. A split is only shown if it adds up to all sales in both years.
 
+![Where NVIDIA's sales come from, by product, this year and the year before](mmi-sales.png)
+
 **When the debt is due.** What the company must pay back within a year, next to its cash and a year of free cash flow, from its newest report. Bars show its long-term debt by year, and what the report gives no year for has a row of its own.
+
+![What Apple must pay back within a year, and its long-term debt by year](mmi-due.png)
 
 **Is that normal?** Under the headline numbers, the company page says whether they are usual. The price to earnings is set against the company's own past five years and against similar companies, the day's move against how far the price usually goes, and the company's value against the rest of the S&P 500.
 
@@ -58,7 +62,7 @@ What you see after you press a name.
 
 **What changed.** Annual reports repeat most of their wording every year. Open it from your watchlist, your portfolio or a company's page. It compares the latest annual and quarterly reports with the ones before, and highlights only the sentences that are new, gone or reworded. It covers risk factors, legal proceedings, the footnotes about debt, accounting policies and management's discussion, next to how the quarter's and the year's numbers moved. What is new is shown as short lines, one for each fact and always in the company's own words, and what happened comes before what is only a warning. Press a line to read the whole passage. Nothing is left out: passages that mostly warn or repeat are folded below. A legal or debt footnote that grew by half or more is pointed out. Among the accounting policies, it sets apart the passages that say something changed, and lists what is now written off over more or fewer years. It also shows how much of the sales comes from the largest customer, this year and the year before.
 
-![What changed at Meta, with new wording highlighted](mmi-changes.png)
+![What changed at Meta, one line for each new fact, with one passage open](mmi-changes.png)
 
 **Warning signs.** Five serious events that US companies must disclose: past results withdrawn, a late report, a stock exchange problem, an auditor resigning, and an auditor's doubt that the company can stay in business. Each shows its date, the company's own words and a link to the filing. There is no score. You can get a message when one appears at a company you follow or own.
 

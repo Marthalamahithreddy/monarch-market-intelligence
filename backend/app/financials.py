@@ -8,6 +8,8 @@ SEC XBRL facts need three corrections before they line up across the years:
 """
 
 import logging
+from collections import defaultdict
+from copy import copy
 from datetime import date, timedelta
 from statistics import median
 
@@ -26,10 +28,18 @@ log = logging.getLogger(__name__)
 
 # In order of preference. Balance sheet lines are a point in time; the rest cover a period.
 BUILDING = "PaymentsForConstructionInProcess"
+CONTRACTS = (
+    "RevenueFromContractWithCustomerExcludingAssessedTax",
+    "RevenueFromContractWithCustomerIncludingAssessedTax",
+)
+UTILITY = "RegulatedAndUnregulatedOperatingRevenue"
+INTEREST, FEES = "InterestIncomeExpenseNet", "NoninterestIncome"
+WHOLE = "AllSales"  # worked out by `with_all_sales`
 CONCEPTS = {
     "revenue": [
         "Revenues",
         "RevenuesNetOfInterestExpense",
+        WHOLE,
         "RevenueFromContractWithCustomerExcludingAssessedTax",
         "SalesRevenueNet",
         "RevenueFromContractWithCustomerIncludingAssessedTax",
@@ -246,6 +256,29 @@ def _merge_same_years(newest: dict[tuple[str, date], object], first_filed: dict[
         first_filed[keep] = min(first_filed[keep], first_filed.pop(gone))
 
 
+def with_all_sales(facts) -> list:
+    """The facts, and all sales of a bank or a utility that only gives those from contracts under a usual name.
+
+    Western Alliance has 136 million from contracts, and 3.5 billion with the interest it earns. Duke Energy gives all
+    of its sales under the name for utilities.
+    """
+    facts = list(facts)
+    told: dict[tuple, dict[str, object]] = defaultdict(dict)
+    for f in facts:
+        if (tag := _concept(f)) in (*CONTRACTS, UTILITY, INTEREST, FEES) and _usable(f):
+            told[f.accession, f.period_start, f.period_end][tag] = f
+    for own in told.values():
+        everything = [own[UTILITY].numeric_value] if UTILITY in own else []
+        if INTEREST in own and FEES in own:
+            everything.append(own[INTEREST].numeric_value + own[FEES].numeric_value)
+        contracts = max((own[t].numeric_value for t in CONTRACTS if t in own), default=0)
+        if everything and max(everything) > contracts:
+            whole = copy(own.get(UTILITY) or own[INTEREST])
+            whole.concept, whole.numeric_value = WHOLE, max(everything)
+            facts.append(whole)
+    return facts
+
+
 def _prefer_all_sales(newest: dict[tuple[str, date], object]) -> None:
     """Some companies file a part of their sales as "Revenues", next to all of them. A part is smaller.
 
@@ -323,6 +356,7 @@ def _prefer_equity_that_balances(newest: dict[tuple[str, date], object], equitie
 
 def annual_from_facts(facts, cik: int, splits: pd.Series) -> list[dict]:
     """One dict per fiscal year, oldest first. `sources` maps each line to its filing."""
+    facts = with_all_sales(facts)
     wanted = {tag for tags in CONCEPTS.values() for tag in tags}
     newest: dict[tuple[str, date], object] = {}
     first_filed: dict[date, date] = {}
@@ -525,6 +559,7 @@ def last_years(points: list[dict], years: int) -> list[dict]:
 def quarter_change(facts, cik: int) -> dict | None:
     """The latest 10-Q quarter next to the same quarter a year earlier."""
     lines = {"revenue": CONCEPTS["revenue"], "net_income": CONCEPTS["net_income"], "eps": CONCEPTS["eps"]}
+    facts = with_all_sales(facts)
     wanted = {t for tags in lines.values() for t in tags}
     quarters: dict[tuple[str, date], object] = {}
     for f in facts:
@@ -578,6 +613,7 @@ def annual_tag(facts, line: str) -> str | None:
 
 def quarters_from_facts(facts, cik: int, splits: pd.Series) -> list[dict]:
     """The latest 10-Q quarter and the same quarter a year earlier, oldest first. Empty without both."""
+    facts = with_all_sales(facts)
     wanted = {tag for tags in CONCEPTS.values() for tag in tags}
     newest: dict[tuple[str, date | None, date], object] = {}
     for f in facts:

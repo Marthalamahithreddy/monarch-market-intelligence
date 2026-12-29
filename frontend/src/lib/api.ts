@@ -249,6 +249,8 @@ export type DebtDue = {
     /** What pays for it: the cash, with a year of free cash flow on top, or not even both. Null when it cannot be told. */
     covered: "cash" | "year" | "neither" | null;
     quarterly: boolean;
+    /** The day of a newer report, which does not give this figure */
+    newer?: string | null;
     date: string;
     url: string;
   } | null;

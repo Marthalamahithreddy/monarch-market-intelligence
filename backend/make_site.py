@@ -14,7 +14,7 @@ from datetime import datetime
 
 import pandas as pd
 
-from app import changes, config, dividends, financials, insiders, parts, portfolio, signs
+from app import changes, config, dividends, financials, insiders, parts, signs, spun
 
 OUT = config.ROOT / "frontend" / "site-data" / "site"
 COMPANIES = {
@@ -52,7 +52,7 @@ def yearly_dividends(symbol: str) -> dict[str, float]:
 
     edgar.set_identity(config.sec_identity())
     facts, splits = edgar.Company(symbol).get_facts() or [], yf.Ticker(symbol).splits
-    splits = splits[[portfolio.is_split(r) for r in splits]]  # Yahoo lists spin-offs among them
+    splits = splits[[spun.is_split(r) for r in splits]]  # Yahoo lists spin-offs among them
     best: dict[str, float] = {}
     for tag in PER_SHARE:
         newest = {}

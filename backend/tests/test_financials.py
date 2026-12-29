@@ -395,6 +395,25 @@ def test_sales_of_a_single_kind_are_used_where_nothing_else_is_given():
     assert fin.annual_from_facts(facts, 1, NO_SPLITS)[0]["revenue"] == 14
 
 
+def test_the_interest_of_a_bank_is_a_part_of_its_sales():
+    """Western Alliance gives only its fees from contracts under a name for sales."""
+    facts = [year(CONTRACTS, 1, 2024), year(CONTRACTS, 2, 2025), year("NetIncomeLoss", 10, 2025)]
+    for y, interest, fees in ((2024, 26, 5), (2025, 29, 7)):
+        facts += [year("InterestIncomeExpenseNet", interest, y), year("NoninterestIncome", fees, y)]
+    rows = fin.add_ratios(fin.annual_from_facts(facts, 1, NO_SPLITS))
+    assert [r["revenue"] for r in rows] == [31, 36]
+    assert rows[1]["net_margin"] == pytest.approx(1000 / 36) and rows[1]["sources"]["revenue"]
+    # A bank that gives all of its sales is believed.
+    facts += [year("Revenues", 40, 2025)]
+    assert fin.annual_from_facts(facts, 1, NO_SPLITS)[-1]["revenue"] == 40
+
+
+def test_all_sales_of_a_utility_are_more_than_its_contracts():
+    """Duke Energy also earns from what is not a contract with a customer."""
+    facts = [year(CONTRACTS, 30, 2024), year("RegulatedAndUnregulatedOperatingRevenue", 32, 2024)]
+    assert fin.annual_from_facts(facts, 1, NO_SPLITS)[0]["revenue"] == 32
+
+
 def test_no_growth_across_a_change_in_what_is_counted():
     """Philip Morris counted the tax on cigarettes as sales until 2015."""
     facts = [

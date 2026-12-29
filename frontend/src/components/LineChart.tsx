@@ -183,8 +183,10 @@ export function LineChart({
     return () => chart.remove();
   }, [series, format, version, hidden, when, log, bars]);
 
-  const last = [...series, ...(bars ? [bars] : [])].map((s) => s.points.findLast((p) => p.value != null)?.value ?? null);
-  const date = at?.date ?? series[0]?.points.at(-1)?.date;
+  const end = series[0]?.points.at(-1)?.date;
+  const last = series.map((s) => s.points.findLast((p) => p.value != null)?.value ?? null);
+  if (bars) last.push(bars.points.find((p) => p.date === end)?.value ?? null); // none yet while the market is open
+  const date = at?.date ?? end;
   const values = at?.values ?? last;
   return (
     <figure className="chart">

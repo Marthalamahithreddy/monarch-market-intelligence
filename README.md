@@ -49,13 +49,13 @@ There is no account to create and no key to buy. Your trades and notes stay on y
 
 **Look at the market.** About 4,000 US-listed companies in one table and on a map. Filter them by size, price, trend, sales growth, profit and debt, or start from a ready-made list.
 
-**Understand one company.** Up to 20 years of its accounts, each number linked to its SEC filing. Whether today's price is high for it, how often waiting paid off, what insiders bought, and five serious warning signs.
+**Understand one company.** Up to 20 years of its accounts, each number linked to its SEC filing. Where its sales come from, and when its debt is due. Whether today's price is high for it, how often waiting paid off, what insiders bought, and five serious warning signs.
 
 ![Apple's page, with its price to earnings shown as high next to its own past](docs/mmi-company.png)
 
-**See what a report changed.** Annual reports repeat most of their wording every year. MMI compares the newest one with the one before, and highlights only the sentences that are new, gone or reworded.
+**See what a report changed.** Annual reports repeat most of their wording every year. MMI compares the newest one with the one before, footnotes about debt included, and shows what is new as short lines in the company's own words. Press one to read the whole passage.
 
-![What changed at Meta, with new wording highlighted](docs/mmi-changes.png)
+![What changed at Meta, one line for each new fact, with one passage open](docs/mmi-changes.png)
 
 **Know how you are doing.** Type your trades in, or drop in your broker's file. See your true yearly return with dividends and fees, next to the same money in an S&P 500 fund. Goals, dividends, fund fees, spin-offs and a page for each year are there too.
 

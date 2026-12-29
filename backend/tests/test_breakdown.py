@@ -81,6 +81,18 @@ def test_what_the_parts_sell_to_each_other_has_a_row_of_its_own():
     assert [r.get("correction", False) for r in out["splits"]["parts"]] == [False, False, True]
 
 
+def test_what_a_head_office_takes_off_again_is_not_a_part():
+    """UnitedHealth marks what its parts sell to each other as sales of its head office, below zero."""
+    out = read(
+        TOTAL,
+        ("Insurance", {PART: "co:InsuranceMember"}, 90, 70),
+        ("Clinics", {PART: "co:ClinicsMember"}, 50, 40),
+        ("Eliminations", {PART: "us-gaap:CorporateNonSegmentMember"}, -40, -30),
+    )
+    last = out["splits"]["parts"][-1]
+    assert (last["name"], last["correction"]) == ("Corporate and adjustments", True)
+
+
 def test_parts_that_are_only_given_by_region_are_added_up():
     us, abroad = {REGION: "country:US"}, {REGION: "us-gaap:NonUsMember"}
     out = read(
@@ -116,6 +128,9 @@ def test_products_inside_one_part_are_completed_with_the_other_parts():
         ("2025", "co:MealsAndBeveragesMember", "We sell Meals &amp; Beverages.", "Meals & Beverages"),
         ("2025", "co:CMBUMember", "Our Cloud Memory Business Unit (“CMBU”) grew.", "Cloud Memory Business Unit"),
         ("China (including Hong Kong", "co:ChinaIncludingHongKongMember", "", "China (including Hong Kong)"),
+        ("Ticket", "us-gaap:PassengerAirTrafficMember", "", "Ticket"),  # Delta
+        ("Corporate &amp; Other", "us-gaap:MaterialReconcilingItemsMember", "", "Corporate & Other"),  # GE
+        ("Total adjustments", "us-gaap:MaterialReconcilingItemsMember", "", "Adjustments"),
     ],
 )
 def test_a_part_is_called_what_the_company_calls_it(label, member, words, name):

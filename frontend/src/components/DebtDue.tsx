@@ -81,6 +81,7 @@ export function DebtDue({ of }: { of: Data }) {
               {now.quarterly ? "quarterly report" : "annual report"}
             </a>
             .{of.currency !== "USD" && ` Amounts are in ${of.currency}.`}
+            {now.newer && ` The report for ${day(now.newer)} is newer, but does not give this in a form that MMI can read.`}
           </p>
         </>
       )}

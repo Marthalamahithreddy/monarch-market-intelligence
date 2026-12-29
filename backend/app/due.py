@@ -179,8 +179,9 @@ def debt_due(facts, cik: int, year_end: date, spare: float | None, sic: str | in
     table = by_year(annual, year_end)
     last = max((d for d, found in days.items() if "Assets" in found), default=year_end)
     lender = _lends(sic)
-    if lender and not table and not any(tag in annual for tag in (*LONG_DUE, *ALL_DUE)):
-        return None  # JPMorgan gives only its short-term loans, which are a part of what is due
+    if not table and not any(tag in annual for tag in (*LONG_DUE, *ALL_DUE)):
+        if lender or _long_term(annual, None) is None:
+            return None  # JPMorgan and Realty Income give only their short-term loans, a part of what is due
     first = table and table["years"][0]["amount"]
     end, due = last, None
     if last > year_end and _tells_all(days[last], {} if lender else annual, first):
@@ -193,6 +194,7 @@ def debt_due(facts, cik: int, year_end: date, spare: float | None, sic: str | in
         return None  # nothing can be told, or there is no debt
     cash = _cash(days[end])
     now = {"due": due, "cash": cash, "quarterly": end != year_end, **source(days[end], end)}
+    now["newer"] = last.isoformat() if last > end else None  # a report that does not give this figure
     now["covered"] = None if lender or due is None else _covered(due, cash, spare)
     return {
         "now": now if due is not None else None,

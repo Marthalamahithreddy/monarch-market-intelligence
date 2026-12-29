@@ -56,6 +56,11 @@ ENDING = re.compile(
 )
 NOTE_MARK = re.compile(r"\s*(?:\(\w{1,2}\)|\[\w{1,2}\]|\*+|[¹²³⁴⁵⁶⁷⁸⁹†‡])+$")
 BEFORE_NAME = re.compile(r"^(?:(?:total )?(?:net )?(?:sales|revenues?)\s*[:\u2013\u2014-]\s*|total\s+)", re.I)
+SAYS_LITTLE = re.compile(
+    r"\b(?:total|eliminat\w*|reconcil\w*|adjust\w*|20\d\d|years?|ended)\b"
+    r"|^(?:net |operating )?(?:sales|revenues?)$",
+    re.I,
+)
 OFTEN = {"and", "of", "the", "other", "products", "product", "services", "sales", "revenue", "revenues"}
 SHORT = re.compile(r"^[A-Z]{3,5}$")
 SMALL_WORDS = re.compile(r"(?<=\s)(?:And|Of|The|In|For)(?=\s)")
@@ -111,7 +116,7 @@ def _summed(rows: list[dict], axis: str) -> list[dict]:
         if axis not in r["also"] or not set(also) <= {WITHIN} or (r["member"], r["concept"]) in whole:
             continue
         row = sums.setdefault(
-            (r["member"], r["concept"], *also.values()), r | {"also": also, "now": 0.0, "before": 0.0}
+            (r["member"], r["concept"], *also.values()), r | {"also": also, "now": 0.0, "before": 0.0, "summed": True}
         )
         row["now"] += r["now"] or 0.0
         row["before"] += r["before"] or 0.0
@@ -192,11 +197,16 @@ def _called(row: dict, words) -> str:
         return next(map(_tidy, row["labels"]), "Other")
     if official.endswith(("Elimination", "Eliminations")) and official in PLAIN and (row["now"] or 0) > 0:
         return "Other and adjustments"  # Enbridge adds sales here that belong to none of its parts
+    labels = sorted(map(_tidy, row["labels"]), key=str.isupper)  # Rivian writes "AUTOMOTIVE" in one table only
+    if official.endswith("ReconcilingItems") and (row["now"] or 0) > 0:  # GE has its "Corporate & Other" there
+        return next((x for x in labels if not SAYS_LITTLE.search(x)), PLAIN.get(official, "Other"))
+    if official == "CorporateNonSegment" and (row["now"] or 0) < 0:  # what is taken off again at UnitedHealth
+        official = "CorporateReconcilingItemsAndEliminations"
     if official in PLAIN:
         return PLAIN[official]
     name = ENDING.sub("", spoken(row["member"]))
     known = set(name.lower().split()) - OFTEN
-    for label in map(_tidy, row["labels"]):
+    for label in labels:
         said = _letters(label)
         close = said and (said in _letters(name) or _letters(name) in said)
         in_label = set(re.findall(r"[a-z]+", label.lower()))
@@ -204,6 +214,10 @@ def _called(row: dict, words) -> str:
             return label
     counted = Counter(_written(name, words()))
     if not counted:
+        # Delta's "Ticket" is officially "Passenger Air Traffic", which it writes nowhere.
+        # A row that was added up can stand beside the name of a region.
+        if len({x.lower() for x in labels}) == 1 and not row.get("summed") and not SAYS_LITTLE.search(labels[0]):
+            return labels[0]
         return _tidy(SMALL_WORDS.sub(lambda m: m[0].lower(), name))
     # A name is capitalised in some places and not in others.
     return _tidy(max(counted, key=lambda m: (sum(w[0].isupper() for w in m.split()), counted[m])))
@@ -227,6 +241,10 @@ def _written(name: str, text: str) -> list[str]:
     return [
         " ".join(f.split()) for f in re.findall(r"\b" + r"\W{0,3}(?:and\W{1,2})?".join(parts) + r"\b\.?", text, re.I)
     ]
+
+
+def _is_correction(row: dict) -> bool:
+    return bool(CORRECTION.search(row["member"])) or row["concept"] == APART or (row["now"] or 0) < 0
 
 
 def _label(fact) -> str:
@@ -311,7 +329,7 @@ def read(report, words, sales: dict[str, float] | None = None) -> dict | None:
                     kind: [
                         {"name": _name(r, words), "now": r["now"], "before": r["before"]}
                         | ({"country": r["member"].partition(":")[2]} if r["member"].startswith("country:") else {})
-                        | ({"correction": True} if CORRECTION.search(r["member"]) or r["concept"] == APART else {})
+                        | ({"correction": True} if _is_correction(r) else {})
                         for r in split
                     ]
                     for kind, split in splits.items()

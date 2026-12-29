@@ -64,7 +64,8 @@ ITSELF = {"company", "group", "corporation", "firm", "partnership", "registrant"
 ABOUT = re.compile(r"\b(?:customers?|clients?)\b.*(?:%|percent)", re.I | re.S)
 # "Sales to our largest customer, Walmart, were 26% of consolidated net sales": some companies only write it.
 WRITTEN = re.compile(
-    r"\b(?:(?:largest|major|primary|principal|significant|single|top|one|two|three|four|five|six|ten)\s(?:\w+\s){0,2}customers?"
+    r"\b(?:(?:largest|major|primary|principal|significant|single|top|one|two|three|four|five|six|ten)\s(?:\w+\s){0,2}"
+    r"(?:customers?|wholesalers?|distributors?)"
     r"|(?<!non-)U\.?S\.?\s(?:federal\s)?(?:government|navy|army|air force)|department of (?:defense|war))\b",
     re.I,
 )

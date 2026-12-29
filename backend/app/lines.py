@@ -10,6 +10,7 @@ import math
 import re
 from datetime import date
 
+from .reading import LEGAL
 from .sentences import sentences
 
 WORTH_A_LINE = 4.5  # a second, third or fourth sentence of a passage needs this score to get a line too
@@ -179,7 +180,7 @@ HAPPENED = _any(
     r"|reset|suspended|terminated|settled|reversed|reversing|denied|granted|affirmed|issued|reached|awarded|resigned"
     r"|appointed|stepped down|paused|joined|intervened|concluded|identified|remediated|sold|closed|repaid|reduced"
     r"|declined|decreased|increased|incurred|includes?|resulted|agreed|authorized|launched|found|named|notified|accrued"
-    r"|paid|was|were|is no longer|has been|have been|implementing)\b"
+    r"|paid|enacted|imposed|adopted|was|were|is no longer|has been|have been|implementing)\b"
 )
 MAYBE = re.compile(r"\b(?:may(?! \d{1,2},| 20\d\d)|could|might|would|can|cannot|if)\b|^If\b")
 USUALLY = _any(
@@ -201,6 +202,12 @@ NO_LOSS = re.compile(
     r"|impairment (?:test|assessment|analysis)|after recognizing"
 )
 LENDERS = re.compile(r"credit facilit|credit agreement|indenture")
+# "Deposits rose 6% from the third quarter of 2025": the older date is only what the news is compared with
+COMPARED = _any(
+    r"\b(?:increas|decreas|declin|improv|grew|rose|fell|higher|lower|up|down|compared (?:to|with))\w*\b.{0,160}"
+    r"\b(?:from|compared (?:to|with)|versus|over|than)\b"
+)
+MEANS = re.compile(r"^\W*[“\"][^”\"]{2,60}[”\"] (?:means|refers to|has the meaning)\b")
 KNOWN = re.compile(r"\bpreviously (?:identified|disclosed|reported)\b")
 UNDONE = _any(
     r"\b(?:reinstat|reversed|dismissed|withdr[ae]w|vacated|overturned|remediated|settled|rescinded|resumed|terminated"
@@ -219,7 +226,7 @@ YEAR = re.compile(r"\b(19\d\d|20[0-3]\d)\b")
 SPECIFIC = re.compile(rf"\$\s?\d|\b(?:{'|'.join(MONTHS)})(?: \d{{1,2}},)? 20\d\d\b")
 MONEY = re.compile(r"[$€£](\d[\d,]*(?:\.\d+)?)\s*(billion|million|trillion)?")
 UNIT = {"": 1, "million": 1e6, "billion": 1e9, "trillion": 1e12}
-BULLET = re.compile("^\\s*[\u2022\u25aa\u25a0\u25cf\u2013\u2014-]\\s*")
+BULLET = re.compile("^\\s*[\u2022\u25e6\u25aa\u25a0\u25cf\u2013\u2014-]\\s*")
 # Too common in filings to tell that two sentences speak about the same person or case
 COMMON = frozenset(
     "The Company Our We In On As Court District United States Inc Corp LLC Board Directors Northern Southern Eastern"
@@ -259,10 +266,21 @@ def _before(s: str, since: date) -> bool:
     return newest < since or since.month == 12 and newest.year <= since.year and not DATED.search(s)
 
 
+def _is_a_point(s: str) -> bool:
+    """A point in a list often has no full stop. It counts when it says what happened, with a figure."""
+    return bool(
+        BULLET.match(s)
+        and re.search(r"[$€£%]", s)
+        and HAPPENED.search(s)
+        and re.search(r"[\w%]$", s.rstrip())
+        and not re.search(r"\b(?:and|or)$", s.rstrip())
+    )
+
+
 def score(s: str, since: date) -> float:
     """How likely a sentence is to be news. `since` is when the report before was filed."""
     size = len(s.split())
-    if size < 6 or s.rstrip()[-1:] not in '.”)"':
+    if size < 6 or s.rstrip()[-1:] not in '.”)"' and not _is_a_point(s):
         return -9
     kind, weight, words = next((k for k in KINDS if k[2].search(s)), ("", 1, None))
     amount, newest = _amount(s), _newest(s)
@@ -272,7 +290,11 @@ def score(s: str, since: date) -> float:
         total += much * (1 if kind in ("loss", "deal", "ruling", "customers", "dividend") else 0.4)
     total += 1.5 * bool(newest and newest >= since)
     total -= 3 * (not HAPPENED.search(s))
-    total -= 4 * bool(MAYBE.search(s)) + 4 * bool(USUALLY.search(s))
+    total -= 4 * bool(USUALLY.search(s))
+    if maybe := MAYBE.search(s):  # "In October 2026, our shares fell, which may ...": the event itself is a fact
+        first = s[: maybe.start()]
+        fact = DATED.search(first) and HAPPENED.search(first) and newest >= since
+        total -= 1.5 if fact else 4
     total -= 3 * bool(ELSEWHERE.search(s)) + 2 * bool(LEANS_ON_THE_ONE_BEFORE.match(s))
     total -= 3 * (bool(NOT.search(s)) and kind not in ("dividend", "accounts", "leadership", "ruling"))
     if kind == "loss":
@@ -281,7 +303,8 @@ def score(s: str, since: date) -> float:
         total -= 3 * (len(s[: words.search(s).start()].split()) > 24)
     if kind == "customers":
         total -= 5 * bool(LENDERS.search(s))
-    total -= 6 * _before(s, since) + 4 * bool(OTHERS.search(s))
+    total -= (2 if COMPARED.search(s) else 6) * _before(s, since)
+    total -= 4 * bool(OTHERS.search(s)) + 6 * bool(MEANS.search(s))
     if ROUTINE.search(s):
         total -= 1.5 if kind in GRAVE else 2 if kind == "ruling" else 4
     total -= bool(KNOWN.search(s))
@@ -380,6 +403,8 @@ def arrange(sections: list[dict], since: date) -> None:
             elif not fresh:
                 p["place"], chosen = "repeat", new_sentences(p)[:1]
             else:
-                p["place"] = "general" if candidates[0][0] < GENERAL else "first"
+                # New lawsuits can be a list, such as "we shared data without consent;" at Progressive.
+                listed = section["name"] == LEGAL and chosen[0].rstrip().endswith((";", "; and", "; or"))
+                p["place"] = "general" if candidates[0][0] < GENERAL and not listed else "first"
             _add_lines(p, chosen, since)
         section["added"] = [p for _, p in found]
