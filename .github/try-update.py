@@ -200,9 +200,10 @@ class Copy:
         with self.log.open("a") as log:
             self.runs = subprocess.Popen(script, env=self.env, stdin=subprocess.DEVNULL, stdout=log, stderr=log, **group)
         until("MMI answers", version)
-        # From v2.3.0 on, MMI runs without its window, which still makes the icon then. That takes Windows some seconds.
+        # From v2.3.0 on, MMI runs without its window, which still makes the icon then. If an older MMI was running, that
+        # one answered above, and the window is still setting up the newer one. Windows is slow at both.
         if (self.download / "backend" / "background.py").exists():
-            until("its window is free", lambda: self.runs.poll() is not None, 90)
+            until("its window is free", lambda: self.runs.poll() is not None)
 
     def stop(self) -> None:
         """With its Stop button, or for a version that has none, as when its window is closed."""
