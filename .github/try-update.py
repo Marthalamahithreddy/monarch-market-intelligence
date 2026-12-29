@@ -149,7 +149,7 @@ def ask(path: str, method: str = "GET", body: dict | None = None, port: int = PO
     request = urllib.request.Request(f"http://127.0.0.1:{port}/api/{path}", data, {"Content-Type": "application/json"})
     request.method = method
     try:
-        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(request, timeout=20) as answer:
+        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(request, timeout=60) as answer:
             text = answer.read()
             return json.loads(text) if text[:1] in b"[{" and text else text
     except OSError:
@@ -390,10 +390,11 @@ def good(copy: Copy, offer, said, trades, folder: Path) -> None:
 def icon(copy: Copy, offer, said, trades, folder: Path) -> None:
     """MMI without a window: its icon, starting when the user signs in, stopping, and a newer download taking over."""
     shown, at_sign_in = copy.places()
+    # MMI answers before its window has made the icon, which takes Windows some seconds.
+    until("its window is free", lambda: copy.runs.poll() is not None, 90)
     now = ask("opening")
     assert now["icon"] and not now["sign_in"] and now["can_stop"] and now["path"] == str(shown) and shown.exists(), now
     assert now["installed"] is not WINDOWS, now
-    until("its window is free", lambda: copy.runs.poll() is not None, 40)
     assert copy.runs.returncode == 0 and "You can close this window" in copy.said(), copy.said()
     said("the first start makes the icon, and MMI goes on after the window is done")
 
