@@ -200,6 +200,9 @@ class Copy:
         with self.log.open("a") as log:
             self.runs = subprocess.Popen(script, env=self.env, stdin=subprocess.DEVNULL, stdout=log, stderr=log, **group)
         until("MMI answers", version)
+        # From v2.3.0 on, MMI runs without its window, which still makes the icon then. That takes Windows some seconds.
+        if (self.download / "backend" / "background.py").exists():
+            until("its window is free", lambda: self.runs.poll() is not None, 90)
 
     def stop(self) -> None:
         """With its Stop button, or for a version that has none, as when its window is closed."""
@@ -390,8 +393,6 @@ def good(copy: Copy, offer, said, trades, folder: Path) -> None:
 def icon(copy: Copy, offer, said, trades, folder: Path) -> None:
     """MMI without a window: its icon, starting when the user signs in, stopping, and a newer download taking over."""
     shown, at_sign_in = copy.places()
-    # MMI answers before its window has made the icon, which takes Windows some seconds.
-    until("its window is free", lambda: copy.runs.poll() is not None, 90)
     now = ask("opening")
     assert now["icon"] and not now["sign_in"] and now["can_stop"] and now["path"] == str(shown) and shown.exists(), now
     assert now["installed"] is not WINDOWS, now
@@ -431,7 +432,6 @@ def icon(copy: Copy, offer, said, trades, folder: Path) -> None:
     newer.env, newer.home = copy.env, copy.home
     before = copy.launchers() if not WINDOWS else None
     newer.start()
-    until("its window is free", lambda: newer.runs.poll() is not None, 40)
     assert WINDOWS or (len(newer.launchers()) == 1 and newer.launchers() != before), "the older one still runs"
     assert version() == "90.2.0" and trades() == 1 and ask("opening") == now | {"sign_in": True}, ask("opening")
     newer.stop()
@@ -441,7 +441,6 @@ def icon(copy: Copy, offer, said, trades, folder: Path) -> None:
     assert ask("opening", "PUT", {"icon": False, "sign_in": False}) and not shown.exists() and not at_sign_in.exists()
     newer.stop()
     newer.start()
-    until("its window is free", lambda: newer.runs.poll() is not None, 40)
     assert shown.exists() is not WINDOWS
     said("a removed icon stays away on Windows, and comes back where nothing else opens MMI")
     newer.stop()
@@ -451,7 +450,6 @@ def install(copy: Copy, offer, said, trades, folder: Path) -> None:
     """The line to paste, on a computer that has MMI already, and everything that can go wrong with it."""
     program, line = copy.root, Path(__file__).resolve().parent.parent / "frontend" / "site-data" / "install.sh"
     parent = program.parent
-    until("its window is free", lambda: copy.runs.poll() is not None, 40)
     assert program == copy.home / program.relative_to(copy.home) != copy.download, program
     (program / ".env").write_text("NOTHING=kept\n")
 
