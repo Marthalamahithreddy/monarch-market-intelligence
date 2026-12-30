@@ -80,6 +80,7 @@ MARK = "\ue000"  # put in front of a number to find it again in its sentence
 def spoken(member: str) -> str:
     """ "WalmartIncMember" as words."""
     name = member.rpartition(":")[2].removesuffix("Member")
+    name = re.sub(r"(?<=[a-z]s)(?<!Thous)and(?=[A-Z])", "And", name)  # "ProductsandServicesOther" at ManpowerGroup
     return " ".join(re.findall(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+", name))
 
 

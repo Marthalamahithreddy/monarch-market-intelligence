@@ -13,6 +13,9 @@
 - **Debt, also where no date is given:** Ford, JPMorgan and others do not say how much is due within a year in a form that MMI can read, so their page said only Not given. It now shows their debt in one figure, or everything they owe. For a bank it shows how much of its own money stands behind it. Teladoc's convertible notes, $998 million due within a year, were missing and now count.
 - **Every amount in its own money:** Enbridge reports in Canadian dollars, and its figures stood unmarked next to US dollars. They now say C$, on its page and in Compare, where the amount in US dollars stands beside them.
 - **Safer trades:** choose the stock by name when you type in a trade, and see what it cost that day. If the market was closed or the price is far off, MMI asks before it saves. After you delete a trade or take a stock off your watchlist, you can press Undo.
+- **Fixed: some loans from banks were missing.** TransDigm borrows $873 million against its unpaid bills, and MMI showed $147 million due within a year instead of $1.02 billion.
+- **Fixed: debt years that were one year too early.** ManpowerGroup's list begins with 2027, but it is marked as if it began with 2026, so MMI showed its notes due in 2030 under 2029. MMI now notices this.
+- **Fixed: a split of the sales that covered only the head office.** TKO, the owner of UFC and WWE, gives that part by product, and MMI showed it as if it were all of its products. It is left out now.
 - **Going back keeps your place:** the page you return to is where you left it, and no longer at the top.
 - **Fixed: coins looked like companies.** The page for Bitcoin no longer has insiders, warning signs or an error about its reports.
 - **Fixed on phones:** Settings is no longer wider than the screen, and long sector names on the map are shortened instead of cut off.

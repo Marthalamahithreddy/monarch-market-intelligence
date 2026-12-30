@@ -41,7 +41,7 @@ PARTNER = re.compile(r"\b(?:with|by|from|to|of|at) (?:[A-Z][\w&.'’-]+ ?)+(?:\(
 # A warning, a plan or a purchase that was news a year ago is no claim about how good the company is.
 NO_CLAIM = re.compile(
     r"\b(?:adverse\w*|may|might|could|would|risks?|completed|acquired|goals?"
-    r"|(?:striv\w+|aspir\w+|aim\w*|seek\w*|want) to (?:be|become))\b",
+    r"|(?:striv\w+|aspir\w+|aim\w*|seek\w*|want) to (?:be|become)|to (?:be|become) an? (?:\w+ ){0,3}leader)\b",
     re.I,
 )
 # "Leading Change", a course, and "2024 Most Innovative Companies", a list
@@ -65,10 +65,12 @@ OTHERS = re.compile(
     r"\b(?:Mr|Ms|Mrs|Dr)\.|\bs?he (?:is|was|has|also)\b"
     r"|\b(?:served|serves|joined|joining|appointed|employed) (?:as|by|at|the|our)\b"
     r"|\b(?:competitors?|customers?|suppliers?|clients?|partners?|organi[sz]ations?) (?:include|are|is|such as)\b"
+    r"|\b(?:these|those|portfolio) companies (?:are|include)\b"
     r"|\bleading (?:organi[sz]ation for|causes?|to|up to|indicators?)\b|\bleading[- ]edge\b"
     r"|\bleading [\w-]*-?generating\b"
     r"|\b(?:with|from|by|via|other|many|the world['’]s) leading\b"
     r"|\b(?:our|its|the company['’]s) (?:\w+ )?(?:largest|fastest|most)\b|\bone of (?:its|our) (?:largest|fastest)\b"
+    r"|\b(?:most \w+|largest|leading) (?:\w+ )?of (?:our|its)\b|\binvest\w*\b[^.;]{0,140}\bleading\b"
     r"|\bmost popular (?:\w+ )?(?:devices|browsers|platforms|languages)\b"
     r"|\blargest (?:customers?|shareholders?|stockholders?|and most|sources?|shares?|portions?|expenses?)\b",
     re.I,

@@ -34,6 +34,7 @@ CORRECTION = re.compile(r"Elimination|Reconciling")
 # Netflix marks its regions as "streaming" too, and Qualcomm marks its own as a risk. That does not change the amounts.
 ALSO = {*AXES.values(), WITHIN, "ConcentrationRiskByTypeAxis", "ConcentrationRiskByBenchmarkAxis"}
 MOST_ROWS = 24  # more than this cannot be tried in all combinations
+LEAST_INSIDE = 0.1  # of all sales. TKO splits only its head office, 2%, by product, which would look like the whole.
 FINEST = 10  # rows. A finer split is harder to read than the one above it.
 SAME_SALES = 0.03  # Chevron leaves out what it earns on trading with others, 2%
 
@@ -160,6 +161,10 @@ def _splits(given: dict[str, list[dict]], apart: dict, now: float, before: float
     for kind, lists in tries.items():
         for rows in lists:
             split = _split(rows, now, before, unit) or (others and _split(rows + others, now, before, unit))
+            if split and rows is tries["products"][1]:
+                parts = {r["member"] for r in whole}
+                if sum(r["now"] or 0 for r in split if r["member"] not in parts) < LEAST_INSIDE * now:
+                    continue
             if split:
                 found[kind] = split
                 break

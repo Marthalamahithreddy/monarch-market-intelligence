@@ -21,7 +21,7 @@ from .sentences import sentences
 
 log = logging.getLogger(__name__)
 SAVED = DATA / "changes"
-VERSION = 13  # raise this when the comparison changes, so saved results are worked out again
+VERSION = 16  # raise this when the comparison changes, so saved results are worked out again
 
 SAME_SENTENCE = 0.6  # share of words two sentences have in common to count as one reworded
 CONTAINED = 0.85  # or the share of the new sentence found in a single old one
@@ -277,6 +277,15 @@ def _moved(now: str, base: Baseline, reworded: list[dict], last: date | None) ->
     return [{**f, "pieces": _marked(f["sentence_before"], f["sentence"])} for f in found]
 
 
+def _once(sections: list[dict]) -> None:
+    """Drop a figure that moved in two sections of a report, because it says the same twice. The debt keeps its own."""
+    seen = set()
+    for section in sorted(sections, key=lambda s: s["name"] != DEBT):
+        new = [f for f in section["figures"] if (f["before"], f["now"]) not in seen]
+        seen |= {(f["before"], f["now"]) for f in new if f["what"] == "figure"}
+        section["figures"] = new
+
+
 def compare_section(
     name: str, now: str | None, before: str | None, extra: list[str], annual: bool, last: date | None = None
 ) -> dict:
@@ -402,11 +411,14 @@ def _compare(company, form: str, now, before, extra: list) -> dict:
     sections = []
     ended = _report(before or [*extra, now][0], company.cik)["period_end"]
     last = date.fromisoformat(ended) if ended else None
+    whole = "\n".join(text for text in reports[0].values() if isinstance(text, str))
     for name in PARTS:
         texts = [r.get(name) for r in reports]
         older = texts[1 + bool(before) :]
         parts = (texts[0], texts[1] if before else None, [t for t in older if t])
         found = compare_section(name, *parts, annual=form == "10-K", last=last)
+        for f in found["figures"] if (unit := figures.unit_of(texts[0] or "", whole)) else []:
+            f |= {k: f[k] + unit for k in ("before", "now") if figures.BARE.fullmatch(f[k])}
         found["from_note"] = name in (DEBT, POLICIES) or name == LEGAL and noted
         if name == POLICIES:
             if form == "10-Q" and found["status"] != "compared":
@@ -414,6 +426,7 @@ def _compare(company, form: str, now, before, extra: list) -> dict:
             if form == "10-K":
                 found["lives"] = lives_changed(*(r.get(LIVES) or {} for r in reports[:2]))
         sections.append(found)
+    _once(sections)
     # What a quarter reports began with the month in which the report before came out.
     since = date.fromisoformat(str((before or [*extra, now][0]).filing_date))
     arrange(sections, since.replace(day=1) if form == "10-Q" else since)

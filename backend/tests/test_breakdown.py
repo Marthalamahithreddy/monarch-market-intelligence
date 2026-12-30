@@ -120,6 +120,18 @@ def test_products_inside_one_part_are_completed_with_the_other_parts():
     assert [r[0] for r in rows(out["splits"]["parts"])] == ["Services", "Cloud"]
 
 
+def test_products_of_a_tiny_part_do_not_stand_for_all_products():
+    office = {PART: "co:OfficeMember"}
+    out = read(
+        TOTAL,
+        ("Tickets", office | {PRODUCT: "co:TicketsMember"}, 3, 2),
+        ("Media", office | {PRODUCT: "co:MediaMember"}, 2, 3),
+        ("Office", office, 5, 5),
+        ("Fights", {PART: "co:FightsMember"}, 95, 75),
+    )
+    assert "products" not in out["splits"] and len(out["splits"]["parts"]) == 2
+
+
 @pytest.mark.parametrize(
     ("label", "member", "words", "name"),
     [
@@ -128,6 +140,8 @@ def test_products_inside_one_part_are_completed_with_the_other_parts():
         ("2025", "co:MealsAndBeveragesMember", "We sell Meals &amp; Beverages.", "Meals & Beverages"),
         ("2025", "co:CMBUMember", "Our Cloud Memory Business Unit (“CMBU”) grew.", "Cloud Memory Business Unit"),
         ("China (including Hong Kong", "co:ChinaIncludingHongKongMember", "", "China (including Hong Kong)"),
+        ("2025", "co:ProductsandServicesOtherMember", "", "Products and Services Other"),
+        ("2025", "co:ThousandOaksMember", "", "Thousand Oaks"),
         ("Ticket", "us-gaap:PassengerAirTrafficMember", "", "Ticket"),  # Delta
         ("Corporate &amp; Other", "us-gaap:MaterialReconcilingItemsMember", "", "Corporate & Other"),  # GE
         ("Total adjustments", "us-gaap:MaterialReconcilingItemsMember", "", "Adjustments"),

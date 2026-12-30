@@ -151,3 +151,80 @@ def test_a_list_of_two_years_moves_every_year_and_is_left_out():
     was = "2024 \u2013 $40 billion, US$33 billion; 2023 \u2013 $38 billion, US$31 billion."
     now = "2025 \u2013 $43 billion, US$45 billion; 2024 \u2013 $40 billion, US$33 billion."
     assert figures.moved(was, now) is None
+
+
+@pytest.mark.parametrize(
+    ("before", "now", "what"),
+    [
+        (  # Dollar General: a list of three years moves by one place, and only the newest year is new
+            "Impairment was $226.7 million in 2024, $6.7 million in 2023 and $2.1 million in 2022.",
+            "Impairment was $57.1 million in 2025, $226.7 million in 2024 and $6.7 million in 2023.",
+            [("$226.7 million", "$57.1 million")],
+        ),
+        (  # Intuit: the newest year hardly moved, and the older ones are no news
+            "Advertising cost $2.1 billion in 2025, $1.7 billion in 2024 and $1.5 billion in 2023.",
+            "Advertising cost $2.2 billion in 2026, $2.1 billion in 2025 and $1.7 billion in 2024.",
+            [],
+        ),
+        (  # Stanley Black & Decker: other years in the same places
+            "Maturities are $500.4 million in 2025, $901.4 million in 2026, $1,100.0 million in 2028 and $3,650.0"
+            " million beyond 2029.",
+            "Maturities are $554.5 million in 2026, $1,100.0 million in 2028, $750.0 million in 2030 and $2,900.0"
+            " million beyond 2030.",
+            [],
+        ),
+    ],
+)
+def test_a_list_of_years_is_read_from_its_newest_year(before, now, what):
+    assert found([before], [now]) == what
+
+
+@pytest.mark.parametrize(
+    ("before", "now"),
+    [
+        ("4.75 times 2.26 times", "4.50 times 1.92 times"),  # a line of a table
+        (
+            "Debt maturities at January 31, 2025 are listed below.",  # the day of the list, and no due date
+            "Debt maturities at January 30, 2026 are listed below.",
+        ),
+        ("Our stock price ranged from $355.41 to $492.00.", "Our stock price ranged from $419.00 to $595.99."),
+        (
+            "Under Amendment No. 18, the Company incurred $2,500 million in term loans.",
+            "Under Amendment No. 20, the Company incurred $800 million in term loans.",
+        ),
+        (
+            "The Corporate Credit Facility is scheduled to mature on July 3, 2029.",
+            "The GA OpCo Credit Facility is scheduled to mature on January 15, 2027.",
+        ),
+        (
+            "Results for the six months ended June 30, 2026 included charges of $28 million.",
+            "Results for the nine months ended September 30, 2026 included charges of $35 million.",
+        ),
+        ("Results in 2026 included charges of $28 million.", "Results in 2025 included charges of $35 million."),
+        ("The banks lend $0.6 billion (AUD0.9 billion).", "The banks lend $0.7 billion (AUD0.9 billion)."),
+        ("Endeavor controls more than 50% of the votes.", "Endeavor controls approximately 63% of the votes."),
+        (
+            "The price of our common stock ranged from $78.87 to $56.82.",
+            "The price of our common stock ranged from $62.66 to $26.63.",
+        ),
+        (  # the money still owed, and the size of the whole loan
+            "We amended and restated the Revolving Credit Facility, which continues to carry a $2 million balance.",
+            "We amended and restated our $250 million Revolving Credit Facility.",
+        ),
+        (
+            "Amortization expected in each year is: 2025 - $31.0, 2026 - $28.0, 2027 - $27.5 and 2028 - $27.1.",
+            "Amortization expected in each year is: 2026 - $27.9, 2027 - $27.1, 2028 - $27.0 and 2029 - $26.8.",
+        ),
+    ],
+)
+def test_what_only_looks_like_a_move_is_left_out(before, now):
+    assert found([before], [now]) == []
+
+
+def test_amounts_without_their_unit_get_it():
+    whole = "(In Millions) We paid $363.1, $35.1, $27.9, $310.5 and $1,204."
+    assert figures.unit_of("We owe $301.", whole) == " million"  # said once, in another section
+    assert figures.unit_of("We owe $301 million, and a share is $1.", whole) == ""
+    assert figures.unit_of("We owe $301.", "(In Millions) We owe $301 million, $401 million and $5 billion.") == ""
+    assert figures.unit_of("We owe $301.", "We paid $363, $35, $27, $310 and $1,204.") == ""
+    assert figures.unit_of("A share costs $3.39.", whole) == ""

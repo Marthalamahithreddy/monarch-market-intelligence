@@ -196,3 +196,33 @@ def test_a_company_that_names_no_debt_shows_all_it_owes():
 
 def test_a_bank_is_known_as_one():
     assert due.otherwise(annual(Liabilities=900, StockholdersEquity=100), 1, 6021)["lender"]
+
+
+def test_loans_from_banks_for_less_than_a_year_count():
+    # TransDigm borrows $873 million against its unpaid bills, under a name of its own.
+    found = told(annual(LongTermDebtCurrent=147, ShortTermBankLoansAndNotesPayable=873))
+    assert found["now"]["due"] == 1020
+
+
+def test_a_bitcoin_miner_is_no_bank():
+    assert not told(annual(DebtCurrent=10), sic=6199)["lender"]
+    assert told(annual(DebtCurrent=10, Deposits=500), sic=6199)["lender"]
+
+
+def test_a_list_that_starts_a_year_later_is_not_moved_forward():
+    balance = {"LongTermDebtCurrent": 590, "LongTermDebtNoncurrent": 1052, "LongTermDebt": 1642}
+    found = told(annual(**table(468, 0, 0, 584), **balance))  # ManpowerGroup leaves out 2026
+    assert amounts(found) == [590, 468, 0, 0, 584]
+    assert (found["now"]["due"], found["by_year"]["later"], found["by_year"]["rest"]) == (590, 0, None)
+
+    found = told(annual(**table(400, 0, 0, 500, 100, later=52), **balance))
+    assert amounts(found) == [590, 400, 0, 0, 500] and found["by_year"]["later"] == 152
+
+
+def test_a_list_that_only_comes_close_is_left_as_it_is():
+    balance = {"LongTermDebtCurrent": 1638, "LongTermDebtNoncurrent": 6574}  # Carvana, with other loans in the first
+    found = told(annual(**table(105, 76, 553, 29, 608, later=5111), **balance))
+    assert amounts(found) == [105, 76, 553, 29, 608]
+    # A loan that is due, but that the company can put off, stands among the later ones.
+    found = told(annual(**table(500, 300, later=203), LongTermDebtCurrent=3, LongTermDebtNoncurrent=1000))
+    assert amounts(found)[:2] == [500, 300]

@@ -514,3 +514,13 @@ def test_a_quarter_without_its_own_policies_does_not_mention_them(monkeypatch, t
     year = changes._compare(company, "10-K", filing, older, [])["sections"]
     assert reading.POLICIES not in quarter and reading.DEBT in quarter
     assert [s["lives"] for s in year if s["name"] == reading.POLICIES] == [[]]
+
+
+def test_a_figure_that_moved_in_two_sections_is_told_once():
+    def section(name, *moved):
+        return {"name": name, "figures": [{"what": "figure", "before": b, "now": n} for b, n in moved]}
+
+    risks = section("Risk factors", ("$184 million", "$151 million"), ("51%", "32%"))
+    debt = section(changes.DEBT, ("$184 million", "$151 million"))
+    changes._once([risks, debt])
+    assert [f["now"] for f in risks["figures"]] == ["32%"] and len(debt["figures"]) == 1

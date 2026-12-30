@@ -49,7 +49,27 @@ MARK = re.compile(r"^(?:[•*]|\([a-z\d]{1,2}\))\s*", re.I)  # a bullet, or the 
 DULL = re.compile(
     r"issuance costs?|costs associated with|unamortized|net proceeds|carry-?forwards?|net operating loss(?:es)?"
     r"|conversion (?:rate|price)|exchange rate|translation adjustment|carrying (?:value|amount) of the [\w ]*notes"
-    r"|(?:loss(?:es)?|gains?) on (?:early )?extinguishment|accrued interest|total consideration|letters? of credit",
+    r"|(?:loss(?:es)?|gains?) on (?:early )?extinguishment|accrued interest|total consideration|letters? of credit"
+    r"|\b(?:stock|share|trading|market) prices?\b|\bprices? of (?:our|the company['’]s) (?:\w+ ){0,2}(?:stock|shares)\b"
+    r"|\bprice (?:range )?of bitcoin\b|\bbitcoin['’]s price\b"
+    r"|\bin a single day\b|anti-?dilutive|weighted-average (?:stock|shares?)\b",
+    re.I,
+)
+AMENDMENT = re.compile(r"\b(?:Amendment|Supplement) No\. ?\d+")
+# "The Corporate Credit Facility matures" and "The GA OpCo Credit Facility matures" are two loans.
+CALLED = re.compile(r"^\W*The ((?:[A-Z\d][\w-]* ){1,6}(?:Facility|Agreement|Loan|Program))\b")
+SO_FAR = re.compile(r"\b(three|six|nine)[- ]months?\b", re.I)  # nine months always hold more than six
+IN_YEAR = re.compile(r"\b(?:(?:in|during|for|beyond) (?:fiscal )?(20\d\d)\b|(20\d\d)\s?[-:\u2013\u2014]\s?\$)", re.I)
+ABROAD = re.compile(r"\((?:[A-Z]{2,3}\$?|[€£¥])\s?\d[\d.,]*(?: \w+)?\)")  # the same loan at another exchange rate
+ROUGHLY = re.compile(r"\b(?:more than|less than|at least|over)\s*$", re.I)
+AROUND = 4  # words on each side of a figure, which say what it is
+SMALL = set(
+    "a an the and or of in to at on by for from with as is was are were be been has had have its our we".split()
+)
+WORDS = 3  # fewer than this is a line of a table
+BARE = re.compile(
+    # "$301" and "$363.1", and not "$3.39", which is the price of one thing
+    r"\$\s?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d)?(?![\d.,]*\d)(?!\s?(?:trillion|billion|million|thousand|per\b))",
     re.I,
 )
 
@@ -71,7 +91,12 @@ def _figures(sentence: str) -> list[dict]:
         else:
             continue
         shown = sentence[m.start() : m.end()].strip().rstrip(",")
-        found.append({"kind": kind, "size": size * UNITS.get(unit, 1), "shown": " ".join(shown.split())})
+        left, right = sentence[: m.start()], sentence[m.end() :]
+        near = re.findall(r"[a-z][\w'’-]*", left, re.I)[-AROUND:] + re.findall(r"[a-z][\w'’-]*", right, re.I)[:AROUND]
+        found.append(
+            {"kind": kind, "size": size * UNITS.get(unit, 1), "shown": " ".join(shown.split())}
+            | {"rough": bool(ROUGHLY.search(left)), "near": {w.lower() for w in near} - SMALL}
+        )
     return found
 
 
@@ -80,12 +105,13 @@ def _due(sentence: str) -> list[tuple[int, int, str]]:
     return [
         (int(m["year"]), MONTHS.index(m["month"].title()) + 1, f"{m['month'].title()} {m['year']}")
         for m in DUE.finditer(sentence)
-        if m["month"]
+        if m["month"] and not re.match(r"maturities\W+at\b", m[0], re.I)  # the day of the list, and no due date
     ]
 
 
 def _names(sentence: str) -> set[str]:
-    return {m[1] for m in COUPON.finditer(sentence)} | {m[1] for m in NOTES.finditer(sentence)}
+    named = [m[1] for p in (COUPON, NOTES, CALLED) for m in p.finditer(sentence)]
+    return {*named, *AMENDMENT.findall(sentence)}
 
 
 def _start(sentence: str) -> tuple | None:
@@ -106,16 +132,27 @@ def moved(before: str, after: str) -> dict | None:
     if was and len(was) == len(now) and was != now:
         old, new = next((a, b) for a, b in zip(was, now, strict=True) if a != b)
         return {"what": "date", "before": old[2], "now": new[2], "by": None}
+    if 0 < _stands_for(after) < _stands_for(before) or {*SO_FAR.findall(before)} != {*SO_FAR.findall(after)}:
+        return None  # what is told about last year again, or about another number of months
+    if len(re.findall(r"[a-z]{2,}", FIGURE.sub(" ", after), re.I)) < WORDS:
+        return None
+    if (abroad := ABROAD.findall(after)) and abroad == ABROAD.findall(before):
+        return None
     old, new = _figures(before), _figures(after)
     if not old or len(new) > MOST_FIGURES or [f["kind"] for f in old] != [f["kind"] for f in new]:
         return None
     by = [abs(a["size"] - b["size"]) / (max(a["size"], b["size"]) or 1) for a, b in zip(old, new, strict=True)]
     # "$286 million this year and $256 million last year" holds last year's figure too. Then only the first one is new.
+    # A list of three years holds two of them, and there the first one is new as well.
     rolled = [i for i in range(len(old) - 1) if old[i]["size"] == new[i + 1]["size"] and by[i]]
-    most = max(rolled or range(len(by)), key=by.__getitem__)
-    if by[most] < LEAST:
+    if not rolled and len({*IN_YEAR.findall(after)}) > 2:
+        return None  # what is due in each year, where other years stand in the same places
+    most = max([i for i in rolled if i - 1 not in rolled] or range(len(by)), key=by.__getitem__)
+    if by[most] < LEAST or old[most]["rough"] != new[most]["rough"]:
         return None
     was, now = old[most], new[most]
+    if was["near"] and now["near"] and not was["near"] & now["near"]:
+        return None  # a loan of $250 million, and the $2 million still owed on it
     pct = round(100 * (now["size"] / was["size"] - 1), 1) if was["size"] else None
     return {"what": "figure", "before": was["shown"], "now": now["shown"], "by": round(by[most], 3), "pct": pct}
 
@@ -128,6 +165,22 @@ def _stands_for(sentence: str) -> int:
 def _stands_at(sentence: str) -> tuple[int, int] | None:
     """The newest month whose end a sentence describes: "As of December 31, 2025, we had"."""
     return max(((int(m["year"]), MONTHS.index(m["month"].title()) + 1) for m in AS_OF.finditer(sentence)), default=None)
+
+
+def _leaves_out(text: str) -> bool:
+    """Whether the amounts in a text stand there without "million" or the like."""
+    named = len(re.findall(r"\$\s?[\d.,]+\s?(?:billion|million|thousand)\b", text, re.I))
+    return len(BARE.findall(text)) > 4 * named
+
+
+def unit_of(section: str, whole: str) -> str:
+    """ " million" if a section leaves that out, like Elevance's "$301 at September 30".
+
+    The company says it once in the `whole` report, and mostly in another section.
+    """
+    said = re.search(r"\bin (million|thousand)s\b", whole, re.I)
+    clear = said and len(BARE.findall(whole)) >= 5 and _leaves_out(whole) and _leaves_out(section)
+    return f" {said[1].lower()}" if clear else ""
 
 
 def _closest(sentence: str, others: list[str], words: dict[str, set[str]]) -> str | None:

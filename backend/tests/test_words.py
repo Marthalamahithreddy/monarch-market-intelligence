@@ -145,3 +145,21 @@ def test_the_same_claim_in_other_words_is_not_gone(before, now):
 def test_a_claim_made_twice_is_shown_once():
     said = "We are the largest maker of anvils in the world."
     assert len(boasts.gone([said, said], ["We make anvils."], [], "Acme Corp")) == 1
+
+
+@pytest.mark.parametrize(
+    "sentence",
+    [
+        "Our strategy is to invest in growth and innovation to be a market leader.",
+        "The most advanced of our product candidates aims to treat a rare disease.",
+        "Many of these companies are leading franchises with strong management teams, which we believe will help.",
+        "We have funds that invest in the technology sector in leading growth companies across Europe.",
+    ],
+)
+def test_wishes_own_products_and_investments_are_no_claims(sentence):
+    assert boasts.said([sentence], "Acme Inc.") == []
+
+
+def test_the_mark_of_a_footnote_is_no_part_of_a_name():
+    found = measures.definitions(["Adjusted operating income(1), which excludes acquisition-related costs, grew 9%."])
+    assert [f["name"] for f in found] == ["Adjusted operating income"]

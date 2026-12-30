@@ -103,7 +103,7 @@ def definitions(paragraphs: list[str]) -> list[dict]:
                     whole += " " + more
             found.append(
                 {
-                    "name": " ".join(m["name"].split()),
+                    "name": re.sub(r"\(\d\)|,? which$", "", " ".join(m["name"].split())),
                     "key": _key(m["name"]),
                     "sentence": whole,
                     "items": _items(whole[m.end() :]),

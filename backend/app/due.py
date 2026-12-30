@@ -18,7 +18,7 @@ ALL_LONG = ("LongTermDebt",)
 LONG_LATER = ("LongTermDebtNoncurrent", "LongTermDebtAndCapitalLeaseObligations")
 LONG_DUE = ("LongTermDebtCurrent", "LongTermDebtAndCapitalLeaseObligationsCurrent")
 ALL_DUE = ("DebtCurrent",)
-SHORT = ("ShortTermBorrowings", "CommercialPaper")
+SHORT = ("ShortTermBorrowings", "CommercialPaper", "ShortTermBankLoansAndNotesPayable")
 CASH = ("CashAndCashEquivalentsAtCarryingValue",)
 # About one company in seven gives its cash only together with money that is set aside for something.
 CASH_ALL = ("CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents",)
@@ -55,17 +55,20 @@ GROUPS = (
     INVESTED,
     *REST,
 )
-WANTED = {"Assets", LATER, *BY_YEAR, *(tag for group in GROUPS for tag in group)}
+WANTED = {"Assets", "Deposits", LATER, *BY_YEAR, *(tag for group in GROUPS for tag in group)}
 
 SAME = 0.03  # two figures this close are the same debt under two names
+EXACT = 0.005
 PLACED = 0.93  # the table gives what must be paid back, and the balance sheet a little less or more
 MOVED, OF_FIVE = 0.25, 0.1  # a year is pointed out if it moved by this share of itself, and of the five years' debt
 TOO_MUCH = 2  # times the debt. Then the table is about something else, or in another unit
 
 
-def _lends(sic: str | int | None) -> bool:
+def _lends(sic: str | int | None, day: dict) -> bool:
     """Banks, brokers and insurers. Much of their cash is there for their customers."""
     code = int(sic) if str(sic or "").isdigit() else 0
+    if code == 6199:  # American Express, but also MARA, which mines bitcoin and holds no money of others
+        return "Deposits" in day
     return 6000 <= code < 6200 or code == 6211 or 6300 <= code < 6400
 
 
@@ -150,10 +153,31 @@ def _years_on(day: date, years: int) -> date:
     return date(day.year + years, day.month, 28)
 
 
+def _begins_later(given: list, later: float | None, day: dict) -> bool:
+    """Whether the table leaves out the first year and is marked as if it did not.
+
+    ManpowerGroup lists 2027 to 2030 under the names for 2026 to 2029. Then the years add up to the debt that is due
+    after a year, to the dollar, and the first of them is not what the balance sheet gives for the next twelve months.
+    """
+    first, rest = _first(day, LONG_DUE), _first(day, LONG_LATER)
+    if not first or not rest:
+        return False
+    apart = abs(sum(v for v in (*given, later) if v) - rest)
+    return apart <= min(0.1 * first, EXACT * rest) and abs((given[0] or 0.0) - first) > 0.1 * first
+
+
+def _table(day: dict) -> tuple[list, float | None]:
+    """The five years and everything after them, as the report gives them."""
+    given, later = [_first(day, (tag,)) for tag in BY_YEAR], _first(day, (LATER,))
+    if not _begins_later(given, later, day):
+        return given, later
+    *given, sixth = [_first(day, LONG_DUE), *given]
+    return given, later if sixth is None else sixth + (later or 0.0)
+
+
 def by_year(day: dict, end: date) -> dict | None:
     """The debt by the year it is due, and what the report gives no year for. None if it cannot be told."""
-    given = [_first(day, (tag,)) for tag in BY_YEAR]
-    later = _first(day, (LATER,))
+    given, later = _table(day)
     known = [v for v in (*given, later) if v is not None]
     if not sum(known) or min(known) < 0:
         return None
@@ -235,7 +259,7 @@ def _convertible(days: dict, cik: int, spare: float | None, sic: str | int | Non
     """Convertible notes that are due within a year, at a company that names no other debt."""
     end = _newest(days)
     day = days.get(end, {})
-    due, lender = _first(day, CONVERTIBLE_DUE), _lends(sic)
+    due, lender = _first(day, CONVERTIBLE_DUE), _lends(sic, day)
     if not due:
         return None
     cash = _cash(day)
@@ -271,7 +295,7 @@ def otherwise(facts, cik: int, sic: str | int | None = None) -> dict | None:
         "owed": owed,
         "cash": _cash(day),
         "own_pct": 100 * equity / assets if equity and assets else None,
-        "lender": _lends(sic),
+        "lender": _lends(sic, day),
         "currency": _money(day),
     }
 
@@ -287,7 +311,7 @@ def _told(days: dict, cik: int, year_end: date, spare: float | None, sic: str | 
     table = by_year(annual, year_end)
     before = table and _year_before(table, days, year_end)
     last = max((d for d, found in days.items() if "Assets" in found), default=year_end)
-    lender = _lends(sic)
+    lender = _lends(sic, annual)
     if not table and not any(tag in annual for tag in (*LONG_DUE, *ALL_DUE)):
         if lender or _long_term(annual, None) is None:
             return None  # JPMorgan and Realty Income give only their short-term loans, a part of what is due

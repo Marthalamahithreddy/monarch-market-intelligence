@@ -819,6 +819,8 @@ EVERYDAY = {
     "whatsapp": ("META",), "coke": ("KO",), "gold": ("GLD", "IAU"), "silver": ("SLV",),
     "bitcoin": ("BTC-USD", "IBIT"), "ethereum": ("ETH-USD",), "oil": ("USO",), "p&g": ("PG",), "j&j": ("JNJ",),
     "instacart": ("CART",), "square": ("XYZ",), "snapchat": ("SNAP",), "iphone": ("AAPL",), "berkshire": ("BRK-B",),
+    "turbotax": ("INTU",), "turbo tax": ("INTU",), "quickbooks": ("INTU",), "wwe": ("TKO",), "ufc": ("TKO",),
+    "anthem": ("ELV",), "chesapeake energy": ("EXE",), "dewalt": ("SWK",),
     "nasdaq 100": ("QQQ",), "s&p 500": ("VOO", "SPY"),
 }  # fmt: skip
 COINS = {"BTC-USD": "Bitcoin", "ETH-USD": "Ethereum"}
