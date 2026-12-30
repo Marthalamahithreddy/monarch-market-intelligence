@@ -2,7 +2,7 @@
 
 A stock research app for everyday investors, with live US prices. It runs on your own computer, is free, and explains itself as you go: every section has a small **?**, and a searchable guide covers the rest.
 
-See when a company's debt is due and whether it has the cash, what it changed in its latest SEC reports, what moves its stock, what that could return and why it may be wrong, what your own shares would have lost in the last four big falls, and whether you are on track for what you are saving for.
+See when a company's debt is due and whether it has the cash, what it changed in its latest SEC reports, what moves its stock, what the stock could return and why that estimate may be wrong, what your own shares would have lost in the last four big falls, and whether you are on track for what you are saving for.
 
 ![Market map of the largest US-listed companies, coloured by today's change](docs/mmi-market.png)
 
