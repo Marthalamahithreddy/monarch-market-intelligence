@@ -248,7 +248,7 @@ function DebtFact({ of }: { of: ReturnType<typeof useApi<Financials>> }) {
   const now = debt?.now;
   const known = of.data?.debt_known;
   const all = known && compact(known.debt ?? known.owed!, sign(known.currency));
-  const instead = known && (known.lender && known.own_pct != null ? `Its own money: ${percent(known.own_pct, 1)} of all it has` : known.debt ? `Debt in all: ${all}` : `Owes ${all} in all`);
+  const instead = known && (known.lender && known.own_pct != null ? `Its own money: ${percent(known.own_pct, 1)} of all it has` : known.debt ? `${known.kind === "later" ? "Long-term debt" : "Debt in all"}: ${all}` : `Owes ${all} in all`);
   const paid = { cash: "Its cash covers it", year: "Cash flow covers it", neither: "Not covered by cash" };
   return (
     <div>

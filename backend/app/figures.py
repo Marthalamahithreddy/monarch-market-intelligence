@@ -52,7 +52,8 @@ DULL = re.compile(
     r"|(?:loss(?:es)?|gains?) on (?:early )?extinguishment|accrued interest|total consideration|letters? of credit"
     r"|\b(?:stock|share|trading|market) prices?\b|\bprices? of (?:our|the company['’]s) (?:\w+ ){0,2}(?:stock|shares)\b"
     r"|\bprice (?:range )?of bitcoin\b|\bbitcoin['’]s price\b"
-    r"|\bin a single day\b|anti-?dilutive|weighted-average (?:stock|shares?)\b",
+    r"|\bhigh of\b.*\blow of\b|\blow of\b.*\bhigh of\b|\bin a single day\b"
+    r"|anti-?dilutive|weighted-average (?:stock|shares?)\b",
     re.I,
 )
 AMENDMENT = re.compile(r"\b(?:Amendment|Supplement) No\. ?\d+")
@@ -61,10 +62,17 @@ CALLED = re.compile(r"^\W*The ((?:[A-Z\d][\w-]* ){1,6}(?:Facility|Agreement|Loan
 SO_FAR = re.compile(r"\b(three|six|nine)[- ]months?\b", re.I)  # nine months always hold more than six
 IN_YEAR = re.compile(r"\b(?:(?:in|during|for|beyond) (?:fiscal )?(20\d\d)\b|(20\d\d)\s?[-:\u2013\u2014]\s?\$)", re.I)
 ABROAD = re.compile(r"\((?:[A-Z]{2,3}\$?|[€£¥])\s?\d[\d.,]*(?: \w+)?\)")  # the same loan at another exchange rate
+# "$47.44 billion as of December 2024": the day that this one figure belongs to
+OF_DAY = re.compile(
+    r"\d(?: (?:thousand|million|billion|trillion))? (?:as of|at|in|for|during)"
+    rf" (?:({MONTH}) (?:\d{{1,2}}, )?)?(20\d\d)\b",
+    re.I,
+)
 ROUGHLY = re.compile(r"\b(?:more than|less than|at least|over)\s*$", re.I)
-AROUND = 4  # words on each side of a figure, which say what it is
+AROUND = 3  # words on each side of a figure, which say what it is
 SMALL = set(
-    "a an the and or of in to at on by for from with as is was are were be been has had have its our we".split()
+    """a an the and or of in to at on by for from with as is was are were be been has had have its our we
+    thousand million billion trillion percent approximately about""".split()
 )
 WORDS = 3  # fewer than this is a line of a table
 BARE = re.compile(
@@ -72,6 +80,15 @@ BARE = re.compile(
     r"\$\s?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d)?(?![\d.,]*\d)(?!\s?(?:trillion|billion|million|thousand|per\b))",
     re.I,
 )
+
+
+def _around(left: str, right: str) -> set[str]:
+    """The nearest words that say what a figure is, as far as the figures before and after it."""
+    before, after = (
+        [w for w in re.findall(r"[a-z][\w'’-]*", part, re.I) if w.lower() not in SMALL]
+        for part in (re.split(r"\$\s?\d[\d.,]*|\d[\d.,]*%", left)[-1], re.split(r"\$\s?\d|\d[\d.,]*%", right)[0])
+    )
+    return {w.lower() for w in before[-AROUND:] + after[:AROUND]}
 
 
 def _figures(sentence: str) -> list[dict]:
@@ -92,10 +109,9 @@ def _figures(sentence: str) -> list[dict]:
             continue
         shown = sentence[m.start() : m.end()].strip().rstrip(",")
         left, right = sentence[: m.start()], sentence[m.end() :]
-        near = re.findall(r"[a-z][\w'’-]*", left, re.I)[-AROUND:] + re.findall(r"[a-z][\w'’-]*", right, re.I)[:AROUND]
         found.append(
             {"kind": kind, "size": size * UNITS.get(unit, 1), "shown": " ".join(shown.split())}
-            | {"rough": bool(ROUGHLY.search(left)), "near": {w.lower() for w in near} - SMALL}
+            | {"rough": bool(ROUGHLY.search(left)), "near": _around(left, right)}
         )
     return found
 
@@ -145,16 +161,29 @@ def moved(before: str, after: str) -> dict | None:
     # "$286 million this year and $256 million last year" holds last year's figure too. Then only the first one is new.
     # A list of three years holds two of them, and there the first one is new as well.
     rolled = [i for i in range(len(old) - 1) if old[i]["size"] == new[i + 1]["size"] and by[i]]
+    for k in range(2, len(old) // 2 + 1):  # or everything about this year stands before everything about last year
+        if any(by) and all(a["size"] == b["size"] for a, b in zip(old, new[k:], strict=False)):
+            old, new, by, rolled = old[:k], new[:k], by[:k], []
+            break
     if not rolled and len({*IN_YEAR.findall(after)}) > 2:
         return None  # what is due in each year, where other years stand in the same places
     most = max([i for i in rolled if i - 1 not in rolled] or range(len(by)), key=by.__getitem__)
     if by[most] < LEAST or old[most]["rough"] != new[most]["rough"]:
         return None
     was, now = old[most], new[most]
+    if _tells_last_year(before, after) and all(was["size"] != f["size"] for f in _figures(after)):
+        return None  # it says itself how much it was, and that is another amount: these are two different things
     if was["near"] and now["near"] and not was["near"] & now["near"]:
         return None  # a loan of $250 million, and the $2 million still owed on it
     pct = round(100 * (now["size"] / was["size"] - 1), 1) if was["size"] else None
     return {"what": "figure", "before": was["shown"], "now": now["shown"], "by": round(by[most], 3), "pct": pct}
+
+
+def _tells_last_year(before: str, after: str) -> bool:
+    """Whether the new sentence also gives a figure for the day that the old one is about."""
+    was, now = ([(int(y), m.title()) for m, y in OF_DAY.findall(s)] for s in (before, after))
+    newest = max(was, key=lambda d: (d[0], MONTHS.index(d[1]) if d[1] else 0), default=None)
+    return newest in now
 
 
 def _stands_for(sentence: str) -> int:
@@ -178,9 +207,12 @@ def unit_of(section: str, whole: str) -> str:
 
     The company says it once in the `whole` report, and mostly in another section.
     """
-    said = re.search(r"\bin (million|thousand)s\b", whole, re.I)
-    clear = said and len(BARE.findall(whole)) >= 5 and _leaves_out(whole) and _leaves_out(section)
-    return f" {said[1].lower()}" if clear else ""
+    # "In millions, except per share data" is about all amounts. Costco also has one table with "shares in thousands".
+    said = re.findall(r"\bin (million|thousand)s,? except\b", whole, re.I)
+    said = {w.lower() for w in said or re.findall(r"\([^()]{0,40}\bin (million|thousand)s\b", whole, re.I)}
+    if len(said) != 1 or len(BARE.findall(whole)) < 5 or not _leaves_out(whole) or not _leaves_out(section):
+        return ""
+    return f" {said.pop()}"
 
 
 def _closest(sentence: str, others: list[str], words: dict[str, set[str]]) -> str | None:

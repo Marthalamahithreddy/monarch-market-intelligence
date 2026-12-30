@@ -21,7 +21,7 @@ from .sentences import sentences
 
 log = logging.getLogger(__name__)
 SAVED = DATA / "changes"
-VERSION = 16  # raise this when the comparison changes, so saved results are worked out again
+VERSION = 17  # raise this when the comparison changes, so saved results are worked out again
 
 SAME_SENTENCE = 0.6  # share of words two sentences have in common to count as one reworded
 CONTAINED = 0.85  # or the share of the new sentence found in a single old one

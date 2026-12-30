@@ -207,6 +207,17 @@ def test_a_list_of_years_is_read_from_its_newest_year(before, now, what):
             "The price of our common stock ranged from $78.87 to $56.82.",
             "The price of our common stock ranged from $62.66 to $26.63.",
         ),
+        (  # the sentence says itself that it was $47.44 billion
+            "The maximum payout of such indemnifications was $10.62 billion as of December 2024 and $14.19 billion"
+            " as of December 2023.",
+            "The maximum payout on this guarantee was $166.44 billion as of December 2025 and $47.44 billion as of"
+            " December 2024.",
+        ),
+        (
+            "We increased our supply commitments from $119 billion last quarter to $279 billion as of July 26, 2026.",
+            "We increased our supply commitments to $390 billion and had $8 billion of prepaid assets with suppliers.",
+        ),
+        ("Oil ranged from a high of $86 to a low of $66.", "Oil ranged from a high of $80 to a low of $55."),
         (  # the money still owed, and the size of the whole loan
             "We amended and restated the Revolving Credit Facility, which continues to carry a $2 million balance.",
             "We amended and restated our $250 million Revolving Credit Facility.",
@@ -221,10 +232,21 @@ def test_what_only_looks_like_a_move_is_left_out(before, now):
     assert found([before], [now]) == []
 
 
+def test_a_sentence_that_tells_all_about_one_year_first():
+    before = "The rate was 4.6% in 2024 (on $5 million of loans and $790 million of paper) and 5.4% in 2023"
+    before += " (on $120 million of loans and $348 million of paper)."
+    now = "The rate was 4.2% in 2025 (on $4 million of loans and $798 million of paper) and 4.6% in 2024"
+    now += " (on $5 million of loans and $790 million of paper)."
+    assert found([before], [now]) == [("$5 million", "$4 million")]
+
+
 def test_amounts_without_their_unit_get_it():
     whole = "(In Millions) We paid $363.1, $35.1, $27.9, $310.5 and $1,204."
     assert figures.unit_of("We owe $301.", whole) == " million"  # said once, in another section
     assert figures.unit_of("We owe $301 million, and a share is $1.", whole) == ""
     assert figures.unit_of("We owe $301.", "(In Millions) We owe $301 million, $401 million and $5 billion.") == ""
+    both = "(shares in thousands) (amounts in millions, except per share) We paid $363, $35, $27, $310 and $1,204."
+    assert figures.unit_of("We owe $301.", both) == " million"  # Costco
+    assert figures.unit_of("We owe $301.", both.replace(", except", ", and")) == ""  # nobody can tell
     assert figures.unit_of("We owe $301.", "We paid $363, $35, $27, $310 and $1,204.") == ""
     assert figures.unit_of("A share costs $3.39.", whole) == ""

@@ -192,7 +192,12 @@ export function DebtDue({ of, known, said, children }: { of?: Data | null; known
   );
 }
 
-const COUNTED = { all: "of debt", leases: "of debt, counted together with leases", convertible: "of convertible notes, which their holders can swap for shares" };
+const COUNTED = {
+  all: "of debt",
+  later: "of long-term debt",
+  leases: "of debt, counted together with leases",
+  convertible: "of convertible notes, which their holders can swap for shares",
+};
 
 /** What there is to say when nothing tells how much is due soon. */
 function Known({ of }: { of: DebtKnown }) {

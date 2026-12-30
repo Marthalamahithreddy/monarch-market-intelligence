@@ -183,6 +183,13 @@ def test_without_a_due_date_the_debt_in_one_figure_is_told():
     assert due.otherwise(annual(ConvertibleDebtNoncurrent=90), 1)["kind"] == "convertible"
 
 
+def test_one_loan_under_the_name_for_all_debt_is_not_all_of_it():
+    found = due.otherwise(
+        annual(LongTermDebt=150, LongTermDebtNoncurrent=1765) + quarter(LongTermDebtNoncurrent=2230), 1
+    )
+    assert (found["debt"], found["kind"], found["date"]) == (2230, "later", "2026-09-30")  # Tractor Supply
+
+
 def test_debt_given_only_once_a_year_is_still_told_after_a_quarter():
     found = due.otherwise(annual(LongTermDebt=300) + quarter(Liabilities=700), 1)
     assert (found["debt"], found["date"]) == (300, "2025-12-31")

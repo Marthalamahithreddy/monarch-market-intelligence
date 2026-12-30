@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## v2.5.0
+
+This version shows what moved since the last report: the debt due in each year, amounts that changed while the words around them stayed, and claims that a company no longer makes. The debt has a place of its own on each company's page, and MMI can tell you when a new report comes out. If you have v2.0.0 or newer, press **Update** in MMI. If you have v1.9 or older, download MMI.zip once more and start the new copy. It finds your trades and notes by itself.
 
 - **Debt has a place of its own:** what is due within a year now stands beside the price at the top of a company's page. Press it to see all about the debt in one place, right after Financials: when it is due, what moved and what is new in the footnotes. Before, half of that was in What changed.
 - **The debt years, now and a year ago:** next to each year of a company's long-term debt, its page now shows what the report before gave for that same year. If a year moved a lot, MMI points it out and quotes the company's own sentence about it from its debt footnote. At Enbridge, the debt due in 2027 nearly doubled, because credit lines were extended to July 2027. If the footnote has no such sentence, MMI says so.
@@ -13,10 +15,10 @@
 - **Debt, also where no date is given:** Ford, JPMorgan and others do not say how much is due within a year in a form that MMI can read, so their page said only Not given. It now shows their debt in one figure, or everything they owe. For a bank it shows how much of its own money stands behind it. Teladoc's convertible notes, $998 million due within a year, were missing and now count.
 - **Every amount in its own money:** Enbridge reports in Canadian dollars, and its figures stood unmarked next to US dollars. They now say C$, on its page and in Compare, where the amount in US dollars stands beside them.
 - **Safer trades:** choose the stock by name when you type in a trade, and see what it cost that day. If the market was closed or the price is far off, MMI asks before it saves. After you delete a trade or take a stock off your watchlist, you can press Undo.
+- **Going back keeps your place:** the page you return to is where you left it, and no longer at the top.
 - **Fixed: some loans from banks were missing.** TransDigm borrows $873 million against its unpaid bills, and MMI showed $147 million due within a year instead of $1.02 billion.
 - **Fixed: debt years that were one year too early.** ManpowerGroup's list begins with 2027, but it is marked as if it began with 2026, so MMI showed its notes due in 2030 under 2029. MMI now notices this.
 - **Fixed: a split of the sales that covered only the head office.** TKO, the owner of UFC and WWE, gives that part by product, and MMI showed it as if it were all of its products. It is left out now.
-- **Going back keeps your place:** the page you return to is where you left it, and no longer at the top.
 - **Fixed: coins looked like companies.** The page for Bitcoin no longer has insiders, warning signs or an error about its reports.
 - **Fixed on phones:** Settings is no longer wider than the screen, and long sector names on the map are shortened instead of cut off.
 - **The first look after you update takes longer:** MMI reads each company's reports once more, for up to a minute.

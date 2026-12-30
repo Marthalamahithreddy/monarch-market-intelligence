@@ -228,7 +228,7 @@ export type DebtKnown = {
   url: string;
   /** All of its debt, or null if it names none */
   debt: number | null;
-  kind: "convertible" | "leases" | "all" | null;
+  kind: "convertible" | "leases" | "all" | "later" | null;
   /** Everything it owes, also unpaid bills */
   owed: number | null;
   cash: number | null;

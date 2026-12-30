@@ -275,14 +275,20 @@ def otherwise(facts, cik: int, sic: str | int | None = None) -> dict | None:
     if not end:
         return None
     # A year-end figure is worth more than none: GM gives all of its debt only once a year.
-    for at in sorted((d for d in days if d <= end and (end - d).days < 370), reverse=True):
-        later = _first(days[at], CONVERTIBLE_LATER)
-        if debt := _first(days[at], IN_ONE) or later:
+    recent = sorted((d for d in days if d <= end and (end - d).days < 370), reverse=True)
+    at, debt, kind = end, None, None
+    for d in recent:
+        notes, whole = _first(days[d], CONVERTIBLE_LATER), _first(days[d], IN_ONE)
+        found = whole or notes
+        # Tractor Supply gives one loan of $150 million under the name for all of them, and owes $2.23 billion.
+        if found and found >= PLACED * (_first(days[d], LONG_LATER) or 0.0):
+            at, debt = d, found
+            kind = "convertible" if found == notes else "leases" if WITH_LEASES in days[d] else "all"
             break
     else:
-        at, debt, later = end, None, None
+        if part := next((d for d in recent if _first(days[d], LONG_LATER)), None):
+            at, debt, kind = part, _first(days[part], LONG_LATER), "later"
     day = days[at]
-    kind = None if not debt else "convertible" if debt == later else "leases" if WITH_LEASES in day else "all"
     owed, equity, assets = (_first(day, tags) for tags in (OWED, ("StockholdersEquity",), ("Assets",)))
     if owed is None and assets is not None and equity is not None:
         owed = assets - equity

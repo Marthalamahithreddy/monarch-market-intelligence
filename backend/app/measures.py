@@ -57,7 +57,8 @@ LONGEST = 6  # words in the name of a thing
 
 
 def _stem(word: str) -> str:
-    return re.sub(r"(?:ations?|ments?|ings?|ed|es|s)$", "", word.replace("’", "'").removesuffix("'s"))
+    word = word.replace("’", "'").removesuffix("'s")
+    return re.sub(r"(?:ations?|ates?|ments?|ings?|ed|es|s|e)$", "", word)
 
 
 def _content(item: str) -> frozenset[str]:
@@ -72,6 +73,7 @@ def _items(body: str) -> dict[frozenset[str], str]:
         words = re.sub(
             r"^(?:which|that) (?:includes?|is|are) (?:our )?", "", " ".join((part or "").split()).strip(" .")
         )
+        words = re.sub(r" of \$[\d.,]+.*$", "", words)  # "initiatives of $11 million"
         if (key := _content(words)) and not re.fullmatch(r"[A-Z][a-z]+", words):  # a town, or the start of a sentence
             found.setdefault(key, words)
     if re.search(r"\bEBITDA\b", body):
@@ -95,6 +97,8 @@ def definitions(paragraphs: list[str]) -> list[dict]:
         for s in sentences(paragraph):
             if len(s) > 2500 or not (m := next((m for p in SAYS if (m := p.search(s))), None)):
                 continue
+            if re.search(r"^we\b|\b(?:measures|that)$", m["name"], re.I):
+                continue  # "we present certain non-GAAP financial measures that exclude" is about all of them
             whole = s
             if s.endswith(":"):
                 for more in paragraphs[i + 1 : i + 25]:
@@ -147,7 +151,7 @@ def changed(now: list[str], before: list[str]) -> list[dict]:
         ]
         found.append(
             {
-                "name": re.sub(r"^(?:these|this|such) | also$", "", ours[0]["name"], flags=re.I),
+                "name": re.sub(r"^(?:because|while|although|these|this|such) | also$", "", ours[0]["name"], flags=re.I),
                 "added": _shown(added),
                 "gone": _shown(gone),
                 "pairs": list(dict.fromkeys((n["sentence"], o["sentence"]) for n, o in pairs)),

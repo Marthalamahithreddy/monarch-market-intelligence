@@ -152,6 +152,10 @@ def test_a_claim_made_twice_is_shown_once():
     [
         "Our strategy is to invest in growth and innovation to be a market leader.",
         "The most advanced of our product candidates aims to treat a rare disease.",
+        "We deliver insights to customers, leading them to more informed decisions and better business results.",
+        "Many of the largest companies in the world rely on our software to secure their private clouds.",
+        "In 2024, we executed the asset's largest re-drill program to date of 29 wells at our Alaska site.",
+        "We spoke with Olympians, leading psychologists and best-selling authors to support our global teams.",
         "Many of these companies are leading franchises with strong management teams, which we believe will help.",
         "We have funds that invest in the technology sector in leading growth companies across Europe.",
     ],
@@ -163,3 +167,18 @@ def test_wishes_own_products_and_investments_are_no_claims(sentence):
 def test_the_mark_of_a_footnote_is_no_part_of_a_name():
     found = measures.definitions(["Adjusted operating income(1), which excludes acquisition-related costs, grew 9%."])
     assert [f["name"] for f in found] == ["Adjusted operating income"]
+
+
+def test_one_thing_under_two_names_is_no_change():
+    before = (
+        "Non-GAAP income excludes amortization of patents, restructuring costs, tax reform and licensing arrangements."
+    )
+    assert measures.changed([before.replace("licensing arrangements", "license agreements")], [before]) == []
+
+
+def test_a_sentence_about_all_figures_and_an_amount_are_no_names():
+    assert measures.definitions(["We present certain non-GAAP financial measures that exclude gains and pay."]) == []
+    [found] = measures.definitions(
+        ["Because non-GAAP adjusted operating expenses exclude strategy costs and Network initiatives of $11 million."]
+    )
+    assert "Network initiatives" in found["items"].values()

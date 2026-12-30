@@ -30,13 +30,13 @@ What you see after you press a name.
 
 **Company pages.** A price chart from the last day to all the years there are, for some companies back to 1962, coloured by whether the price is above or below where it started, with the shares traded each day under it. The stock's return next to the S&P 500's. Up to 20 years of statements from SEC filings, back to about 2007, with margins, free cash flow, share count, and how its valuation has changed. A short profile says what the company does, when it was founded, where it is based and how many people work there, with its products, divisions and customers sorted into lists.
 
-![Apple's page, with its price to earnings shown as high next to its own past](mmi-company.png)
+![Apple's page, with its price, its value and the debt due within a year side by side](mmi-company.png)
 
 ![Nvidia's financials, each number linked to its SEC filing](mmi-financials.png)
 
 **Debt.** What is due within a year stands beside the price, and leads to all of it. What the company must pay back within a year, next to its cash and a year of free cash flow, from its newest report. One sentence says whether that covers it. Bars show its long-term debt by year, and what the report gives no year for has a row of its own. Thin bars show what the report a year before gave for the same years. If a year moved a lot, MMI points it out and quotes the company's own sentence about it, if its debt footnote has one. Some companies, many banks among them, do not give this in a form that MMI can read. Then the page shows their debt in one figure, or everything they owe, and for a bank, broker or insurer how much of its own money stands behind it. Below that is what is new in the footnotes about debt, in the newest quarterly and annual report: new loans, promises to lenders, and sentences in which only an amount or a due date moved, such as a credit line that shrank.
 
-![What Verizon must pay back within a year, next to its cash, and its long-term debt by year](mmi-due.png)
+![What Enbridge must pay back within a year, its debt by year beside the report before, and its own words about what moved](mmi-due.png)
 
 **Where the sales come from.** How much a company sells with each product, part of its business and region, this year and the year before, from its newest annual report. One sentence names the largest part and the one behind most of the growth. A split is only shown if it adds up to all sales in both years.
 
@@ -62,13 +62,15 @@ What you see after you press a name.
 
 **What changed.** Annual reports repeat most of their wording every year. Open it from your watchlist, your portfolio or a company's page. It compares the latest annual and quarterly reports with the ones before, and highlights only the sentences that are new, gone or reworded. It covers risk factors, legal proceedings, accounting policies and management's discussion, next to how the quarter's and the year's numbers moved. What is new is shown as short lines, one for each fact and always in the company's own words, and what happened comes before what is only a warning. Press a line to read the whole passage. Nothing is left out: passages that mostly warn or repeat are folded below. A legal or debt footnote that grew by half or more is pointed out. Sentences whose words stayed while an amount or a due date moved are listed too. Among the accounting policies, it sets apart the passages that say something changed, and lists what is now written off over more or fewer years. It also shows how much of the sales comes from the largest customer, this year and the year before.
 
+![What changed at Meta, one line for each new fact, with one passage open](mmi-changes.png)
+
 **What it says differently.** Two changes that nobody announces, on a company's page and under What changed. Claims that are gone: what a company said in praise of itself a year ago and says nowhere in its new annual report, with the closest thing it says now. And its own figures, such as adjusted EBITDA, when their explanation now names something else than before.
+
+![Four claims that Teladoc no longer makes in its annual report](mmi-words.png)
 
 **Copy what moved.** One press copies the debt, the figures that moved, the claims that are gone and the changed figures of its own as plain text, with the company's sentences and links to the reports. It goes to your clipboard and nowhere else, so you decide where to paste it.
 
 **New report alerts.** When a company you follow or own files a report, MMI compares it with the one before and tells you what moved, by your own rules: debt due in one year or a figure in the text, each from a size you choose, a claim that is gone, or an own figure that counts something else. You can try the rules on the latest reports first. Off until you turn it on.
-
-![What changed at Meta, one line for each new fact, with one passage open](mmi-changes.png)
 
 **Warning signs.** Five serious events that US companies must disclose: past results withdrawn, a late report, a stock exchange problem, an auditor resigning, and an auditor's doubt that the company can stay in business. Each shows its date, the company's own words and a link to the filing. There is no score. You can get a message when one appears at a company you follow or own.
 
@@ -92,11 +94,9 @@ The watchlist, and everything that can tell you something.
 
 **Price alerts and notifications.** Pick a stock and a price, a percentage from today's price, or a percentage from what you paid, and MMI tells you once when it gets there. An alert from what you paid moves along when you buy more. You can change an alert, and set one again after it was reached. It looks at every minute of trading, so it also notices a price that was touched while your computer was off, once you start it again. The bell at the top right keeps one list of everything MMI told you, including what your practice rules want.
 
-![Price alerts, and the list of notifications](mmi-alerts.png)
+![Price alerts, the switch for new reports, and the list of notifications](mmi-alerts.png)
 
 **Your month in one message.** On the first day of each month, the bell says what your investments gained or lost, what the same money in an S&P 500 fund would have done, your dividends, and how each goal stands. It stays on your computer. A switch in Settings, off at first, sends it by Telegram or email too, and you can read last month's message there before you decide.
-
-![The switches for the monthly message, and an example of one](mmi-month.png)
 
 **Your reasons.** Write down why you own a stock and what would prove you wrong, such as "debt grows more than 50% in a year". The app checks that against every new report, and can message you when it becomes true.
 
@@ -154,8 +154,6 @@ If you own funds, **What you really own** opens them up. Owning Apple and an S&P
 
 **Sell or remove a stock.** A link beside each stock writes down a sale, with your shares and the latest price filled in, or removes a stock you added by mistake. MMI never sells anything at your broker.
 
-![Writing down a sale, or removing a stock](mmi-selling.png)
-
 ## Getting your trades right
 
 Under Portfolio, then Trades.
@@ -170,15 +168,11 @@ Under Portfolio, then Trades.
 
 **Reinvested dividends.** Many brokers buy more shares with each dividend. Choose the stock and the day you turned that on, and MMI works out what every payment bought, including the dividends of those new shares. It asks you after each new one.
 
-![Reinvested dividends of an example stock, worked out before anything is saved](mmi-reinvested.png)
-
 **Does this match your broker?** Type how many shares your broker shows. MMI says what matches, what differs and the likely reason: a trade typed with the number of shares after a split, one saved twice, reinvested dividends, a spin-off, or shares in another account. One press puts many of these right. If nothing fits, it says how many shares are missing.
 
 ![Shares compared with a broker's, with the likely reason beside each difference](mmi-match.png)
 
 **Spin-offs.** When a company splits off a part of itself, its share price drops and you receive shares of the new company. If those are missing, it looks as if you lost money. MMI notices, says how many shares you should have received, and adds them when you agree.
-
-![MMI asks about the GE Vernova shares that GE's owners received](mmi-spinoff.png)
 
 **Backups.** Your trades stay in a file on your computer. MMI copies it every day it runs, and before anything is imported or deleted, so a mistake can be undone. Right after you delete a trade, one press on Undo brings it back.
 
