@@ -44,6 +44,7 @@ def own_data(tmp_path, monkeypatch):
         (screens, "screens"),
     ):
         monkeypatch.setattr(module, "DB", tmp_path / f"{name}.db")
+    monkeypatch.setattr(portfolio, "check_sales", lambda *_: None)  # it asks Yahoo for splits
 
 
 def buy(symbol="KO", shares=10):

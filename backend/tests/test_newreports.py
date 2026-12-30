@@ -79,6 +79,7 @@ def test_quarterly_reports_do_not_repeat_the_debt_of_the_annual_one():
 @pytest.fixture
 def filed(monkeypatch):
     """KO is followed and filed a report an hour ago."""
+    monkeypatch.setattr(watchlist, "latest_quote", lambda _: {"price": 70.0})
     watchlist.add("KO")
     state = {"at": datetime.now(market.NY) - timedelta(hours=1), "report": report(figures=[figure()]), "debt": None}
     state["asked"] = []

@@ -55,7 +55,7 @@ def test_without_a_fund_there_is_nothing_to_say(lists):
     assert costs.of_portfolio([held("AAPL", 5_000, "stock")]) is None and costs.of_portfolio([]) is None
 
 
-def test_a_fee_that_cannot_be_looked_up_is_not_zero(monkeypatch):
+def test_a_fee_that_cannot_be_looked_up_is_not_zero(lists, monkeypatch):
     monkeypatch.setattr(market, "sort_of", lambda s: 1 / 0)
     out = costs.of_portfolio([held("LOW", 9_000)])
     assert (out["funds"], out["unknown"], out["fee"]) == ([], ["LOW"], None)

@@ -1,6 +1,9 @@
+import socket
+
 import numpy as np
 import pandas as pd
 import pytest
+from curl_cffi import requests
 
 from app import (
     backup,
@@ -35,6 +38,23 @@ def never_the_real_data(tmp_path, monkeypatch):
     monkeypatch.setattr(strength, "SAVED", tmp_path / "saved" / "strength.json")
     monkeypatch.setattr(strength, "_kept", (0.0, {}))
     monkeypatch.setattr(strength, "_tried", 0.0)
+
+
+@pytest.fixture(autouse=True)
+def no_network(monkeypatch):
+    """Nothing outside this computer is asked, so no test can fail because Yahoo or the SEC does not answer."""
+    look_up = socket.getaddrinfo
+
+    def only_here(host, *args, **more):
+        if host in (None, "localhost", "127.0.0.1", "::1"):
+            return look_up(host, *args, **more)
+        raise socket.gaierror(f"no network in tests: {host}")
+
+    def down(_, method, url, *args, **more):
+        raise requests.exceptions.ConnectionError(f"no network in tests: {url}")
+
+    monkeypatch.setattr(socket, "getaddrinfo", only_here)
+    monkeypatch.setattr(requests.Session, "request", down)  # it looks up addresses by itself
 
 
 @pytest.fixture(autouse=True)
