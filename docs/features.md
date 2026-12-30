@@ -12,7 +12,7 @@ The Market and Compare pages.
 
 ![Steady earners: companies with ten years of profit and little debt](mmi-strong.png)
 
-**Compare.** Put up to five companies next to each other. See what $1,000 in each would have become, who grows the most, who keeps the most profit, what each one costs and how far it fell. The best figure in each row is marked, and MMI says how alike the companies move. Start from a ready-made group, what you own, your watchlist or companies in the same business.
+**Compare.** Put up to five companies next to each other. See what $1,000 in each would have become, who grows the most, who keeps the most profit, what each one costs and how far it fell. The best figure in each row is marked, and MMI says how alike the companies move. A company that reports in other money, such as Enbridge, keeps its own sign, C$, with the amount in US dollars beside it. Start from a ready-made group, what you own, your watchlist or companies in the same business.
 
 ![Coca-Cola, PepsiCo and Microsoft next to each other](mmi-compare.png)
 
@@ -34,7 +34,7 @@ What you see after you press a name.
 
 ![Nvidia's financials, each number linked to its SEC filing](mmi-financials.png)
 
-**Debt.** What is due within a year stands beside the price, and leads to all of it. What the company must pay back within a year, next to its cash and a year of free cash flow, from its newest report. One sentence says whether that covers it. Bars show its long-term debt by year, and what the report gives no year for has a row of its own. Thin bars show what the report a year before gave for the same years. If a year moved a lot, MMI points it out and quotes the company's own sentence about it, if its debt footnote has one. Some companies, many banks among them, do not give this in a form that MMI can read. Then the page says so. Below that is what is new in the footnotes about debt, in the newest quarterly and annual report: new loans, promises to lenders, and sentences in which only an amount or a due date moved, such as a credit line that shrank.
+**Debt.** What is due within a year stands beside the price, and leads to all of it. What the company must pay back within a year, next to its cash and a year of free cash flow, from its newest report. One sentence says whether that covers it. Bars show its long-term debt by year, and what the report gives no year for has a row of its own. Thin bars show what the report a year before gave for the same years. If a year moved a lot, MMI points it out and quotes the company's own sentence about it, if its debt footnote has one. Some companies, many banks among them, do not give this in a form that MMI can read. Then the page shows their debt in one figure, or everything they owe, and for a bank, broker or insurer how much of its own money stands behind it. Below that is what is new in the footnotes about debt, in the newest quarterly and annual report: new loans, promises to lenders, and sentences in which only an amount or a due date moved, such as a credit line that shrank.
 
 ![What Verizon must pay back within a year, next to its cash, and its long-term debt by year](mmi-due.png)
 
@@ -160,7 +160,7 @@ If you own funds, **What you really own** opens them up. Owning Apple and an S&P
 
 Under Portfolio, then Trades.
 
-**Import from your broker.** Drop in an Excel file, old or new, or a CSV file, or type your trades in. The file is read on your computer. You tick what to add, and MMI points out trades you may already have, wrong dates and odd prices.
+**Import from your broker.** Drop in an Excel file, old or new, or a CSV file, or type your trades in. For a typed one, MMI shows what the stock cost that day, and asks first if the market was closed or the price is far off. The file is read on your computer. You tick what to add, and MMI points out trades you may already have, wrong dates and odd prices.
 
 ![A file being checked before anything is saved](mmi-import.png)
 
@@ -180,7 +180,7 @@ Under Portfolio, then Trades.
 
 ![MMI asks about the GE Vernova shares that GE's owners received](mmi-spinoff.png)
 
-**Backups.** Your trades stay in a file on your computer. MMI copies it every day it runs, and before anything is imported or deleted, so a mistake can be undone.
+**Backups.** Your trades stay in a file on your computer. MMI copies it every day it runs, and before anything is imported or deleted, so a mistake can be undone. Right after you delete a trade, one press on Undo brings it back.
 
 ## Trying ideas with pretend money
 

@@ -16,6 +16,12 @@ export function compact(value: number | null | undefined, currency = ""): string
   return `${value < 0 ? MINUS : ""}${currency}${text}${unit}`;
 }
 
+/** Never a bare "$" for another country's dollars. */
+const SIGNS: Record<string, string> = { USD: "$", CAD: "C$", AUD: "A$", HKD: "HK$", EUR: "€", GBP: "£" };
+export const sign = (currency: string | null | undefined) => (currency ? (SIGNS[currency] ?? `${currency} `) : "$");
+const NAMES: Record<string, string> = { USD: "US dollars", CAD: "Canadian dollars", EUR: "euros", GBP: "British pounds", CNY: "Chinese yuan", JPY: "Japanese yen" };
+export const moneyName = (currency: string) => NAMES[currency] ?? currency;
+
 export function percent(value: number | null | undefined, digits = 1, plus = false): string {
   if (value == null) return DASH;
   const text = Math.abs(value) < 1000 ? signed(value.toFixed(digits)) : number(value, digits);
@@ -101,7 +107,9 @@ export const LINES: Record<Line, { label: string; kind: "money" | "percent" | "c
   return_on_equity: { label: "Return on equity", kind: "percent" },
 };
 
-export function lineValue(line: Line, value: number | null | undefined): string {
+/** With a currency, amounts of money carry its sign. */
+export function lineValue(line: Line, value: number | null | undefined, currency?: string | null): string {
   const { kind } = LINES[line];
-  return kind === "percent" ? percent(value) : kind === "each" ? number(value) : compact(value);
+  const before = currency && value != null ? sign(currency) : "";
+  return kind === "percent" ? percent(value) : kind === "each" ? (value != null && value < 0 ? MINUS : "") + before + number(value == null ? value : Math.abs(value)) : compact(value, kind === "money" ? before : "");
 }

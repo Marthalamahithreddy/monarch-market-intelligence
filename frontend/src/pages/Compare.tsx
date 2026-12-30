@@ -10,7 +10,7 @@ import { TogetherYears } from "../components/TogetherYears";
 import { AllYears, YearBars, yearsOf } from "../components/YearBars";
 import { YearTable } from "../components/YearTable";
 import { type Compared, type ComparedPast, type Line, request, SITE, useApi, type Year } from "../lib/api";
-import { compact, day, LINES, lineValue, money, number, percent } from "../lib/format";
+import { compact, day, LINES, lineValue, money, moneyName, number, percent } from "../lib/format";
 import { useWatchlist } from "../lib/watch";
 
 const MAX = 5;
@@ -48,13 +48,19 @@ const fromReport = (line: Line, best?: Row["best"]): Row => ({
   best,
   show: (c) => {
     const { [line]: value, sources } = latest(c);
-    const text = lineValue(line, value);
+    const text = lineValue(line, value, c.currency ?? "USD");
+    const dollars = c.in_dollars && value != null && LINES[line].kind === "money" ? compact(value * c.in_dollars, "$") : null;
+    const about = dollars && <small className="fine"> about {dollars}</small>;
     return sources[line] && value != null ? (
       <a href={sources[line]} target="_blank" rel="noreferrer">
         {text}
+        {about}
       </a>
     ) : (
-      text
+      <>
+        {text}
+        {about}
+      </>
     );
   },
 });
@@ -164,6 +170,7 @@ function measuresOf(companies: Compared[], colors: Record<string, string>, past?
 }
 
 function SideBySide({ companies, colors, past }: { companies: Compared[]; colors: Record<string, string>; past?: ComparedPast }) {
+  const foreign = companies.filter((c) => c.currency && c.currency !== "USD");
   return (
     <section>
       <h2>Side by side</h2>
@@ -210,7 +217,7 @@ function SideBySide({ companies, colors, past }: { companies: Compared[]; colors
       </div>
       <p className="fine">
         {companies.length > 1 && "A shaded figure is the best in its row. Rows without one, such as debt, have no simple better or worse. "}
-        Amounts from reports are in each company's reporting currency.
+        {foreign.map((c) => `${c.name} reports in ${moneyName(c.currency!)}.${c.in_dollars ? " Next to each amount is what it is about in US dollars, at the latest rate." : ""} `)}
       </p>
     </section>
   );
@@ -387,7 +394,7 @@ export function Compare() {
                 {good.map((c) => (
                   <div key={c.symbol}>
                     <h3>{c.name}</h3>
-                    <YearBars line={line} years={yearsOf(c, all)} />
+                    <YearBars line={line} years={yearsOf(c, all)} currency={c.currency ?? "USD"} />
                   </div>
                 ))}
               </div>

@@ -1,5 +1,5 @@
 import { hierarchy, treemap, treemapSquarify } from "d3-hierarchy";
-import { memo, type PointerEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { memo, type PointerEvent, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { percent } from "../lib/format";
 import { Segments } from "./Segments";
@@ -87,6 +87,31 @@ const Cells = memo(function Cells({
     </div>
   ));
 });
+
+const SHORTER: Record<string, string> = {
+  "Information Technology": "Tech",
+  "Communication Services": "Media",
+  "Consumer Discretionary": "Shopping",
+  "Consumer Staples": "Staples",
+  "Health Care": "Health",
+  "Real Estate": "Property",
+};
+
+/** A sector's name, or a shorter one where it does not fit. The smallest ones say it only when pointed at. */
+function Sector({ name, x, y, width, onClick }: { name: string; x: number; y: number; width: number; onClick: () => void }) {
+  const button = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    const b = button.current!;
+    for (const text of [name, SHORTER[name], ""]) {
+      if (text === undefined) continue;
+      b.textContent = text;
+      if (b.scrollWidth <= b.clientWidth) break;
+    }
+  });
+  return (
+    <button ref={button} type="button" className="map-sector" aria-label={name} title={name} style={{ left: x, top: y, width }} onClick={onClick} />
+  );
+}
 
 let opened = false; // the map unfolds once per visit, not each time you come back
 
@@ -227,15 +252,7 @@ export function MarketMap<R extends Company>({
           <Cells cells={cells} values={values} starts={shown.starts} matches={matches} />
         </div>
         {sectors.map((s) => (
-          <button
-            key={s.name}
-            type="button"
-            className="map-sector"
-            style={{ left: s.x, top: s.y, width: s.width }}
-            onClick={() => onSector(sector ? null : s.name)}
-          >
-            {s.name}
-          </button>
+          <Sector key={s.name} {...s} onClick={() => onSector(sector ? null : s.name)} />
         ))}
         <div className="tooltip" ref={tip} hidden={!hover} style={{ display: hover ? undefined : "none" }}>
           {hover && (

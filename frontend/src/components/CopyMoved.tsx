@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
 import { type Changes, type Financials, request, type SalesParts } from "../lib/api";
-import { compact, day } from "../lib/format";
+import { compact, day, moneyName, sign } from "../lib/format";
 import { movedText } from "../lib/moved";
 import { yearTo } from "./DebtDue";
 
-const say = { amount: (v: number, currency: string) => compact(v, currency === "USD" ? "$" : ""), day, year: yearTo };
+const say = { amount: (v: number, currency: string) => compact(v, sign(currency)), day, year: yearTo, money: moneyName };
 
 async function collect(symbol: string, name: string): Promise<string> {
   const at = `/company/${encodeURIComponent(symbol)}`;

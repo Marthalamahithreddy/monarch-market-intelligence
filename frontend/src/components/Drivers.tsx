@@ -1,3 +1,4 @@
+import { isThing } from "../lib/assets";
 import { type BigWeeks, type Driver, type Drivers as Data, useApi } from "../lib/api";
 import { number, percent } from "../lib/format";
 import { Failed, Loading } from "./Bits";
@@ -37,7 +38,7 @@ export function Drivers({ symbol }: { symbol: string }) {
   const market = data?.market;
   return (
     <section>
-      <h2 data-part="What moves it">What moves this stock <Help id="drivers" /></h2>
+      <h2 data-part="What moves it">{isThing(symbol) ? "What moves its price" : "What moves this stock"} <Help id="drivers" /></h2>
       {error ? (
         <Failed message={error} retry={reload} />
       ) : !data ? (

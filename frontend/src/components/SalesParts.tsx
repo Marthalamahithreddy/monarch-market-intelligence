@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { type SalesPart, type SalesParts as Data, SITE } from "../lib/api";
-import { compact, day, percent } from "../lib/format";
+import { compact, day, moneyName, percent, sign } from "../lib/format";
 import { Change, Loading } from "./Bits";
 import { Help } from "./Help";
 import { Segments } from "./Segments";
@@ -119,13 +119,13 @@ export function SalesParts({ data, error, currency }: { data?: Data; error?: str
             />
           )}
           <InShort rows={rows} now={report.now} before={report.before} />
-          <Table rows={rows} now={report.now} before={report.before} until={report.until} amount={(v) => compact(v, currency === "USD" ? "$" : "")} />
+          <Table rows={rows} now={report.now} before={report.before} until={report.until} amount={(v) => compact(v, sign(currency))} />
           <p className="fine">
             From the{" "}
             <a href={report.url} target="_blank" rel="noreferrer">
               annual report
             </a>
-            , which gives both years. The rows add up to all sales.{currency && currency !== "USD" && ` Amounts are in ${currency}.`}
+            , which gives both years. The rows add up to all sales.{currency && currency !== "USD" && ` Amounts are in ${moneyName(currency)}.`}
           </p>
         </>
       )}

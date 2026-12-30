@@ -54,7 +54,7 @@ function SameDay({ reason }: { reason: Reason }) {
 }
 
 export function Watchlist() {
-  const { data, events, eventsError, error, busy, change, reload } = useWatchlist();
+  const { data, events, eventsError, error, busy, change, reload, remove } = useWatchlist();
   const [problem, setProblem] = useState<string | null>(null);
   const [search, setSearch] = useSearchParams();
   useEffect(() => {
@@ -184,7 +184,7 @@ export function Watchlist() {
                         className="link quiet"
                         disabled={busy}
                         aria-label={`Remove ${s.symbol}`}
-                        onClick={async () => setProblem(await change(`/watchlist/${s.symbol}`, "DELETE"))}
+                        onClick={async () => setProblem(await remove(s.symbol))}
                       >
                         Remove
                       </button>

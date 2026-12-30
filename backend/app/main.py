@@ -700,6 +700,12 @@ def add_trade(trade: Trade):
     portfolio.add([portfolio.tidy(trade.model_dump())], trade.account)
 
 
+@app.post("/api/portfolio/trades/check")
+def check_trade(trade: Trade):
+    """The prices of that day, and whether the trade fits them. Nothing is saved."""
+    return portfolio.on_day(portfolio.tidy(trade.model_dump()))
+
+
 @app.delete("/api/portfolio/trades/{trade_id}", status_code=204)
 def delete_trade(trade_id: int):
     backup.before("deleting a trade")
@@ -1372,6 +1378,8 @@ def _compare_one(symbol: str) -> dict:
             "source": data["source"],
             "annual": data["annual"],
             "earlier": data["earlier"],
+            "currency": data["currency"],
+            "in_dollars": financials.in_dollars(data["currency"]),
             "error": None,
         }
     except Exception:

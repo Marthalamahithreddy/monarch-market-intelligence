@@ -9,7 +9,7 @@ export const COVERED = {
 };
 
 /** How the pages write an amount, a day and a business year. Handed over, so that this file needs nothing else. */
-type Say = { amount: (v: number, currency: string) => string; day: (d: string, style?: "month") => string; year: (until: string) => string };
+type Say = { amount: (v: number, currency: string) => string; day: (d: string, style?: "month") => string; year: (until: string) => string; money: (currency: string) => string };
 
 const FORM = { "10-K": "Annual", "10-Q": "Quarterly" };
 const quote = (s: string) => `"${s.replace(/[“”]/g, "'").trim()}"`;
@@ -34,7 +34,7 @@ function debt(of: DebtDue, said: NonNullable<SalesParts["report"]>["debt"], say:
     }
     out.push(`Source: ${table.url}`);
   }
-  if (of.currency !== "USD") out.push(`Amounts are in ${of.currency}.`);
+  if (of.currency !== "USD") out.push(`Amounts are in ${say.money(of.currency)}.`);
   return out;
 }
 

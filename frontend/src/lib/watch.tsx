@@ -1,6 +1,7 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { SITE, type Events, request, type Watchlist } from "./api";
 import { money, percent } from "./format";
+import { offerUndo } from "./undo";
 
 const EVERY = 5 * 60 * 1000;
 const NOTIFY = "mmi-notify";
@@ -19,6 +20,8 @@ type State = {
   change: (path: string, method: "POST" | "PUT" | "DELETE", body?: object) => Promise<string | null>;
   reload: () => Promise<void>;
   setNotify: (on: boolean) => Promise<string | null>;
+  /** Takes a stock off the list, and offers to put it back into the same groups. */
+  remove: (symbol: string) => Promise<string | null>;
 };
 const Context = createContext<State | null>(null);
 
@@ -127,6 +130,22 @@ export function WatchProvider({ children }: { children: ReactNode }) {
     [reload],
   );
 
+  const remove = useCallback<State["remove"]>(
+    async (symbol) => {
+      const groups = data?.groups.filter((g) => g.symbols.includes(symbol)) ?? [];
+      const problem = await change(`/watchlist/${symbol}`, "DELETE");
+      if (!problem) {
+        offerUndo(`${symbol} is off your watchlist`, async () => {
+          await request(`/watchlist/${symbol}`, { method: "PUT" });
+          for (const g of groups) await request(`/groups/${g.id}/${symbol}`, { method: "PUT" });
+          await reload();
+        });
+      }
+      return problem;
+    },
+    [data, change, reload],
+  );
+
   const setNotify = useCallback<State["setNotify"]>(async (on) => {
     if (on && (await Notification.requestPermission()) !== "granted") {
       return "Your browser is blocking notifications for this page. Allow them in its site settings, then try again.";
@@ -137,8 +156,8 @@ export function WatchProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ data, events, eventsError, error, busy, notify, canNotify, change, reload, setNotify }),
-    [data, events, eventsError, error, busy, notify, canNotify, change, reload, setNotify],
+    () => ({ data, events, eventsError, error, busy, notify, canNotify, change, reload, setNotify, remove }),
+    [data, events, eventsError, error, busy, notify, canNotify, change, reload, setNotify, remove],
   );
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }

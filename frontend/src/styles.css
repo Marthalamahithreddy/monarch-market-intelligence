@@ -1091,6 +1091,7 @@ time {
   max-width: 48rem;
 }
 p.fine {
+  overflow-wrap: anywhere; /* a folder's name can be wider than a phone */
   margin-top: var(--s3);
 }
 p.fine + .scroll {
@@ -2442,7 +2443,7 @@ details[open]::details-content {
 .preview .scroll {
   margin-top: var(--s3);
 }
-.trade-form .notice {
+.trade-form :is(.notice, .that-day) {
   grid-column: 1 / -1;
 }
 .your-reason {

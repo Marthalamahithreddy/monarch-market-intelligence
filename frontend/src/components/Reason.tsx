@@ -1,6 +1,6 @@
 import { type ReactNode, useState } from "react";
 import { type ConditionKind, type Note, request, useApi } from "../lib/api";
-import { compact, day, money, percent } from "../lib/format";
+import { day, money, percent } from "../lib/format";
 import { Failed } from "./Bits";
 
 type Unit = "percent" | "money" | "none";
@@ -17,7 +17,7 @@ const KINDS: Record<ConditionKind, { label: string; unit: Unit; start: number }>
 const MOST = 8;
 
 function latest(kind: ConditionKind, value: number): string {
-  if (kind === "free_cash_flow") return compact(value, "$");
+  if (kind === "free_cash_flow") return value < 0 ? "negative" : "positive";
   const change = kind === "debt" || kind === "revenue" || kind === "shares";
   return KINDS[kind].unit === "money" ? money(value) : percent(value, 1, change);
 }

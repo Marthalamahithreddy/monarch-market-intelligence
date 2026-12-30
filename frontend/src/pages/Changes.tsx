@@ -14,7 +14,7 @@ import {
   type Share,
   useApi,
 } from "../lib/api";
-import { day, LINES, lineValue, percent } from "../lib/format";
+import { day, LINES, lineValue, moneyName, percent } from "../lib/format";
 import { useWatchlist } from "../lib/watch";
 import { Help } from "../components/Help";
 import { Boasts, OwnFigures, SectionText } from "../components/ReportText";
@@ -38,6 +38,7 @@ function Section({ section, report }: { section: ChangedSection; report: Report 
 }
 
 function size(l: NumberChange): string {
+  if (l.unit === "percent" && l.now < 0 && l.before > 0) return "Turned negative";
   if (l.change == null) return "-";
   const text = percent(l.change, 1, true);
   return l.unit === "points" ? `${text.replace("%", "")} points` : text;
@@ -50,7 +51,7 @@ function Numbers({ numbers, form }: { numbers: NumbersData; form: keyof typeof F
       <h3 data-part="Numbers">The numbers</h3>
       <p className="fine">
         {period} to {day(numbers.period_end)}, against the {period.toLowerCase()} to {day(numbers.before_end)}. Large
-        changes are in bold.
+        changes are in bold.{numbers.currency && numbers.currency !== "USD" && ` Amounts are in ${moneyName(numbers.currency)}.`}
       </p>
       <div className="scroll" tabIndex={0} role="region" aria-label="Changes in the numbers">
         <table className="ledger narrow">
@@ -64,11 +65,11 @@ function Numbers({ numbers, form }: { numbers: NumbersData; form: keyof typeof F
           </thead>
           <tbody>
             {numbers.lines.map((l) => {
-              const now = lineValue(l.line, l.now);
+              const now = lineValue(l.line, l.now, numbers.currency);
               return (
                 <tr key={l.line}>
                   <th scope="row">{LINES[l.line].label}</th>
-                  <td>{lineValue(l.line, l.before)}</td>
+                  <td>{lineValue(l.line, l.before, numbers.currency)}</td>
                   <td>
                     {l.url ? (
                       <a href={l.url} target="_blank" rel="noreferrer">

@@ -52,7 +52,7 @@ export function PickTicker({ value, onChange }: { value: string; onChange: (symb
   }
   /** Leaving the box after typing a name takes the best match, unless a whole ticker was typed. */
   function leave() {
-    if (open && asked && current?.items.length && !current.items.some((c) => c.symbol === plain(asked))) {
+    if (open && asked && current?.items.length && !current.items[0].alike && !current.items.some((c) => c.symbol === plain(asked))) {
       onChange(current.items[0].symbol);
     }
     setOpen(false);
@@ -122,6 +122,7 @@ export function PickTicker({ value, onChange }: { value: string; onChange: (symb
       />
       {open && found && (
         <div className="hits" onMouseDown={(e) => e.preventDefault()}>
+          {items[0]?.alike && <p>Nothing called {found.for}. Did you mean:</p>}
           {items.length ? (
             <ul
               ref={list}

@@ -11,6 +11,7 @@ type Item = { key: string; company?: Company; page?: Page; action?: Action };
 const find = (text: string, signal?: AbortSignal) =>
   request<Company[]>(`/search?q=${encodeURIComponent(text)}`, { signal });
 const EXPLAINED = 3;
+const TICKER = /^([A-Z]{1,5}|[A-Z0-9]{1,8}[.-][A-Z]{1,4})$/;
 const SHORTCUT = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl K";
 
 export function Search({
@@ -95,8 +96,12 @@ export function Search({
       ...found.slice(exact),
     ];
   }
+  // Some tickers are in no list, such as those of other countries. Only what looks like one is offered.
+  const ticker = typed.toUpperCase();
+  const asTicker = found.for === typed && (!found.companies.length || found.companies[0].alike) && TICKER.test(ticker);
   const items: Item[] = [
     ...order(typed ? found.companies : lately),
+    ...(asTicker ? [{ key: ticker, company: { symbol: ticker, name: "Look for this ticker" } }] : []),
     ...explained.map((page) => ({ key: page.to, page: { ...page, kind: "Guide" } })),
   ];
 
@@ -119,12 +124,14 @@ export function Search({
       const [first] = order(await find(typed).catch(() => []));
       if (input.current?.value.trim() !== typed) return;
       if (first) return choose(first);
+      setOpen(true);
     }
-    const ticker = typed.toUpperCase();
-    if (/^[A-Z][A-Z0-9.-]{0,9}$/.test(ticker)) choose({ key: ticker, company: { symbol: ticker, name: "" } });
   }
 
-  const showing = open && items.length > 0;
+  /** The answer has arrived, and no company fits. */
+  const nothing = typed !== "" && found.for === typed && !found.companies.length;
+  const guesses = found.for === typed && !!found.companies[0]?.alike;
+  const showing = open && (items.length > 0 || nothing);
   return (
     <form
       className="search"
@@ -196,6 +203,8 @@ export function Search({
               </button>
             </p>
           )}
+          {guesses && <p>Nothing called {typed}. Did you mean:</p>}
+          {nothing && <p>No US company or fund is called {typed}. Try another part of its name.</p>}
           <ul role="listbox" id={id} aria-label={typed ? "Results" : "Opened lately"}>
             {items.map((item, i) => (
               <li

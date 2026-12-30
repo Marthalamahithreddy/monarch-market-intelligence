@@ -91,3 +91,27 @@ def test_similar_are_in_the_same_business_and_close_in_size(monkeypatch):
     assert names("D") == ["A", "B", "E", "C"]  # one other in its business is too few, so the sector
     assert names("F") == ["A", "D", "B", "E"]
     assert names("NONE") == []
+
+
+def test_compare_says_what_money_a_company_reports_in(monkeypatch):
+    from app import market
+
+    report = {"source": "sec", "annual": [], "earlier": [], "currency": "CAD"}
+    monkeypatch.setattr(financials, "financials", lambda s: report)
+    monkeypatch.setattr(market, "profile", lambda s: {"symbol": s, "name": s, "currency": "USD"})
+    rate = pd.DataFrame({"Close": [0.72, 0.73]}, index=pd.bdate_range("2026-12-28", periods=2))
+    monkeypatch.setattr(market, "daily", lambda *_: rate)
+    found = main._compare_one("ENB")
+    assert (found["currency"], found["in_dollars"]) == ("CAD", 0.73)
+    report["currency"] = "USD"
+    assert main._compare_one("XOM")["in_dollars"] is None
+
+
+def test_no_exchange_rate_hides_only_the_dollars(monkeypatch):
+    from app import market
+
+    def none(*_):
+        raise market.DataUnavailable("No price history found.")
+
+    monkeypatch.setattr(market, "daily", none)
+    assert financials.in_dollars("NOK") is None

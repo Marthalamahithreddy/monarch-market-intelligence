@@ -1,11 +1,12 @@
 import { type FormEvent, type ReactNode, useState } from "react";
 import { Link } from "react-router-dom";
 import { type Account, type Portfolio, request } from "../lib/api";
-import { called, OTHERS } from "../lib/assets";
+import { called, isShare, OTHERS } from "../lib/assets";
 import { day } from "../lib/format";
 import { Failed } from "./Bits";
 import { Help } from "./Help";
 import { count, dollars, Gain } from "./Owned";
+import { PickTicker } from "./PickTicker";
 
 export const TODAY = () => new Date().toLocaleDateString("en-CA");
 const people = (accounts: Account[]) => [...new Set(accounts.map((a) => a.owner).filter(Boolean))].sort();
@@ -333,12 +334,14 @@ function What({ of }: { of: string[] }) {
 }
 
 /** A stock or fund by its ticker, or Bitcoin, Ether or gold by its name. */
+/** A stock or fund by name or ticker, or one of the things that have a price and no ticker. */
 export function Ticker({ value, onChange }: { value: string; onChange: (symbol: string) => void }) {
+  const what = isShare(value) ? "" : value;
   return (
     <>
       <label>
         What
-        <select value={value} onChange={(e) => onChange(e.target.value)}>
+        <select value={what} onChange={(e) => onChange(e.target.value)}>
           <option value="">Stock or fund</option>
           {Object.entries(OTHERS).map(([symbol, o]) => (
             <option key={symbol} value={symbol}>
@@ -347,12 +350,7 @@ export function Ticker({ value, onChange }: { value: string; onChange: (symbol: 
           ))}
         </select>
       </label>
-      {!value && (
-        <label>
-          Ticker
-          <input name="symbol" required pattern="[A-Za-z][A-Za-z0-9.\-]{0,9}" autoComplete="off" spellCheck={false} />
-        </label>
-      )}
+      {!what && <PickTicker value={value} onChange={onChange} />}
     </>
   );
 }

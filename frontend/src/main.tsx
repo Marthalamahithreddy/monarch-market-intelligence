@@ -5,10 +5,12 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter, HashRouter, Link, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { Loading } from "./components/Bits";
 import { TopLine } from "./components/Clocks";
+import { UndoToast } from "./components/UndoToast";
 import { NewVersion } from "./components/NewVersion";
 import { SetupNote } from "./components/SetupNote";
 import { Keys } from "./components/Keys";
 import { Sidebar } from "./components/Sidebar";
+import { useScroll } from "./lib/scroll";
 import { WatchProvider } from "./lib/watch";
 import { useTheme } from "./theme/theme";
 import { Market } from "./pages/Market";
@@ -83,10 +85,7 @@ function App() {
     // Only when the app is opened. After that, Market means the market page.
     if (!site && pathname === "/" && start !== "/" && firstOpen()) navigate(start, { replace: true });
   }, []);
-  useEffect(() => {
-    // Braces matter: newer browsers return a promise here, which React would call as a cleanup.
-    window.scrollTo(0, 0);
-  }, [pathname]);
+  useScroll();
   return (
     <>
       <a
@@ -157,6 +156,7 @@ function App() {
             {!site && <Link to="/status">Data status</Link>}
             {!site && <a href="https://www.tradingview.com/">Charts by TradingView</a>}
           </footer>
+          {!site && <UndoToast />}
         </div>
       </div>
     </>

@@ -471,12 +471,12 @@ def number_changes(rows: list[dict]) -> dict | None:
     return {"period_end": now["period_end"], "before_end": before["period_end"], "lines": lines}
 
 
-def _add_numbers(report: dict, rows: list[dict]) -> None:
+def _add_numbers(report: dict, rows: list[dict], currency: str | None = None) -> None:
     """The SEC publishes figures as data shortly after a report. Until then, show none rather than old ones."""
     found = number_changes(rows)
     end = report["now"]["period_end"]
     same = found and end and abs((date.fromisoformat(found["period_end"]) - date.fromisoformat(end)).days) <= 7
-    report["numbers"] = found if same else None
+    report["numbers"] = {**found, "currency": currency or "USD"} if same else None
 
 
 @ttl_cache(3600)
@@ -510,5 +510,5 @@ def changes(symbol: str) -> dict:
         log.warning("No figures for %s", symbol, exc_info=True)
         figures = {"annual": [], "quarters": []}  # the text is still worth reading
     for r in reports:
-        _add_numbers(r, figures["annual" if r["now"]["form"] == "10-K" else "quarters"])
+        _add_numbers(r, figures["annual" if r["now"]["form"] == "10-K" else "quarters"], figures.get("currency"))
     return {"symbol": symbol, "reports": reports}

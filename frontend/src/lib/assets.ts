@@ -11,3 +11,5 @@ const other = (symbol: string) => (symbol in OTHERS ? OTHERS[symbol as keyof typ
 export const called = (symbol: string) => other(symbol)?.name ?? symbol;
 export const unit = (symbol: string) => other(symbol)?.unit ?? "Shares";
 export const isShare = (symbol: string) => !other(symbol);
+/** A coin, a currency, a raw material or an index. It has a price, but files no reports and has no owners' accounts. */
+export const isThing = (symbol: string) => /(-USD|=[FX])$|^\^/.test(symbol);

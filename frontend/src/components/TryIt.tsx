@@ -1,6 +1,6 @@
 import { type CSSProperties, type PointerEvent, useMemo, useState } from "react";
 import { type Dollar, type Past, type Spread, useApi } from "../lib/api";
-import { compact, day, percent } from "../lib/format";
+import { compact, day, percent, sign } from "../lib/format";
 import { Failed } from "./Bits";
 import { Help } from "./Help";
 import { Segments } from "./Segments";
@@ -321,7 +321,7 @@ function Pennies({ symbol, currency }: { symbol: string; currency: string | null
         </>
       )}
       <p className="fine">
-        Year to {day(year, "month")}, with sales of {compact(sales, currency === "USD" ? "$" : "")}. From its yearly accounts, rounded to whole cents. What counts as making or running
+        Year to {day(year, "month")}, with sales of {compact(sales, sign(currency))}. From its yearly accounts, rounded to whole cents. What counts as making or running
         differs a little between companies.
       </p>
     </>

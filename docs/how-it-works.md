@@ -103,6 +103,8 @@ Of 58 companies whose reports I had, 55 have a split that adds up. Of the other 
 - **This year's table beside last year's.** The report before gave four of the same years. A year is pointed out if it moved by a quarter or more, and by at least a tenth of what is due in the five years.
 - **The table never says why,** so `loans.py` looks in the debt footnote. A sentence counts only if it says that something was done, since the last report, about a loan due in that year, and if that fits the way the amount moved. "May be redeemed in 2027" explains nothing. Without such a sentence, the page says that MMI found none.
 - **Banks and insurers** hold cash for their customers, so theirs is not compared.
+- **Without a date, the page still says something.** If nothing tells how much is due soon, it shows the debt in one figure and says when leases are part of it, or else everything the company owes. It never calls that debt. For a lender it shows how much of its own money stands behind it.
+- **Convertible notes** due within a year count, if the company names no other debt that MMI can date. The page says that other debt may be missing.
 
 On 30 companies that were in no earlier check, 22 had both tables and 18 years moved a lot. For 10 of the 18, the footnote had a fitting sentence, and I read each one. The first version gave two that did not fit. Enbridge's debt due in 2027 nearly doubled, and its footnote says why: credit lines for one year were extended to July 2027.
 

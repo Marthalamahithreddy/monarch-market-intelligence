@@ -88,7 +88,7 @@ function usePlan(done: () => void) {
 
 /** One line for the same amount again and again, which becomes a list of purchases to look through. */
 export function AddRegular({ done, accounts, into, setInto }: { done: () => void } & Into) {
-  const [what, setWhat] = useState(""); // empty for a stock or fund
+  const [what, setWhat] = useState(""); // the ticker
   const [round, setRound] = useState(0); // a new one empties the form
   const plan = usePlan(() => {
     setWhat("");
@@ -109,7 +109,7 @@ export function AddRegular({ done, accounts, into, setInto }: { done: () => void
           e.preventDefault();
           const f = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>;
           plan.look({
-            symbol: what || f.symbol.trim(),
+            symbol: what.trim(),
             amount: Number(f.amount),
             every: f.every as Every,
             since: f.since,
@@ -119,7 +119,13 @@ export function AddRegular({ done, accounts, into, setInto }: { done: () => void
         }}
       >
         <fieldset disabled={plan.busy}>
-          <Ticker value={what} onChange={setWhat} />
+          <Ticker
+            value={what}
+            onChange={(symbol) => {
+              setWhat(symbol);
+              plan.forget();
+            }}
+          />
           <label>
             Amount each time, $
             <input name="amount" type="number" required min="1" step="any" placeholder="200" />

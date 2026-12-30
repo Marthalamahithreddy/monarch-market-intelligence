@@ -1,5 +1,6 @@
 """Which companies there are, and their prices and quotes."""
 
+import difflib
 import io
 import json
 import logging
@@ -812,9 +813,76 @@ def _letters(name: str) -> str:
     return " ".join(re.sub(r"[^\w]+", " ", re.sub(r"['\u2019.]", "", name)).split())
 
 
+# What people call a company, and its name in the list. Coins are not in the list at all.
+EVERYDAY = {
+    "google": ("GOOGL", "GOOG"), "youtube": ("GOOGL",), "facebook": ("META",), "instagram": ("META",),
+    "whatsapp": ("META",), "coke": ("KO",), "gold": ("GLD", "IAU"), "silver": ("SLV",),
+    "bitcoin": ("BTC-USD", "IBIT"), "ethereum": ("ETH-USD",), "oil": ("USO",), "p&g": ("PG",), "j&j": ("JNJ",),
+    "instacart": ("CART",), "square": ("XYZ",), "snapchat": ("SNAP",), "iphone": ("AAPL",), "berkshire": ("BRK-B",),
+    "nasdaq 100": ("QQQ",), "s&p 500": ("VOO", "SPY"),
+}  # fmt: skip
+COINS = {"BTC-USD": "Bitcoin", "ETH-USD": "Ethereum"}
+ENDINGS = r"\b(com|inc|corp|corporation|company|co|ltd|plc|the|class|common|stock|etf|fund|trust|holdings?|group)\b"
+
+
+@ttl_cache(24 * 3600)
+def _words() -> dict[str, list[int]]:
+    """Every word of a name, and every name without its spaces, with the rows that have it."""
+    out: dict[str, list[int]] = {}
+    for i, name in enumerate(tickers()["name"]):
+        words = re.sub(ENDINGS, " ", _letters(name.lower().replace(".com", " "))).split()
+        for word in {*words, "".join(words[:2]), "".join(words)}:
+            if len(word) >= 4:
+                out.setdefault(word, []).append(i)
+    return out
+
+
+def _alike(text: str) -> list[int]:
+    """Rows with a name that is one or two wrong letters away: microsft, enbrige."""
+    typed = "".join(_letters(text).split())
+    if len(typed) < 5:
+        return []  # almost any short word is close to another
+    near = [w for w in _words() if abs(len(w) - len(typed)) <= 2 and (w[0] == typed[0] or w[1] == typed[1])]
+    best = difflib.get_close_matches(typed, near, n=6, cutoff=0.8)
+    like = [difflib.SequenceMatcher(None, w, typed).ratio() for w in best]
+    return [i for w, r in zip(best, like, strict=True) if r > like[0] - 0.05 for i in _words()[w]]
+
+
+def _together(name: str) -> str:
+    """Without spaces, and without the "and" that some names write as a sign."""
+    return re.sub(r"\band\b| ", "", _letters(name))
+
+
+def _named(symbols: tuple[str, ...]) -> list[dict]:
+    df = tickers()
+    names = dict(zip(df["symbol"], df["name"], strict=True)) | COINS
+    return [{"symbol": s, "name": names[s]} for s in symbols if s in names]
+
+
 def search(text: str, limit: int = 8) -> list[dict]:
-    """Exact ticker first, then ticker prefix, then name; bigger companies first within each."""
+    """What people call a company first, then what its ticker and name say. If nothing fits, names spelled alike.
+
+    Those have `alike`, because they are only a guess.
+    """
     text = text.strip().lower()
+    known = next((v for k, v in EVERYDAY.items() if text == k or len(text) >= 4 and k.startswith(text)), ())
+    if text.upper() in COINS:
+        known = (text.upper(),)
+    first, found = _named(known), _matching(text, limit)
+    if found and found[0]["symbol"].lower() == text:  # GOLD is a ticker too
+        first, found = [found[0], *first], found[1:]
+    seen = {f["symbol"] for f in first}
+    out = first + [f for f in found if f["symbol"] not in seen]
+    if out or not (rows := _alike(text)):
+        return out[:limit]
+    df = tickers()
+    df = df[df.index.isin(rows)]
+    df = df.assign(size=df["symbol"].map(_sizes()).fillna(0)).sort_values(["size", "fund"], ascending=[False, True])
+    return [r | {"alike": True} for r in df.head(min(limit, 5))[["symbol", "name"]].to_dict("records")]
+
+
+def _matching(text: str, limit: int) -> list[dict]:
+    """Exact ticker first, then ticker prefix, then name; bigger companies first within each."""
     if not text:
         return []
     if re.fullmatch(r"[a-z]+\.[a-z]", text):  # BRK.B
@@ -831,6 +899,9 @@ def search(text: str, limit: int = 8) -> list[dict]:
     plain = _letters(text)
     if len(plain) >= 3 and (rank == 9).all():  # coca cola, for Coca-Cola, and mcdonalds, for McDonald's
         rank[name.map(_letters).str.contains(plain, regex=False)] = 3
+    together = _together(plain)
+    if len(together) >= 4 and (" " in plain or (rank == 9).all()):  # jp morgan, for JPMorgan
+        rank[(rank > 2) & name.map(_together).str.startswith(together)] = 2
     found = df.assign(rank=rank)[rank < 9]
     caps = _sizes()
     # Known funds come after every company with a value, and before everything else.

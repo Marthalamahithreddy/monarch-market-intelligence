@@ -33,7 +33,28 @@ INVESTED = (
     "DebtSecuritiesAvailableForSaleExcludingAccruedInterestCurrent",
     "OtherShortTermInvestments",
 )
-GROUPS = (ALL_LONG, LONG_LATER, LONG_DUE, ALL_DUE, SHORT, CASH, CASH_ALL, ASIDE, ASIDE_LONG, CASH_AND_MORE, INVESTED)
+# Teladoc has nothing but convertible notes, and gives them under no other name.
+CONVERTIBLE_DUE = ("ConvertibleDebtCurrent", "ConvertibleNotesPayableCurrent")
+CONVERTIBLE_LATER = ("ConvertibleDebtNoncurrent", "ConvertibleLongTermNotesPayable")
+# All of the debt in one figure, without a word on when it is due. The first one has some leases in it.
+WITH_LEASES = "LongTermDebtAndCapitalLeaseObligationsIncludingCurrentMaturities"
+IN_ONE = (WITH_LEASES, "DebtLongtermAndShorttermCombinedAmount", "LongTermDebt")
+OWED = ("Liabilities",)
+REST = (CONVERTIBLE_DUE, CONVERTIBLE_LATER, IN_ONE, OWED, ("StockholdersEquity",))
+GROUPS = (
+    ALL_LONG,
+    LONG_LATER,
+    LONG_DUE,
+    ALL_DUE,
+    SHORT,
+    CASH,
+    CASH_ALL,
+    ASIDE,
+    ASIDE_LONG,
+    CASH_AND_MORE,
+    INVESTED,
+    *REST,
+)
 WANTED = {"Assets", LATER, *BY_YEAR, *(tag for group in GROUPS for tag in group)}
 
 SAME = 0.03  # two figures this close are the same debt under two names
@@ -191,19 +212,77 @@ def _covered(due: float, cash: float | None, spare: float | None) -> str | None:
     return "year" if due <= cash + spare else "neither"
 
 
+def _source(day: dict, end: date, cik: int) -> dict:
+    newest = max(day.values(), key=_rank)
+    return {"date": end.isoformat(), "url": filing_url(cik, newest.accession)}
+
+
+def _money(day: dict) -> str:
+    return getattr(next(iter(day.values())), "unit", None) or "USD"
+
+
+def _newest(days: dict) -> date | None:
+    return max((d for d, found in days.items() if "Assets" in found), default=None)
+
+
 def debt_due(facts, cik: int, year_end: date, spare: float | None, sic: str | int | None = None) -> dict | None:
     """What is due within a year next to the cash, and all of it by year. `spare` is the last year's free cash flow."""
     days = _balances(facts)
+    return _told(days, cik, year_end, spare, sic) or _convertible(days, cik, spare, sic)
+
+
+def _convertible(days: dict, cik: int, spare: float | None, sic: str | int | None) -> dict | None:
+    """Convertible notes that are due within a year, at a company that names no other debt."""
+    end = _newest(days)
+    day = days.get(end, {})
+    due, lender = _first(day, CONVERTIBLE_DUE), _lends(sic)
+    if not due:
+        return None
+    cash = _cash(day)
+    now = {"due": due, "cash": cash, "quarterly": not _rank(day["Assets"])[0], **_source(day, end, cik), "newer": None}
+    now["covered"] = None if lender else _covered(due, cash, spare)
+    return {"now": now, "by_year": None, "spare": spare, "lender": lender, "currency": _money(day), "notes": True}
+
+
+def otherwise(facts, cik: int, sic: str | int | None = None) -> dict | None:
+    """What a company does give when nothing says what is due: its debt in one figure, or else all that it owes."""
+    days = _balances(facts)
+    end = _newest(days)
+    if not end:
+        return None
+    # A year-end figure is worth more than none: GM gives all of its debt only once a year.
+    for at in sorted((d for d in days if d <= end and (end - d).days < 370), reverse=True):
+        later = _first(days[at], CONVERTIBLE_LATER)
+        if debt := _first(days[at], IN_ONE) or later:
+            break
+    else:
+        at, debt, later = end, None, None
+    day = days[at]
+    kind = None if not debt else "convertible" if debt == later else "leases" if WITH_LEASES in day else "all"
+    owed, equity, assets = (_first(day, tags) for tags in (OWED, ("StockholdersEquity",), ("Assets",)))
+    if owed is None and assets is not None and equity is not None:
+        owed = assets - equity
+    if not debt and not owed:
+        return None
+    return {
+        **_source(day, at, cik),
+        "debt": debt,
+        "kind": kind,
+        "owed": owed,
+        "cash": _cash(day),
+        "own_pct": 100 * equity / assets if equity and assets else None,
+        "lender": _lends(sic),
+        "currency": _money(day),
+    }
+
+
+def _told(days: dict, cik: int, year_end: date, spare: float | None, sic: str | int | None) -> dict | None:
     annual = days.get(year_end)
     if not annual:
         return None
 
-    def source(day: dict, end: date) -> dict:
-        newest = max(day.values(), key=_rank)
-        return {"date": end.isoformat(), "url": filing_url(cik, newest.accession)}
-
     def of_table(day: dict, end: date) -> dict:
-        return source({t: f for t, f in day.items() if t in (*BY_YEAR, LATER)}, end)
+        return _source({t: f for t, f in day.items() if t in (*BY_YEAR, LATER)}, end, cik)
 
     table = by_year(annual, year_end)
     before = table and _year_before(table, days, year_end)
@@ -223,7 +302,7 @@ def debt_due(facts, cik: int, year_end: date, spare: float | None, sic: str | in
     if not table and (due is None or not due and not _long_term(annual, None)):
         return None  # nothing can be told, or there is no debt
     cash = _cash(days[end])
-    now = {"due": due, "cash": cash, "quarterly": end != year_end, **source(days[end], end)}
+    now = {"due": due, "cash": cash, "quarterly": end != year_end, **_source(days[end], end, cik)}
     now["newer"] = last.isoformat() if last > end else None  # a report that does not give this figure
     now["covered"] = None if lender or due is None else _covered(due, cash, spare)
     return {
@@ -232,5 +311,6 @@ def debt_due(facts, cik: int, year_end: date, spare: float | None, sic: str | in
         and {**table, **of_table(annual, year_end), "before": before and of_table(days[before], before)},
         "spare": spare,
         "lender": lender,
-        "currency": getattr(next(iter(annual.values())), "unit", None) or "USD",
+        "currency": _money(annual),
+        "notes": False,
     }

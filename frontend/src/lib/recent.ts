@@ -1,6 +1,7 @@
 import { readPlain } from "./plain";
 
-export type Company = { symbol: string; name: string };
+/** `alike`: only a guess, because the name is spelled alike. */
+export type Company = { symbol: string; name: string; alike?: boolean };
 const KEY = "mmi-recent";
 const MOST = 5;
 

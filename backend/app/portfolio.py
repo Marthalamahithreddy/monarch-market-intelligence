@@ -416,6 +416,21 @@ def _odd(t: dict, history: dict) -> str | None:
     return f"The market price was ${low * back:,.2f} to ${high * back:,.2f} that day."
 
 
+def on_day(trade: dict) -> dict:
+    """What the market paid that day, in the shares of that day, and `why` a trade looks wrong. Nothing is saved."""
+    history = _history(trade["symbol"], date.fromisoformat(trade["day"]))
+    day, index = pd.Timestamp(trade["day"]), history["close"].index
+    if not len(index) or not index[0] <= day <= index[-1]:
+        return {"day": None, "why": None}
+    factor = split_factor(history["splits"], day.date())
+    at = index[index <= day][-1]
+    prices = {k: float(history[k][at]) * factor for k in ("low", "high", "close")}
+    why = _odd(trade, history)
+    if at != day and (far := _odd({**trade, "day": at.date().isoformat()}, history)):
+        why = f"{why} {far.replace('that day', f'on {_plain(at.date())}')}"
+    return {"day": at.date().isoformat(), "closed": at != day, "why": why, **prices}
+
+
 def _coins(trades: list[dict]) -> None:
     """Some files call Bitcoin BTC, like the fund of that name. The price of the day tells which it is."""
     for t in (t for t in trades if t["symbol"] in COINS):

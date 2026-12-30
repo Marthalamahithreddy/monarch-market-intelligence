@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 LIB = (Path(__file__).parents[2] / "frontend/src/lib/moved.ts").as_uri()
-SAY = "{amount: (v, c) => `${c} ${v}`, day: (d) => d, year: (d) => `Year to ${d}`}"
+SAY = "{amount: (v, c) => `${c} ${v}`, day: (d) => d, year: (d) => `Year to ${d}`, money: (c) => c}"
 
 
 def copied(changes: dict, financials: dict | None = None, parts: dict | None = None, name: str = "Acme Corp") -> str:

@@ -171,6 +171,7 @@ export type Dividends = {
     share: number | null;
     paid: number;
     of: number;
+    currency?: string;
     years: number;
     period_end: string;
     url: string | null;
@@ -217,6 +218,24 @@ export type Financials = {
   filings: { form: string; filed: string; events: string[]; url: string }[];
   /** Null without debt or without figures for it. The website's figures saved before v2.4 lack it. */
   debt_due?: DebtDue | null;
+  /** What it does give when nothing says what is due. The website's saved figures lack it. */
+  debt_known?: DebtKnown | null;
+  /** Of its reports. The website's saved figures lack it. */
+  currency?: string | null;
+};
+export type DebtKnown = {
+  date: string;
+  url: string;
+  /** All of its debt, or null if it names none */
+  debt: number | null;
+  kind: "convertible" | "leases" | "all" | null;
+  /** Everything it owes, also unpaid bills */
+  owed: number | null;
+  cash: number | null;
+  /** The part of all it has that belongs to its owners, in percent */
+  own_pct: number | null;
+  lender: boolean;
+  currency: string;
 };
 /** How the newest annual report splits its sales. */
 export type SalesParts = {
@@ -275,6 +294,8 @@ export type DebtDue = {
   /** A bank, a broker or an insurer */
   lender: boolean;
   currency: string;
+  /** What is due are convertible notes, and nothing says when the rest is. */
+  notes?: boolean;
 };
 export type Intraday = {
   /** Seconds since 1970, at the end of each step. */
@@ -626,6 +647,8 @@ export type Compared = Partial<Profile> & {
   annual: Year[];
   earlier?: Year[];
   source?: "sec" | "yahoo";
+  /** What one unit of its reporting currency is worth. Null for US dollars. */
+  in_dollars?: number | null;
   error: string | null;
 };
 type OverTime = { since: string; lines: Dated[]; results: Record<string, Grown> };
@@ -773,7 +796,7 @@ export type NumberChange = {
   notable: boolean;
   url: string | null;
 };
-export type Numbers = { period_end: string; before_end: string; lines: NumberChange[] };
+export type Numbers = { period_end: string; before_end: string; lines: NumberChange[]; currency?: string };
 /** One big customer's share of all sales, or that of a few together. The name is there only if the report gives it. */
 export type Share = { percent: number; name: string | null; group: boolean };
 export type Customers = {

@@ -1,4 +1,4 @@
-import { type CSSProperties, useEffect, useState } from "react";
+import { type ChangeEvent, type CSSProperties, useEffect, useState } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { type Into, ManageAccounts, Parts, PickAccount, ShowAccounts, Ticker, TODAY } from "../components/Accounts";
 import { Failed } from "../components/Bits";
@@ -14,7 +14,7 @@ import { RealSwitch, TakenOff, useReal } from "../components/Inflation";
 import { LastDay } from "../components/LastDay";
 import { Leaving } from "../components/Leaving";
 import { NewMoney } from "../components/NewMoney";
-import { Curve, dollars, Gain, Holdings, Spread, Trades } from "../components/Owned";
+import { count, Curve, dollars, Gain, Holdings, Spread, Trades } from "../components/Owned";
 import { ReallyOwned } from "../components/ReallyOwned";
 import { Reason } from "../components/Reason";
 import { MatchBroker } from "../components/MatchBroker";
@@ -26,10 +26,12 @@ import { Sold } from "../components/Sold";
 import { NotYet, StartHere } from "../components/StartHere";
 import { Waiting } from "../components/Skeleton";
 import { warning, Whole } from "../components/Whole";
-import { type Against, type Holding, type Portfolio as Data, type Regular, request, useApi } from "../lib/api";
-import { called, unit } from "../lib/assets";
-import { day, percent, weekday } from "../lib/format";
+import { type Against, type Holding, type Portfolio as Data, type Regular, request, type Trade, useApi } from "../lib/api";
+import { called, isShare, unit } from "../lib/assets";
+import { day, money, percent, weekday } from "../lib/format";
 import { hideAmounts, hideIn, useHidden } from "../lib/hide";
+import { useSettled } from "../lib/typing";
+import { offerUndo } from "../lib/undo";
 import { Icon } from "../components/Icons";
 import { Year } from "./Year";
 
@@ -127,69 +129,137 @@ function Summary({
   );
 }
 
+type Checked = { day: string | null; why: string | null; closed?: boolean; low?: number; high?: number; close?: number };
+const NOTHING = { symbol: "", day: "", shares: "", price: "", fee: "" };
+
 function AddTrade({ done, accounts, into, setInto }: { done: () => void } & Into) {
+  const [side, setSide] = useState<"buy" | "sell">("buy");
+  const [f, setFields] = useState(NOTHING);
   const [problem, setProblem] = useState<string | null>(null);
+  const [saved, setSaved] = useState<string | null>(null);
+  /** What looks wrong about the trade, once the user has pressed the button. */
+  const [doubt, setDoubt] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [what, setWhat] = useState(""); // empty for a stock or fund
+  const symbol = f.symbol.trim().toUpperCase().replace(".", "-");
+  const change = (to: Partial<typeof NOTHING>) => {
+    setFields((old) => ({ ...old, ...to }));
+    setProblem(null);
+    setSaved(null);
+    setDoubt(null);
+  };
+  const trade = (price: number) => ({ symbol, day: f.day, side, shares: Number(f.shares) || 1, price, fee: Number(f.fee || 0), account: into });
+  const check = (price: number) => request<Checked>("/portfolio/trades/check", { method: "POST", body: JSON.stringify(trade(price)) });
+
+  // The prices of that day, as soon as it is known what and when.
+  const [asked] = useSettled(symbol && f.day >= "1980" && f.day <= TODAY() ? `${symbol} ${f.day}` : "");
+  const [that, setThat] = useState<{ asked: string; prices: Checked } | null>(null);
+  useEffect(() => {
+    if (!asked) return;
+    let current = true;
+    check(1)
+      .then((prices) => current && setThat({ asked, prices }))
+      .catch(() => {}); // the form still works without them
+    return () => {
+      current = false;
+    };
+  }, [asked]);
+  const prices = that?.asked === `${symbol} ${f.day}` && that.prices.day ? that.prices : null;
+
+  async function save(sure: boolean) {
+    setBusy(true);
+    setProblem(null);
+    try {
+      if (!sure) {
+        const { why } = await check(Number(f.price)).catch(() => ({ why: null }));
+        if (why) return setDoubt(why);
+      }
+      await request("/portfolio/trades", { method: "POST", body: JSON.stringify(trade(Number(f.price))) });
+      const amount = isShare(symbol) ? `${count(Number(f.shares))} ${Number(f.shares) === 1 ? "share" : "shares"} of ${symbol}` : `${count(Number(f.shares))} of ${called(symbol)}`;
+      setDoubt(null);
+      setFields(NOTHING);
+      setSaved(`Saved: ${side === "buy" ? "bought" : "sold"} ${amount} at ${money(Number(f.price))} on ${day(f.day)}.`);
+      done();
+    } catch (error) {
+      setDoubt(null);
+      setProblem((error as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  const field = (name: keyof typeof NOTHING) => ({ value: f[name], onChange: (e: ChangeEvent<HTMLInputElement>) => change({ [name]: e.target.value }) });
   return (
     <form
       className="filters trade-form"
-      onSubmit={async (e) => {
+      onSubmit={(e) => {
         e.preventDefault();
-        const form = e.currentTarget;
-        const f = Object.fromEntries(new FormData(form)) as Record<string, string>;
-        setBusy(true);
-        try {
-          await request("/portfolio/trades", {
-            method: "POST",
-            body: JSON.stringify({
-              ...f,
-              symbol: what || f.symbol.trim(),
-              shares: Number(f.shares),
-              price: Number(f.price),
-              fee: Number(f.fee || 0),
-              account: into,
-            }),
-          });
-          setProblem(null);
-          form.reset();
-          done();
-        } catch (error) {
-          setProblem((error as Error).message);
-        } finally {
-          setBusy(false);
-        }
+        save(false);
       }}
     >
       <label>
         Bought or sold
-        <select name="side">
+        <select
+          value={side}
+          onChange={(e) => {
+            setSide(e.target.value as typeof side);
+            change({});
+          }}
+        >
           <option value="buy">Bought</option>
           <option value="sell">Sold</option>
         </select>
       </label>
-      <Ticker value={what} onChange={setWhat} />
+      <Ticker value={f.symbol} onChange={(symbol) => change({ symbol })} />
       <label>
         Date
-        <input name="day" type="date" required max={TODAY()} />
+        <input type="date" required max={TODAY()} {...field("day")} />
       </label>
       <label>
-        {unit(what)}
-        <input name="shares" type="number" required min="0" step="any" />
+        {unit(symbol)}
+        <input type="number" required min="0" step="any" {...field("shares")} />
       </label>
       <label>
-        {what === "GC=F" ? "Price per ounce, $" : what ? "Price of a whole one, $" : "Price per share, $"}
-        <input name="price" type="number" required min="0" step="any" />
+        {symbol === "GC=F" ? "Price per ounce, $" : isShare(symbol) ? "Price per share, $" : "Price of a whole one, $"}
+        <input type="number" required min="0" step="any" {...field("price")} />
       </label>
       <label>
         Fee, $
-        <input name="fee" type="number" min="0" step="any" placeholder="0" />
+        <input type="number" min="0" step="any" placeholder="0" {...field("fee")} />
       </label>
       {accounts.length > 1 && <PickAccount accounts={accounts} value={into} onChange={setInto} />}
-      <button className="primary" disabled={busy}>
-        Add trade
-      </button>
+      {prices && !doubt && (
+        <p className="fine that-day">
+          {prices.closed ? `The market was closed that day. On ${day(prices.day!)}, the last day before it,` : "That day"} it cost {money(prices.low)} to{" "}
+          {money(prices.high)} and closed at {money(prices.close)}.{" "}
+          <button type="button" className="link" onClick={() => change({ price: String(Number(prices.close!.toFixed(2))) })}>
+            Use the closing price
+          </button>
+        </p>
+      )}
+      {doubt ? (
+        <div className="notice" role="alert">
+          <p>
+            <strong>{doubt}</strong> Is the trade right?
+          </p>
+          <p className="actions">
+            <button type="button" disabled={busy} onClick={() => save(true)}>
+              Yes, save it
+            </button>
+            <button type="button" className="link" onClick={() => setDoubt(null)}>
+              No, let me change it
+            </button>
+          </p>
+        </div>
+      ) : (
+        <button className="primary" disabled={busy}>
+          Add trade
+        </button>
+      )}
       {problem && <Failed message={problem} />}
+      {saved && (
+        <p className="notice" role="status">
+          {saved}
+        </p>
+      )}
     </form>
   );
 }
@@ -257,9 +327,18 @@ export function Portfolio() {
       await request(path, { method: "DELETE" });
       setProblem(null);
       reload();
+      return true;
     } catch (e) {
       setProblem((e as Error).message);
+      return false;
     }
+  }
+  async function removeTrade({ id, ...t }: Trade) {
+    if (!(await remove(`/portfolio/trades/${id}`))) return;
+    offerUndo(`Deleted: ${called(t.symbol)}, ${t.side === "buy" ? "bought" : "sold"} on ${day(t.day)}`, async () => {
+      await request("/portfolio/trades", { method: "POST", body: JSON.stringify(t) });
+      reload();
+    });
   }
   const { accounts } = data;
   const link = (view: View, of = scope) => {
@@ -445,7 +524,7 @@ export function Portfolio() {
               <summary>
                 All {data.trades.length} {data.trades.length === 1 ? "trade" : "trades"}
               </summary>
-              <Trades trades={data.trades} accounts={accounts} remove={(t) => remove(`/portfolio/trades/${t.id}`)} />
+              <Trades trades={data.trades} accounts={accounts} remove={removeTrade} />
               <p className="actions">
                 <button
                   type="button"

@@ -19,7 +19,7 @@ import yfinance as yf
 from . import feeds, market
 from .cache import ttl_cache
 from .config import sec_identity
-from .due import debt_due
+from .due import debt_due, otherwise
 from .filed import events_of, filing_url
 from .screener import clean
 from .spun import divide
@@ -521,6 +521,18 @@ def in_own_money(close: pd.Series, currency: str) -> pd.Series:
     return (close / rate.reindex(close.index, method="ffill")).dropna()
 
 
+@ttl_cache(3600)
+def in_dollars(currency: str | None) -> float | None:
+    """What one unit of a currency is worth in US dollars, or None if that is not known now."""
+    if currency in (None, "USD"):
+        return None
+    try:
+        return float(market.daily(f"{currency}USD=X", 1, False)["Close"].dropna().iloc[-1])
+    except Exception:
+        log.warning("No exchange rate for %s", currency, exc_info=True)
+        return None
+
+
 def valuation(rows: list[dict], close: pd.Series, trailing: list[dict] = ()) -> list[dict]:
     """Weekly P/E and EV/sales, using only the figures already published on each date.
 
@@ -755,12 +767,14 @@ def _sec(symbol: str) -> dict:
     last = rows[-1]
     known = None not in (last["operating_cash_flow"], last["capex"])
     spare = last["operating_cash_flow"] - last["capex"] if known else None
+    due = debt_due(facts, company.cik, date.fromisoformat(last["period_end"]), spare, company.sic)
     return {
         "currency": reports_in(facts),
         "annual": rows,
         "quarters": quarters,
         "quarter": quarter_change(facts, company.cik),
-        "debt_due": debt_due(facts, company.cik, date.fromisoformat(last["period_end"]), spare, company.sic),
+        "debt_due": due,
+        "debt_known": None if due else otherwise(facts, company.cik, company.sic),
         "filings": filings,
         "trailing": trailing_eps(facts, splits),
     }
@@ -785,7 +799,16 @@ def financials(symbol: str) -> dict:
         rows = annual_from_yahoo(symbol)
         if not rows:
             raise market.DataUnavailable(f"No financial statements found for {symbol}.")
-        result = {"source": "yahoo", "annual": rows, "quarters": [], "quarter": None, "filings": [], "debt_due": None}
+        result = {
+            "source": "yahoo",
+            "annual": rows,
+            "quarters": [],
+            "quarter": None,
+            "filings": [],
+            "debt_due": None,
+            "debt_known": None,
+            "currency": market.profile(symbol)["currency"],
+        }
     # Copy so the cached SEC rows are not modified.
     years = add_ratios([{**r, "sources": dict(r["sources"])} for r in result["annual"]])
     result["earlier"], result["annual"] = years[:-SHOWN], years[-SHOWN:]
@@ -794,7 +817,7 @@ def financials(symbol: str) -> dict:
     # Yahoo's figures in another currency cannot be set against a price in dollars. One share can stand for several.
     foreign = result["source"] == "yahoo" and market.profile(symbol)["currency"] not in (None, "USD")
     close = in_own_money(
-        as_traded(market.daily(symbol, market.ALL_YEARS, False), symbol), result.pop("currency", "USD")
+        as_traded(market.daily(symbol, market.ALL_YEARS, False), symbol), result.get("currency") or "USD"
     )
     result["valuation"] = [] if foreign else valuation(years, close[close.index >= years[0]["filed"]], trailing)
     result["note"] = note

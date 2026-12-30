@@ -13,6 +13,7 @@ import { Dividends } from "../components/Dividends";
 import { Drivers } from "../components/Drivers";
 import { Holders } from "../components/Holders";
 import { InsiderBuying } from "../components/InsiderBuying";
+import { NoCompany } from "../components/NoCompany";
 import { Numbers } from "../components/Numbers";
 import { WarningSigns } from "../components/WarningSigns";
 import { Dip, Rank, UsualMove, UsualPrice } from "../components/Normal";
@@ -24,7 +25,8 @@ import { Ghost, GhostRows, Waiting } from "../components/Skeleton";
 import { type Financials, type Insiders, type Intraday, type Normal, type Price, type Profile, useApi } from "../lib/api";
 import { remember } from "../lib/recent";
 import { useTheme } from "../theme/theme";
-import { compact, day, money, number, percent } from "../lib/format";
+import { called, isShare, isThing } from "../lib/assets";
+import { compact, day, money, number, percent, sign } from "../lib/format";
 import { Help } from "../components/Help";
 
 /** How far each range goes back: trading days for the first two, which come in minutes, then months. */
@@ -167,7 +169,7 @@ function Prices({ symbol, range, onRange, buys, normal }: PricesProps) {
           ) : (
             since && (
               <>
-                <Change value={change} digits={(change ?? 0) >= 1000 ? 0 : 1} /> since {day(since)}, without dividends
+                <Change value={change} digits={(change ?? 0) >= 1000 ? 0 : 1} /> since {day(since)}{!isThing(symbol) && ", without dividends"}
               </>
             )
           )}
@@ -178,7 +180,7 @@ function Prices({ symbol, range, onRange, buys, normal }: PricesProps) {
         minutes.error ? (
           <Failed message={minutes.error} retry={minutes.reload} />
         ) : minutes.data ? (
-          <LineChart label="Share price" series={hours} format={money} height={PRICE_HEIGHT} />
+          <LineChart label={isThing(symbol) ? "Price" : "Share price"} series={hours} format={money} height={PRICE_HEIGHT} />
         ) : (
           <div className="ghost-chart one" aria-hidden="true" />
         )
@@ -188,7 +190,7 @@ function Prices({ symbol, range, onRange, buys, normal }: PricesProps) {
         <div className="ghost-chart" aria-hidden="true" />
       ) : (
         <>
-          <LineChart label="Share price" series={price} format={money} height={bars ? BOTH_HEIGHT : PRICE_HEIGHT} bars={bars} />
+          <LineChart label={isThing(symbol) ? "Price" : "Share price"} series={price} format={money} height={bars ? BOTH_HEIGHT : PRICE_HEIGHT} bars={bars} />
           <Traded all={data} />
           <LineChart label={`Drop from its highest close ${range === "All years" ? "until then" : over}`} series={drawdown} format={drop} height={130} />
           <Dip of={LONG[range] ? longDip.data : normal} over={over} />
@@ -241,15 +243,18 @@ function PriceRange({ symbol, range, profile }: { symbol: string; range: RangeNa
 }
 
 /** What must be paid back soon, beside the price, and the way to everything else about the debt. */
-function DebtFact({ of, currency }: { of: ReturnType<typeof useApi<Financials>>; currency: string | null }) {
+function DebtFact({ of }: { of: ReturnType<typeof useApi<Financials>> }) {
   const debt = of.data?.debt_due;
   const now = debt?.now;
+  const known = of.data?.debt_known;
+  const all = known && compact(known.debt ?? known.owed!, sign(known.currency));
+  const instead = known && (known.lender && known.own_pct != null ? `Its own money: ${percent(known.own_pct, 1)} of all it has` : known.debt ? `Debt in all: ${all}` : `Owes ${all} in all`);
   const paid = { cash: "Its cash covers it", year: "Cash flow covers it", neither: "Not covered by cash" };
   return (
     <div>
       <dt>Debt due in a year <Help id="debt-due" /></dt>
-      <dd>{now ? <Link to="#debt">{now.due ? compact(now.due, currency === "USD" ? "$" : "") : "None"}</Link> : of.loading ? <Ghost>$10.0B</Ghost> : of.data?.source === "sec" ? <Link to="#debt">Not given</Link> : "-"}</dd>
-      <dd className="aside">{now && now.due > 0 && now.covered && paid[now.covered]}</dd>
+      <dd>{now ? <Link to="#debt">{now.due ? compact(now.due, sign(debt!.currency)) : "None"}</Link> : of.loading ? <Ghost>$10.0B</Ghost> : of.data?.source === "sec" ? <Link to="#debt">Not given</Link> : "-"}</dd>
+      <dd className="aside">{now ? now.due > 0 && now.covered && paid[now.covered] : instead}</dd>
     </div>
   );
 }
@@ -266,12 +271,17 @@ export function Company() {
   /** The company whose insiders were asked for over a longer time. */
   const [longerFor, setLongerFor] = useState<string | null>(null);
   const longer = longerFor === symbol;
-  const insiders = useApi<Insiders>(data && !data.fund ? `/company/${symbol}/insiders${longer ? "?longer=true" : ""}` : null);
-  const financials = useApi<Financials>(data && !data.fund ? `/company/${symbol}/financials` : null);
+  /** A fund or a coin files no accounts, and has no insiders who buy its shares. */
+  const thing = isThing(symbol);
+  const name = isShare(symbol) ? data?.name : called(symbol);
+  const reports = !!data && !data.fund && !thing;
+  const insiders = useApi<Insiders>(reports ? `/company/${symbol}/insiders${longer ? "?longer=true" : ""}` : null);
+  const financials = useApi<Financials>(reports ? `/company/${symbol}/financials` : null);
   useEffect(() => {
-    document.title = `${data?.name ?? symbol} | MMI`;
+    document.title = `${name ?? symbol} | MMI`;
     if (data) remember({ symbol, name: data.name });
   }, [data, symbol]);
+  if (error?.startsWith("No company found")) return <NoCompany symbol={symbol} />;
   if (error) return <Failed message={error} retry={reload} />;
   if (!data) {
     return (
@@ -288,12 +298,12 @@ export function Company() {
       <header className="page-head company-head">
         <div>
           <div className="company-name">
-            <h1>{data.name}</h1>
+            <h1>{name}</h1>
             <p className="ticker">
               {symbol}
               {data.industry && `, ${data.industry}`}
-              {data.exchange && " "}
-              {data.exchange && <span className="exchange">{data.exchange}</span>}
+              {data.exchange && !thing && " "}
+              {data.exchange && !thing && <span className="exchange">{data.exchange}</span>}
             </p>
           </div>
           <div>
@@ -308,45 +318,44 @@ export function Company() {
           <PriceRange key={symbol} symbol={symbol} range={range} profile={data} />
           <dl className="facts">
             <div>
-              <dt>Company value <Help id="company-value" /></dt>
+              <dt>{thing ? "Worth of all there is" : <>Company value <Help id="company-value" /></>}</dt>
               <dd>{compact(data.market_cap, "$")}</dd>
               <dd className="aside">
                 <Rank of={normal} />
               </dd>
             </div>
-            <div>
+            {!thing && <div>
               <dt>Price to earnings <Help id="pe" /></dt>
               <dd>{number(data.pe, 1)}</dd>
               <dd className="aside">
                 <UsualPrice of={normal} profile={data} />
               </dd>
-            </div>
-            {!data.fund && <DebtFact of={financials} currency={data.currency} />}
+            </div>}
+            {reports && <DebtFact of={financials} />}
           </dl>
         </div>
       </header>
       <p className="actions">
         <WatchButton symbol={symbol} />
         {inDollars && <Link to={`/alerts?symbol=${symbol}`}>{alertWords ?? "Set a price alert"}</Link>}
-        {!data.fund && <Link to={`/changes/${symbol}`}>See what changed in its reports</Link>}
-        {!data.fund && financials.data?.source === "sec" && <CopyMoved key={symbol} symbol={symbol} name={data.name} />}
-        {!data.fund && <Link to={`/compare?tickers=${symbol}`}>Compare with others</Link>}
+        {reports && <Link to={`/changes/${symbol}`}>See what changed in its reports</Link>}
+        {reports && financials.data?.source === "sec" && <CopyMoved key={symbol} symbol={symbol} name={data.name} />}
+        {reports && <Link to={`/compare?tickers=${symbol}`}>Compare with others</Link>}
         <Link to={`/practice/test?symbol=${symbol}`}>Test a strategy on it</Link>
         {inDollars && <Link to={`/practice?symbol=${symbol}`}>Practice buying it</Link>}
       </p>
       <SectionBar />
       <Prices symbol={symbol} range={range} onRange={(range) => setPicked({ symbol, range })} buys={insiders.data?.buys} normal={normal} />
-      {/* A fund files no accounts, and has no insiders who buy its shares. */}
-      {!data.fund && <WarningSigns symbol={symbol} />}
-      <Outlook key={symbol} symbol={symbol} />
+      {reports && <WarningSigns symbol={symbol} />}
+      {!thing && <Outlook key={symbol} symbol={symbol} />}
       <AgainstMarket symbol={symbol} />
-      {!data.fund && <Numbers symbol={symbol} currency={data.currency} of={financials} />}
-      <TryIt key={`try-${symbol}`} symbol={symbol} fund={!!data.fund} currency={data.currency} />
+      {reports && <Numbers symbol={symbol} currency={data.currency} of={financials} />}
+      <TryIt key={`try-${symbol}`} symbol={symbol} fund={!!data.fund || thing} currency={data.currency} />
       <Drivers symbol={symbol} />
-      <AfterEarnings symbol={symbol} />
-      <Dividends symbol={symbol} profile={data} />
-      {!data.fund && <InsiderBuying {...insiders} longer={longer} onLonger={() => setLongerFor(longer ? null : symbol)} />}
-      {!data.fund && <Holders symbol={symbol} />}
+      {!thing && <AfterEarnings symbol={symbol} />}
+      {!thing && <Dividends symbol={symbol} profile={data} />}
+      {reports && <InsiderBuying {...insiders} longer={longer} onLonger={() => setLongerFor(longer ? null : symbol)} />}
+      {reports && <Holders symbol={symbol} />}
       <Reason symbol={symbol} heading={<h2 data-part="Your reason">Your reason to own it <Help id="your-reason" /></h2>} />
       {data.news.length > 0 && (
         <section>

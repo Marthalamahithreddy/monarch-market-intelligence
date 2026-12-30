@@ -197,7 +197,9 @@ def dividends(symbol: str) -> dict:
         out["next"] = ahead
     if not profile.get("fund") and not out["pays"]["stopped"]:
         try:
-            out["cover"] = cover(financials.financials(symbol)["annual"], profile["sector"])
+            accounts = financials.financials(symbol)
+            if found := cover(accounts["annual"], profile["sector"]):
+                out["cover"] = {**found, "currency": accounts.get("currency") or "USD"}
         except Exception:
             log.warning("No figures to set %s's dividends against", symbol, exc_info=True)
     return out

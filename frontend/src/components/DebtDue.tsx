@@ -1,8 +1,9 @@
 import { type ReactNode, useEffect, useRef } from "react";
 import { useLocation } from "react-router-dom";
-import type { ChangedSection, Changes, DebtDue as Data } from "../lib/api";
-import { compact, day } from "../lib/format";
+import type { ChangedSection, Changes, DebtDue as Data, DebtKnown } from "../lib/api";
+import { compact, day, moneyName, percent, sign } from "../lib/format";
 import { COVERED } from "../lib/moved";
+import { wasHere, whileLoading } from "../lib/scroll";
 import { Failed, Loading } from "./Bits";
 import { Help } from "./Help";
 import { SectionText } from "./ReportText";
@@ -165,47 +166,95 @@ function useArrival() {
   const box = useRef<HTMLElement>(null);
   const { hash, key } = useLocation();
   useEffect(() => {
-    if (hash !== "#debt") return;
-    const go = () => box.current?.querySelector("h2")?.scrollIntoView();
-    const watch = new ResizeObserver(go);
-    const stop = () => watch.disconnect();
-    go();
-    watch.observe(document.getElementById("main")!);
-    const touched = ["wheel", "touchmove", "keydown", "pointerdown"];
-    for (const kind of touched) addEventListener(kind, stop, { passive: true });
-    const late = setTimeout(stop, 10_000);
-    return () => {
-      stop();
-      clearTimeout(late);
-      for (const kind of touched) removeEventListener(kind, stop);
-    };
+    if (hash !== "#debt" || wasHere(key)) return; // going back returns to where the reader was
+    return whileLoading(() => box.current?.querySelector("h2")?.scrollIntoView());
   }, [hash, key]);
   return box;
 }
 
 /** Can the company pay back what is due soon? The newest balance sheet answers that, and the annual report the years after. */
-export function DebtDue({ of, said, children }: { of?: Data | null; said?: Said | null; children?: ReactNode }) {
+export function DebtDue({ of, known, said, children }: { of?: Data | null; known?: DebtKnown | null; said?: Said | null; children?: ReactNode }) {
   const box = useArrival();
   return (
     <section className="debt-due" ref={box}>
       <h2 data-part="Debt">
         Debt <Help id="debt-due" />
       </h2>
-      {of ? <Due of={of} said={said} /> : <p>The company gives no figures for when its debt is due in a form that MMI can read.</p>}
+      {of ? (
+        <Due of={of} said={said} />
+      ) : known ? (
+        <Known of={known} />
+      ) : (
+        <p>The company gives no figures for its debt in a form that MMI can read.</p>
+      )}
       {children}
     </section>
   );
 }
 
+const COUNTED = { all: "of debt", leases: "of debt, counted together with leases", convertible: "of convertible notes, which their holders can swap for shares" };
+
+/** What there is to say when nothing tells how much is due soon. */
+function Known({ of }: { of: DebtKnown }) {
+  const amount = (v: number) => compact(v, sign(of.currency));
+  return (
+    <>
+      <p>
+        On {day(of.date)},{" "}
+        {of.debt ? (
+          <>
+            it had{" "}
+            <strong>
+              {amount(of.debt)} {COUNTED[of.kind ?? "all"]}
+            </strong>
+            . It gives no figure for how much of that is due within a year in a form that MMI can read.
+          </>
+        ) : (
+          <>
+            it owed <strong>{amount(of.owed!)} in all</strong>, unpaid bills included. MMI cannot tell how much of that is debt: some companies have
+            none, and others split it up in their own way.
+          </>
+        )}
+      </p>
+      {of.lender && (
+        <p>
+          A bank, broker or insurer works with other people's money, so its debt says little.
+          {of.own_pct != null && (
+            <>
+              {" "}
+              What counts more is how much of its own money stands behind it: <strong>{percent(of.own_pct, 1)}</strong> of all it has.
+            </>
+          )}
+        </p>
+      )}
+      {!of.lender && of.cash != null && (
+        <dl className="facts">
+          <div>
+            <dt>Cash and short-term investments</dt>
+            <dd>{amount(of.cash)}</dd>
+          </div>
+        </dl>
+      )}
+      <p className="fine">
+        From{" "}
+        <a href={of.url} target="_blank" rel="noreferrer">
+          its report
+        </a>
+        , whose notes say more.{of.currency !== "USD" && ` Amounts are in ${moneyName(of.currency)}.`}
+      </p>
+    </>
+  );
+}
+
 function Due({ of, said }: { of: Data; said?: Said | null }) {
   const { now, by_year: table, spare, lender } = of;
-  const amount = (v: number) => compact(v, of.currency === "USD" ? "$" : "");
+  const amount = (v: number) => compact(v, sign(of.currency));
   return (
     <>
       {now && (
         <>
           <p>
-            On {day(now.date)}, <strong>{now.due ? `${amount(now.due)} was due within a year.` : "no debt was due within a year."}</strong>{" "}
+            On {day(now.date)}, <strong>{now.due ? `${amount(now.due)}${of.notes ? " of convertible notes" : ""} was due within a year.` : "no debt was due within a year."}</strong>{" "}
             {lender
               ? "Much of the cash of a bank or an insurer is there for its customers, so it is not compared here."
               : now.due > 0 && now.covered && COVERED[now.covered]}
@@ -231,12 +280,13 @@ function Due({ of, said }: { of: Data; said?: Said | null }) {
             <a href={now.url} target="_blank" rel="noreferrer">
               {now.quarterly ? "quarterly report" : "annual report"}
             </a>
-            .{of.currency !== "USD" && ` Amounts are in ${of.currency}.`}
+            .{of.notes && " Holders of such notes can swap them for shares instead. MMI found no figure for other debt."}
+            {of.currency !== "USD" && ` Amounts are in ${moneyName(of.currency)}.`}
             {now.newer && ` The report for ${day(now.newer)} is newer, but does not give this in a form that MMI can read.`}
           </p>
         </>
       )}
-      {table ? <ByYear of={table} amount={amount} said={said} /> : <p className="fine">The annual report does not give the later years in a form that MMI can read.</p>}
+      {table ? <ByYear of={table} amount={amount} said={said} /> : !of.notes && <p className="fine">The annual report does not give the later years in a form that MMI can read.</p>}
     </>
   );
 }

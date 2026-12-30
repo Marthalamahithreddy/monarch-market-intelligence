@@ -32,7 +32,7 @@ export function AllYears({ all, most, shown, onChange }: { all: boolean; most: n
 }
 
 /** One line item over the years. Bars share a zero line, so losses hang below it. */
-export function YearBars({ line, years }: { line: Line; years: Year[] }) {
+export function YearBars({ line, years, currency }: { line: Line; years: Year[]; currency?: string | null }) {
   const [hover, setHover] = useState<number | null>(null);
   const values = years.map((y) => y[line]);
   const real = values.filter((v) => v != null);
@@ -52,7 +52,7 @@ export function YearBars({ line, years }: { line: Line; years: Year[] }) {
       <figcaption>
         <strong>{LINES[line].label}</strong>
         <span>
-          {lineValue(line, values[shown])} <time>{day(years[shown].period_end, "month")}</time>
+          {lineValue(line, values[shown], currency)} <time>{day(years[shown].period_end, "month")}</time>
         </span>
       </figcaption>
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${LINES[line].label} by year. Values are in the table below.`}>

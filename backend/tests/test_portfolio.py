@@ -343,3 +343,38 @@ def test_the_last_day_without_its_index(world, days):
     late["SPY"] = -1
     portfolio.add([trade(shares=10)])
     assert portfolio.view()["today"]["market"] is None
+
+
+def test_a_trade_is_checked_with_the_prices_of_its_day(world):
+    fits = portfolio.on_day(trade())
+    assert (fits["day"], fits["closed"], fits["why"], fits["close"]) == ("2025-01-15", False, None, 100)
+    assert portfolio.on_day(trade(price=500.0))["why"] == "The market price was $99.00 to $101.00 that day."
+
+
+def test_a_trade_on_a_day_off_is_checked_with_the_day_before(world):
+    saturday = portfolio.on_day(trade(day="2025-01-18"))
+    assert (saturday["day"], saturday["closed"]) == ("2025-01-17", True)
+    assert saturday["why"] == "The market was closed that day."
+    far = portfolio.on_day(trade(day="2025-01-18", price=500.0))["why"]
+    assert far == "The market was closed that day. The market price was $99.00 to $101.00 on Jan 17, 2025."
+
+
+def test_a_trade_before_a_split_is_checked_in_the_shares_of_its_day(world):
+    world["AAA"] = bars(10.0, splits={"2025-06-02": 10.0})
+    then = portfolio.on_day(trade(price=100.0))
+    assert (then["close"], then["why"]) == (100, None)
+    assert portfolio.on_day(trade(price=10.0))["why"]
+
+
+def test_a_day_without_prices_raises_no_doubt(world):
+    assert portfolio.on_day(trade(day="2020-01-15")) == {"day": None, "why": None}
+
+
+def test_a_deleted_trade_can_be_put_back_as_it_was(world):
+    portfolio.add([trade(fee=2.0)])
+    (before,) = portfolio.view()["trades"]
+    assert portfolio.delete(before["id"]) and not portfolio.saved()
+    back = {k: v for k, v in before.items() if k not in ("id", "account")} | {"day": date.fromisoformat(before["day"])}
+    portfolio.add([portfolio.tidy(back)], before["account"])
+    (after,) = portfolio.view()["trades"]
+    assert {**after, "id": 0} == {**before, "id": 0}

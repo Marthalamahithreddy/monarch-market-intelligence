@@ -42,3 +42,47 @@ def test_marks_inside_a_name_need_not_be_typed():
     assert found("coca cola") == found("coca-cola") == found("Coca, Cola") == ["KO"]
     assert found("mcdonalds") == found("McDonald's") == ["MCD"]
     assert found("&&&") == found("---") == []
+
+
+def names(monkeypatch, *more):
+    rows = [(s, n, f) for s, n, f in more]
+    monkeypatch.setattr(market, "tickers", lambda: pd.DataFrame(rows, columns=["symbol", "name", "fund"]))
+    market._words.clear()
+
+
+BIG = [
+    ("JPM", "JPMorgan Chase & Co.", False),
+    ("XEMD", "BondBloxx JP Morgan USD Emerging Markets Bond ETF", True),
+    ("GOOGL", "Alphabet Inc.", False),
+    ("DEPW", "Google DeepMind AI Lab Ecosystem ETF", True),
+    ("MSFT", "Microsoft Corporation", False),
+    ("ENB", "Enbridge Inc.", False),
+    ("AMZN", "Amazon.com, Inc.", False),
+    ("JNJ", "Johnson & Johnson", False),
+    ("GOLD", "Gold.com, Inc.", False),
+    ("GLD", "SPDR Gold Shares", True),
+]
+
+
+@pytest.mark.parametrize(
+    ("typed", "first"),
+    [
+        ("JP Morgan", "JPM"),
+        ("google", "GOOGL"),
+        ("johnson and johnson", "JNJ"),
+        ("bitcoin", "BTC-USD"),
+        ("gold", "GOLD"),
+    ],
+)
+def test_everyday_names_and_spaces_find_the_company(monkeypatch, typed, first):
+    names(monkeypatch, *BIG)
+    assert found(typed)[0] == first
+
+
+@pytest.mark.parametrize(
+    ("typed", "meant"), [("microsft", "MSFT"), ("enbrige", "ENB"), ("amazn", "AMZN"), ("zzzzqq", None), ("abc", None)]
+)
+def test_a_wrong_letter_brings_a_guess_that_says_so(monkeypatch, typed, meant):
+    names(monkeypatch, *BIG)
+    assert [(r["symbol"], r["alike"]) for r in market.search(typed)] == ([(meant, True)] if meant else [])
+    assert not any("alike" in r for r in market.search("apple"))

@@ -9,6 +9,13 @@
 - **Its own figures count something else:** no rule says what "adjusted EBITDA" leaves out, so a company can change it. MMI shows when one does, with both versions. Charter's now also leaves out the write-down of its franchises.
 - **Copy what moved:** one press on a company's page, or in What changed, copies all of this as plain text, with links to the reports. Paste it into your notes, an email or any AI you like. MMI itself sends it nowhere.
 - **New report alerts, by your own rules:** when a company you follow or own files a report, MMI can tell you what moved in it. Under the bell, choose what counts, such as debt due in one year that changed by 25% or more, or a claim that is gone. Try your rules on the latest reports first. It is off until you turn it on.
+- **Search finds what you mean:** google, facebook, JP Morgan and even microsft now lead to the right company. If nothing fits, MMI says so and names the closest ones, also on the page of a ticker that does not exist.
+- **Debt, also where no date is given:** Ford, JPMorgan and others do not say how much is due within a year in a form that MMI can read, so their page said only Not given. It now shows their debt in one figure, or everything they owe. For a bank it shows how much of its own money stands behind it. Teladoc's convertible notes, $998 million due within a year, were missing and now count.
+- **Every amount in its own money:** Enbridge reports in Canadian dollars, and its figures stood unmarked next to US dollars. They now say C$, on its page and in Compare, where the amount in US dollars stands beside them.
+- **Safer trades:** choose the stock by name when you type in a trade, and see what it cost that day. If the market was closed or the price is far off, MMI asks before it saves. After you delete a trade or take a stock off your watchlist, you can press Undo.
+- **Going back keeps your place:** the page you return to is where you left it, and no longer at the top.
+- **Fixed: coins looked like companies.** The page for Bitcoin no longer has insiders, warning signs or an error about its reports.
+- **Fixed on phones:** Settings is no longer wider than the screen, and long sector names on the map are shortened instead of cut off.
 - **The first look after you update takes longer:** MMI reads each company's reports once more, for up to a minute.
 
 ## v2.4.0

@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useLayoutEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { type Changes, type Financials, type SalesParts as PartsData, type Line, useApi, type Year } from "../lib/api";
-import { day, LINES, lineValue } from "../lib/format";
+import { day, LINES, lineValue, moneyName } from "../lib/format";
 import { Change, Failed, Loading } from "./Bits";
 import { DebtDue, DebtNotes } from "./DebtDue";
 import { Help } from "./Help";
@@ -38,6 +38,7 @@ const Valuation =
 
 function YearTable({ years, linked, currency }: { years: Year[]; linked: boolean; currency: string | null }) {
   const box = useRef<HTMLDivElement>(null);
+  const foreign = currency === "USD" ? null : currency;
   // The latest year is on the right, and matters most.
   useLayoutEffect(() => {
     box.current!.scrollLeft = box.current!.scrollWidth;
@@ -61,7 +62,7 @@ function YearTable({ years, linked, currency }: { years: Year[]; linked: boolean
               <tr key={line}>
                 <th scope="row">{LINES[line].label}</th>
                 {years.map((y) => {
-                  const text = lineValue(line, y[line]);
+                  const text = lineValue(line, y[line], foreign);
                   const url = y.sources[line];
                   return (
                     <td key={y.period_end}>
@@ -81,7 +82,7 @@ function YearTable({ years, linked, currency }: { years: Year[]; linked: boolean
         </table>
       </div>
       <p className="fine">
-        {currency && `Amounts are in ${currency}. `}
+        {currency && `Amounts are in ${moneyName(currency)}. `}
         {linked
           ? "Underlined numbers open the SEC filing they come from. Percentages are calculated from those numbers. Debt leaves out most leases. Share counts and earnings per share are adjusted for later stock splits."
           : "Source: Yahoo Finance. Percentages are calculated from these numbers."}
@@ -145,7 +146,7 @@ function NewWords({ symbol, data, error, reload }: { symbol: string; data?: Chan
 }
 
 /** What the company reported: all the years there are or the last ten, the latest quarter and recent filings. */
-export function Numbers({ symbol, currency, of }: { symbol: string; currency: string | null; of: ReturnType<typeof useApi<Financials>> }) {
+export function Numbers({ symbol, currency: known, of }: { symbol: string; currency: string | null; of: ReturnType<typeof useApi<Financials>> }) {
   const { data, error, reload } = of;
   // The newest annual report's own page. Both the split of the sales and the debt read it.
   const page = useApi<PartsData>(data?.source === "sec" ? `/company/${symbol}/parts` : null);
@@ -155,6 +156,7 @@ export function Numbers({ symbol, currency, of }: { symbol: string; currency: st
   if (error) return <Failed message={error} retry={reload} />;
   if (!data) return <Loading>Reading annual reports.</Loading>;
   const years = yearsOf(data, all);
+  const currency = data.currency ?? known;
   return (
     <>
       <section>
@@ -163,13 +165,13 @@ export function Numbers({ symbol, currency, of }: { symbol: string; currency: st
         <AllYears all={all} most={yearsOf(data, true).length} shown={data.annual.length} onChange={setAll} />
         <div className="bar-grid">
           {BARS.map((line) => (
-            <YearBars key={line} line={line} years={years} />
+            <YearBars key={line} line={line} years={years} currency={currency} />
           ))}
         </div>
         <YearTable years={years} linked={data.source === "sec"} currency={currency} />
       </section>
       {data.source === "sec" && (
-        <DebtDue of={data.debt_due} said={page.data?.report?.debt}>
+        <DebtDue of={data.debt_due} known={data.debt_known} said={page.data?.report?.debt}>
           <div ref={place}>
             <DebtNotes {...words} />
           </div>
@@ -198,9 +200,9 @@ export function Numbers({ symbol, currency, of }: { symbol: string; currency: st
                 {data.quarter.lines.map((l) => (
                   <tr key={l.line}>
                     <th scope="row">{LINES[l.line].label}</th>
-                    <td>{lineValue(l.line, l.year_ago)}</td>
+                    <td>{lineValue(l.line, l.year_ago, currency)}</td>
                     <td>
-                      <strong>{lineValue(l.line, l.now)}</strong>
+                      <strong>{lineValue(l.line, l.now, currency)}</strong>
                     </td>
                     {/* A percentage means nothing when the earlier figure was a loss. */}
                     <td>

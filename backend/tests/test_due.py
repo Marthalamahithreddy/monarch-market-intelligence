@@ -168,3 +168,31 @@ def test_no_debt_shows_nothing():
     assert told(annual(CashAndCashEquivalentsAtCarryingValue=10)) is None
     assert told(annual(LongTermDebtCurrent=0)) is None
     assert told([]) is None
+
+
+def test_convertible_notes_that_are_due_count_even_without_other_debt():
+    # Teladoc names no debt but these.
+    found = told(annual() + quarter(ConvertibleDebtCurrent=100, CashAndCashEquivalentsAtCarryingValue=80))
+    assert (found["now"]["due"], found["now"]["covered"], found["notes"], found["by_year"]) == (100, "year", True, None)
+
+
+def test_without_a_due_date_the_debt_in_one_figure_is_told():
+    found = due.otherwise(annual(LongTermDebt=300, Liabilities=700, CashAndCashEquivalentsAtCarryingValue=50), 1)
+    assert (found["debt"], found["kind"], found["owed"], found["cash"]) == (300, "all", 700, 50)
+    assert due.otherwise(annual(**{due.WITH_LEASES: 300}), 1)["kind"] == "leases"
+    assert due.otherwise(annual(ConvertibleDebtNoncurrent=90), 1)["kind"] == "convertible"
+
+
+def test_debt_given_only_once_a_year_is_still_told_after_a_quarter():
+    found = due.otherwise(annual(LongTermDebt=300) + quarter(Liabilities=700), 1)
+    assert (found["debt"], found["date"]) == (300, "2025-12-31")
+
+
+def test_a_company_that_names_no_debt_shows_all_it_owes():
+    found = due.otherwise(quarter(StockholdersEquity=400), 1)
+    assert (found["debt"], found["kind"], found["owed"], found["own_pct"]) == (None, None, 600, 40)
+    assert due.otherwise(quarter(), 1) is None and due.otherwise([], 1) is None
+
+
+def test_a_bank_is_known_as_one():
+    assert due.otherwise(annual(Liabilities=900, StockholdersEquity=100), 1, 6021)["lender"]

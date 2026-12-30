@@ -1,4 +1,5 @@
 import type { About, Profile } from "../lib/api";
+import { isThing } from "../lib/assets";
 import { number } from "../lib/format";
 
 const capital = (text: string) => text[0].toUpperCase() + text.slice(1);
@@ -6,6 +7,7 @@ const capital = (text: string) => text[0].toUpperCase() + text.slice(1);
 /** One sentence and a few facts. The rest opens on request, sorted by topic. */
 export function WhatItDoes({ about, profile }: { about: About; profile: Profile }) {
   const { employees, website, fund } = profile;
+  const thing = isThing(profile.symbol);
   const site = website && new URL(website).hostname.replace(/^www\./, "");
   const facts: [string, React.ReactNode][] = [];
   if (about.year) facts.push([capital(about.began!), about.year]);
@@ -22,7 +24,7 @@ export function WhatItDoes({ about, profile }: { about: About; profile: Profile 
   }
   return (
     <section className="about">
-      <h2 data-part="About">{fund ? "What the fund does" : "What the company does"}</h2>
+      <h2 data-part="About">{thing ? "What it is" : fund ? "What the fund does" : "What the company does"}</h2>
       <p className="lead">{about.lead}</p>
       {facts.length > 0 && (
         <dl className="facts">
@@ -36,7 +38,7 @@ export function WhatItDoes({ about, profile }: { about: About; profile: Profile 
       )}
       {about.topics.length > 0 && (
         <details>
-          <summary>{fund ? "More about the fund" : "Products, customers and more"}</summary>
+          <summary>{thing ? "More about it" : fund ? "More about the fund" : "Products, customers and more"}</summary>
           <dl className="by-topic">
             {about.topics.map(({ label, items }) => (
               <div key={label}>

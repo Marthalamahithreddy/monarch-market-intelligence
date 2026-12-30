@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { SITE, type Dividends as Data, type Profile, useApi } from "../lib/api";
-import { compact, day, money, number, percent } from "../lib/format";
+import { compact, day, money, number, percent, sign } from "../lib/format";
 import { Help } from "./Help";
 
 const TIMES: Record<number, string> = { 1: "once a year", 2: "twice a year", 4: "every three months", 12: "every month" };
@@ -79,7 +79,7 @@ function points(name: string, pays: Pays, data: Data): string[] {
         ? cover.kind === "profit"
           ? `${span} it made a loss, so dividends came out of its savings or borrowing.`
           : `${span} it had no cash to spare after running and investing in its business, so dividends were paid with other money.`
-        : `${span} it paid out ${compact(cover.paid, "$")}, more than the ${compact(cover.of, "$")} of ${OF[cover.kind]} it had.`,
+        : `${span} it paid out ${compact(cover.paid, sign(cover.currency))}, more than the ${compact(cover.of, sign(cover.currency))} of ${OF[cover.kind]} it had.`,
     );
   }
   const cuts = [...pays.cuts].reverse();
