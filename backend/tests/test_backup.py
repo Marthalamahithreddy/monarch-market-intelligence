@@ -15,6 +15,7 @@ from app import (
     config,
     journal,
     monthly,
+    newreports,
     notices,
     portfolio,
     practice,
@@ -272,7 +273,14 @@ def test_the_list_of_tables_matches_what_the_app_writes():
     """A table added later must be added to the backup too."""
     for connect in (portfolio.connect, journal._connect, practice._connect, watchlist._connect, alerts._connect):
         connect().close()
-    for connect in (upcoming._connect, screens._connect, pricealerts._connect, notices._connect, monthly._connect):
+    for connect in (
+        upcoming._connect,
+        screens._connect,
+        pricealerts._connect,
+        notices._connect,
+        monthly._connect,
+        newreports._connect,
+    ):
         connect().close()
     with closing(sqlite3.connect(":memory:")) as shape:
         shape.executescript(backup.SHAPE)

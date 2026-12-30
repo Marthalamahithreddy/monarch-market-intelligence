@@ -115,7 +115,9 @@ def moved(before: str, after: str) -> dict | None:
     most = max(rolled or range(len(by)), key=by.__getitem__)
     if by[most] < LEAST:
         return None
-    return {"what": "figure", "before": old[most]["shown"], "now": new[most]["shown"], "by": round(by[most], 3)}
+    was, now = old[most], new[most]
+    pct = round(100 * (now["size"] / was["size"] - 1), 1) if was["size"] else None
+    return {"what": "figure", "before": was["shown"], "now": now["shown"], "by": round(by[most], 3), "pct": pct}
 
 
 def _stands_for(sentence: str) -> int:

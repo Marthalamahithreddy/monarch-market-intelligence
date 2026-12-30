@@ -9,7 +9,7 @@ from . import market, watchlist
 
 KEPT = timedelta(days=90)
 SHOWN = 100
-OWN = ("price", "rule", "order")  # what the user asked to be told, as opposed to news about companies
+OWN = ("price", "rule", "order", "report")  # what the user asked to be told, as opposed to news about companies
 FIELDS = ("id", "at", "kind", "symbol", "title", "text", "seen")
 
 

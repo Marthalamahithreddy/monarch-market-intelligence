@@ -115,6 +115,7 @@ def rows() -> dict[str, list[dict]]:
         "reminders": [{"id": 1, "remind": 1, "reason": 1}],
         "fed_reminder": [{"id": 1, "remind": 1}],
         "monthly": [{"id": 1, "tell": 1, "send": 0, "since": day(50)}],
+        "report_rules": [{"id": 1, "tell": 1, "debt": 10, "figures": 50, "claims": 0, "own": 1}],
         "price_alerts": [
             {"id": 1, "symbol": "KO", "price": 1.5, "rises": 0, "made": ago(9), "checked": ago(1)},
             {"id": 3, "symbol": "AAPL", "price": 1.25, "rises": 0, "made": ago(8), "checked": ago(1),

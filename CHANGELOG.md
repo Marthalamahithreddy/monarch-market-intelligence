@@ -8,6 +8,7 @@
 - **Claims that are gone:** MMI shows where a company praised itself in its last annual report and no longer does, after a look through the whole new one. Teladoc called BetterHelp "the leader" in its market, and now "a leading provider".
 - **Its own figures count something else:** no rule says what "adjusted EBITDA" leaves out, so a company can change it. MMI shows when one does, with both versions. Charter's now also leaves out the write-down of its franchises.
 - **Copy what moved:** one press on a company's page, or in What changed, copies all of this as plain text, with links to the reports. Paste it into your notes, an email or any AI you like. MMI itself sends it nowhere.
+- **New report alerts, by your own rules:** when a company you follow or own files a report, MMI can tell you what moved in it. Under the bell, choose what counts, such as debt due in one year that changed by 25% or more, or a claim that is gone. Try your rules on the latest reports first. It is off until you turn it on.
 - **The first look after you update takes longer:** MMI reads each company's reports once more, for up to a minute.
 
 ## v2.4.0

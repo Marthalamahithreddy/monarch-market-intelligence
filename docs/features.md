@@ -66,6 +66,8 @@ What you see after you press a name.
 
 **Copy what moved.** One press copies the debt, the figures that moved, the claims that are gone and the changed figures of its own as plain text, with the company's sentences and links to the reports. It goes to your clipboard and nowhere else, so you decide where to paste it.
 
+**New report alerts.** When a company you follow or own files a report, MMI compares it with the one before and tells you what moved, by your own rules: debt due in one year or a figure in the text, each from a size you choose, a claim that is gone, or an own figure that counts something else. You can try the rules on the latest reports first. Off until you turn it on.
+
 ![What changed at Meta, one line for each new fact, with one passage open](mmi-changes.png)
 
 **Warning signs.** Five serious events that US companies must disclose: past results withdrawn, a late report, a stock exchange problem, an auditor resigning, and an auditor's doubt that the company can stay in business. Each shows its date, the company's own words and a link to the filing. There is no score. You can get a message when one appears at a company you follow or own.

@@ -38,6 +38,7 @@ TABLES = {
         "price_alerts",
         "notices",
         "monthly",
+        "report_rules",
         "groups",
         "members",
     },
@@ -272,6 +273,7 @@ CREATE TABLE price_alerts (id, symbol, price, rises, made, checked, hit_at, hit_
 CREATE TABLE groups (id, name);
 CREATE TABLE members (list, symbol);
 CREATE TABLE monthly (id, tell, send, since);
+CREATE TABLE report_rules (id, tell, debt, figures, claims, own);
 CREATE TABLE notices (id, at, kind, symbol, title, text, seen);
 CREATE TABLE screens (id, name, filters, matches, entered, departed, changed_at);
 """

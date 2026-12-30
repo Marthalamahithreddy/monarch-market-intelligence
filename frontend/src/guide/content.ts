@@ -604,7 +604,7 @@ export const CHAPTERS: Chapter[] = [
         ],
         read: [
           "The number on the bell counts what is new. Opening the list marks it as read.",
-          "The list also holds big moves, filings, warning signs and insider purchases at companies you follow or own, practice rules that want an answer, and practice orders that had to wait and have now traded or ended.",
+          "The list also holds what moved in new reports, big moves, filings, warning signs and insider purchases at companies you follow or own, practice rules that want an answer, and practice orders that had to wait and have now traded or ended.",
           "MMI looks every 3 minutes while it runs. It also notices a price that was touched while your computer was off, once you start it again.",
           "An alert says once that the price was reached, and is then gone from the waiting ones. It never buys or sells.",
           "An alert from what you paid uses your average cost over all accounts. If you buy more, it moves along. Once you have sold everything, it rests.",
@@ -614,6 +614,27 @@ export const CHAPTERS: Chapter[] = [
         words: ["bell", "notify", "target price", "notification", "reaches", "falls to", "rises to", "percent", "break even", "stop"],
         covers: ["Alerts", "Notifications", "Reached before"],
         open: { to: "/alerts", label: "Set a price alert" },
+      },
+      {
+        id: "report-alerts",
+        title: "New report alerts",
+        short: "When a company you follow or own files a report, MMI tells you what moved in it, by rules you choose.",
+        why: "Reports come out when nobody is looking. Most repeat the one before, so a message that only says a report is out tells you little.",
+        how: [
+          "Press the bell, and under New reports turn on Tell me what moved in a new report. It is off at first.",
+          "Choose what counts: debt due in one year, a figure in the text, a claim that is gone, or an own figure that counts something else. For the first two, choose from which size.",
+          "Press Try it on their latest reports to see what your rules would have said. If it says too much, choose a larger size.",
+        ],
+        read: [
+          "If nothing you chose moved, no message comes. The list still says that a report was filed.",
+          "Figures on the debt can reach the SEC's data a little later than the report. MMI then waits for them, for up to a day.",
+          "MMI must be running to notice a report. It looks back four days, so a long weekend is no problem.",
+          "The rules only sort what MMI found. They say nothing about whether the stock will rise or fall.",
+        ],
+        kind: "real",
+        words: ["new report", "10-K", "10-Q", "filing", "annual report", "quarterly report", "own rule", "message", "notify"],
+        covers: ["New reports"],
+        open: { to: "/alerts", label: "Choose what counts" },
       },
       {
         id: "month-message",

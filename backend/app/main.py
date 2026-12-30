@@ -47,6 +47,7 @@ from . import (
     mix,
     monthly,
     newer,
+    newreports,
     news,
     normal,
     notices,
@@ -343,6 +344,16 @@ class Shown(BaseModel):
     last: int = Field(ge=0)
 
 
+class ReportRules(BaseModel):
+    """Which changes in a new report are worth a message. A size is in percent, and null means never."""
+
+    tell: bool
+    debt: float | None = Field(ge=1, le=1000)
+    figures: float | None = Field(ge=1, le=1000)
+    claims: bool
+    own: bool
+
+
 class Reminders(BaseModel):
     remind: bool
     reason: bool
@@ -570,6 +581,22 @@ def get_unseen():
 @app.put("/api/alerts/seen", status_code=204)
 def set_seen(shown: Shown):
     notices.seen(shown.last)
+
+
+@app.get("/api/alerts/reports")
+def get_report_rules():
+    return {**newreports.rules(), "symbols": sorted(alerts.followed()), "channels": list(alerts.channels())}
+
+
+@app.put("/api/alerts/reports", status_code=204)
+def set_report_rules(body: ReportRules):
+    newreports.choose(body.model_dump())
+
+
+@app.get("/api/alerts/reports/try/{symbol}")
+def try_report_rules(symbol: Ticker):
+    """What the rules would have said about the newest reports. Nothing is kept or sent."""
+    return newreports.tried(symbol.upper().replace(".", "-"))
 
 
 @app.post("/api/alerts/prices", status_code=204)

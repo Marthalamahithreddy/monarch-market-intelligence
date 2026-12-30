@@ -4,6 +4,7 @@ import { Failed } from "../components/Bits";
 import { Help } from "../components/Help";
 import { NotifyButton } from "../components/NotifyButton";
 import { PickTicker } from "../components/PickTicker";
+import { ReportAlerts } from "../components/ReportAlerts";
 import { GhostRows } from "../components/Skeleton";
 import { type AlertAt, type Alerts as Data, alertsChanged, type Notice, type PastAlert, type PriceAlert } from "../lib/alerts";
 import { type Profile, request, useApi } from "../lib/api";
@@ -238,6 +239,8 @@ function List({ items }: { items: Notice[] }) {
               <Link to="/practice">Open Practice</Link>
             ) : n.kind === "month" ? (
               <Link to="/portfolio">Open Portfolio</Link>
+            ) : n.kind === "report" ? (
+              <Link to={`/changes/${n.symbol}`}>See what moved</Link>
             ) : (
               n.symbol && <Link to={`/company/${n.symbol}`}>Open {n.symbol}</Link>
             )}
@@ -302,13 +305,14 @@ export function Alerts() {
         <h1>
           Alerts <Help id="price-alerts" />
         </h1>
-        <p>Pick a price or a percentage, and MMI tells you once when the stock gets there.</p>
+        <p>Pick a price or a percentage, and MMI tells you once when the stock gets there. Below, choose what you want to hear when a company files a report.</p>
       </header>
       <section>
         <AlertForm key={symbol} first={symbol} done={changed} />
         {problem && <Failed message={problem} />}
         {prices.length > 0 && <Waiting prices={prices} changed={changed} remove={remove} />}
       </section>
+      <ReportAlerts />
       {error && <Failed message={error} retry={reload} />}
       {!data && !error && <GhostRows />}
       {data && (
@@ -326,7 +330,7 @@ export function Alerts() {
             <List items={data.items} />
           ) : (
             <p className="notice">
-              Nothing yet. Your price alerts, your practice rules, your month in one message and news about companies you follow or own will be listed here.
+              Nothing yet. Your price alerts, what moved in new reports, your practice rules, your month in one message and news about companies you follow or own will be listed here.
             </p>
           )}
         </section>

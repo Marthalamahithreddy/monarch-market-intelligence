@@ -57,7 +57,7 @@ There is no account to create and no key to buy. Your trades and notes stay on y
 
 ![What Verizon must pay back within a year, next to its cash, and its long-term debt by year](docs/mmi-due.png)
 
-**See what a report changed.** Annual reports repeat most of their wording every year. MMI compares the newest one with the one before and shows what is new as short lines, in the company's own words. Press one to read the whole passage. It covers risks, lawsuits, debt, accounting policies, the largest customers and management's discussion. **Copy what moved** puts the debt, the figures that moved and the claims that are gone on your clipboard, with links to the reports.
+**See what a report changed.** Annual reports repeat most of their wording every year. MMI compares the newest one with the one before and shows what is new as short lines, in the company's own words. Press one to read the whole passage. It covers risks, lawsuits, debt, accounting policies, the largest customers and management's discussion. **Copy what moved** puts the debt, the figures that moved and the claims that are gone on your clipboard, with links to the reports. And if you want, MMI tells you what moved when a company you follow files a new one, by rules you choose.
 
 ![What changed at Meta, one line for each new fact, with one passage open](docs/mmi-changes.png)
 

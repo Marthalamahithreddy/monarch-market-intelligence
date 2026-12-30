@@ -137,6 +137,8 @@ Two kinds of change hide in words that look harmless.
 
 I set these rules on 43 companies, then tried them on 15 new ones. Fewer than half of the 15 claims they gave were really gone: Domino's still said it leads its market, only in other words. Of 3 changed figures, 1 was right. I corrected the rules and tried them on 5 more companies: 7 of 9 claims and both changed figures were right. The two misses are corrected too, but not tried on new companies since. So read a claim as a hint, and look at the sentence below it.
 
+**New report alerts.** `newreports.py` looks for a report filed in the last four days by a company you follow or own, takes the comparison above, and leaves only what your rules let through. It reads one company after the other, after all other alerts have gone out, because a new report can take a minute. The SEC publishes the debt figures as data a little later than the report, so a message can wait for them, for up to a day. Each report brings one message at most.
+
 An opened report can need 300 MB, and Python keeps most of that. So `reading.py` opens each one in a short helper program that sends back the text and ends. For JPMorgan Chase, this cut the most memory used from 1.3 GB to 640 MB, and the time from 104 seconds to 44.
 
 I checked it on ten large companies with a second, slower method. Of 353 risk-factor sentences marked as new, that method found an old sentence resembling 8 of them.

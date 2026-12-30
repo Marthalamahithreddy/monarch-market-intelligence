@@ -19,6 +19,7 @@ from . import (
     journal,
     market,
     monthly,
+    newreports,
     notices,
     portfolio,
     practice,
@@ -263,12 +264,17 @@ def _month() -> list[dict]:
         return []
 
 
+def followed() -> set[str]:
+    """Everything the user follows or owns."""
+    return {*watchlist.saved()[0], *portfolio.held()}
+
+
 def pending() -> list[dict]:
     """Every alert from the last few days, sent or not: {id, title, text}."""
     watched = watchlist.view()
     found = events.view(watched)
     since = _since()
-    everyone = {*watchlist.saved()[0], *portfolio.held()}
+    everyone = followed()
     warnings = _signs(everyone, since)
     explained = {s["filing"] for s in warnings}
     out, covered = [*proved_wrong(since), *warnings], set()
@@ -302,11 +308,27 @@ def pending() -> list[dict]:
     return out + _results() + _insider_buys(everyone, since) + _prices() + _orders() + _rules() + _month()
 
 
+def _reports() -> list[dict]:
+    """What moved in new reports, by the user's own rules."""
+    try:
+        return newreports.messages(followed(), _since())
+    except Exception:
+        log.warning("The new reports could not be checked", exc_info=True)
+        return []
+
+
 def run() -> dict[str, str]:
     """Find what is new, list it in the app and send it. Returns what happened on each channel."""
     waiting = pending()
     notices.keep(waiting)
-    return _send(waiting)
+    results = _send(waiting)
+    # Reading a new report can take a minute, so everything else goes out first.
+    if late := _reports():
+        notices.keep(late, whole=False)
+        for name, result in _send(late).items():
+            if result != "nothing new" and not results.get(name, "").startswith("failed"):
+                results[name] = result
+    return results
 
 
 def run_prices() -> dict[str, str]:
