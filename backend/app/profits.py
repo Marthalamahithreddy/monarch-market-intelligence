@@ -15,8 +15,8 @@ OF_PARTS = {"", "OperatingSegmentsMember"}  # how a part's own figure is marked,
 SEVERAL = re.compile(r"Aggregation|^Total|^ReportableSegments?Member$")
 OTHERS = re.compile(r"^(?:AllOther|Other|Corporate)", re.I)  # may lack a figure, because it is no business of its own
 NO_PROFIT = re.compile(
-    r"PerShare|Percent|^OtherOperating|Tax(?:es)?(?:Expense|Benefit|Portion)|^IncomeLossFromEquityMethod|Nonoperating|Discontinued"
-    r"|AttributableToNoncontrolling|ComprehensiveIncome"
+    r"PerShare|Percent|^Other|^Noninterest|Tax(?:es)?(?:Expense|Benefit|Portion)|^IncomeLossFromEquityMethod|Nonoperating|Discontinued"
+    r"|AttributableTo\w*NoncontrollingInterest|ComprehensiveIncome"
 )
 # In the order in which they are taken, if a report gives several
 KINDS = {
@@ -33,6 +33,8 @@ KINDS = {
 SAYS_WHAT = re.compile(r"income|profit|earnings|EBIT|contribution|margin|loss", re.I)
 SHORT_FORM = re.compile(r"\s*(?:\(\w{1,2}\)|\[\w{1,2}\]|\*+|[\u00b9\u00b2\u00b3\u2070-\u2079]+|(?<=[a-z)]) ?\d)+$")
 OR_LOSS = re.compile(r"\s*/?\s*\((?:loss|losses|benefit|deficit|expense)\)", re.I)  # "Operating income/(loss)"
+BEFORE_TAX = re.compile(r"^IncomeLossFromContinuingOperationsBefore(Interest)?")
+NO_NAME = re.compile(r"^(?:adjusted|net|operating|segment|gross|total|income|profit|earnings|loss)$")
 YEARS = ("now", "before", "earlier")
 MOST_TRIES = 256
 LEAST = 2  # parts
@@ -79,11 +81,18 @@ def _year(found: dict, members: list[str], optional: set[str], unit: float) -> d
 def _called(labels: list[str], names: list[str], concept: str) -> str:
     """The company's name for this figure, unless its table has the names of the parts there."""
     parts = {re.sub(r"\W", "", n.lower()) for n in names}
+    # UPS writes "U.S. Domestic Operating Profit" beside the part that it calls "U.S. Domestic Package".
+    first = {n.lower().split()[0] for n in names if n.strip()}
+    first = {w for w in first if not NO_NAME.search(w)}
     for label in labels:
         tidy = " ".join(OR_LOSS.sub(" ", SHORT_FORM.sub("", label)).split()).strip(" :,")
         letters = re.sub(r"\W", "", tidy.lower())
-        if SAYS_WHAT.search(tidy) and not tidy.lower().startswith("total") and not any(p in letters for p in parts):
+        if not SAYS_WHAT.search(tidy) or tidy.lower().startswith("total") or tidy.lower().split()[0] in first:
+            continue
+        if not any(p in letters for p in parts):
             return tidy
+    if before := BEFORE_TAX.search(concept):
+        return "Income before interest and taxes" if before[1] else "Income before taxes"
     return spoken(concept.removesuffix("Loss")).capitalize()
 
 

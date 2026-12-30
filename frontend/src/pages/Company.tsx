@@ -254,7 +254,7 @@ function DebtFact({ of }: { of: ReturnType<typeof useApi<Financials>> }) {
     <div>
       <dt>Debt due in a year <Help id="debt-due" /></dt>
       <dd>{now ? <Link to="#debt">{now.due ? compact(now.due, sign(debt!.currency)) : "None"}</Link> : of.loading ? <Ghost>$10.0B</Ghost> : of.data?.source === "sec" ? <Link to="#debt">Not given</Link> : "-"}</dd>
-      <dd className="aside">{now ? now.due > 0 && now.covered && paid[now.covered] : instead}</dd>
+      <dd className="aside">{now ? (now.perhaps ? `Perhaps ${compact(now.perhaps, sign(debt!.currency))} more` : now.due > 0 && now.covered && paid[now.covered]) : instead}</dd>
     </div>
   );
 }

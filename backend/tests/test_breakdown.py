@@ -160,6 +160,17 @@ def test_products_of_a_tiny_part_do_not_stand_for_all_products():
         ("Ticket", "us-gaap:PassengerAirTrafficMember", "", "Ticket"),  # Delta
         ("Corporate &amp; Other", "us-gaap:MaterialReconcilingItemsMember", "", "Corporate & Other"),  # GE
         ("Total adjustments", "us-gaap:MaterialReconcilingItemsMember", "", "Adjustments"),
+        ("Consolidated sales and other operating revenues#*", "co:LowerFortyEightSegmentMember", "", "Lower 48"),
+        ("Consolidated sales and other operating revenues#*", "co:NorthSlopeMember", "", "North Slope"),
+        ("Net Aerospace Technologies sales", "co:AerospaceTechnologiesMember", "", "Aerospace Technologies"),
+        ("Net product revenue", "us-gaap:ProductMember", "", "Net product revenue"),
+        (
+            "SCS",
+            "us-gaap:CorporateNonSegmentMember",
+            "Our Supply Chain Solutions (“SCS”) shrank.",
+            "Supply Chain Solutions",
+        ),  # UPS
+        ("SCS", "us-gaap:CorporateNonSegmentMember", "", "Corporate"),
     ],
 )
 def test_a_part_is_called_what_the_company_calls_it(label, member, words, name):

@@ -17,9 +17,13 @@ DEBT = re.compile(
     r"|debentures?|bonds?)\b",
     re.I,
 )
+# OPENLANE calls $1.8 billion of loans "obligations collateralized by finance receivables". Its official name says more.
+NAMED = re.compile(r"Borrowings|LoansPayable|NotesPayable|NotesAndLoans|CommercialPaper|DebtCurrent|LinesOfCredit")
 # What is bought from suppliers on credit, what customers left with it, and what is owed on other loans.
 NO_DEBT = re.compile(
-    r"accounts|trade|deposit|lease|interest|receivable|suppl|\(note|\bless\b|net of|premium|exclud|non-?current", re.I
+    r"accounts|trade|deposit|lease|interest|(?<!finance )receivable|suppl|\(note|\bless\b|net of|premium|exclud"
+    r"|non-?current",
+    re.I,
 )
 # What stands before the current liabilities: what the company has, and at a utility also its equity and long-term debt.
 ABOVE = re.compile(r":(?:Assets|AssetsCurrent)$|StockholdersEquity|MinorityInterest|Capitalization|Noncurrent")
@@ -60,7 +64,8 @@ def own_loans(report) -> list[dict]:
     found = []
     for fact, name in zip(sheet[start:], names[start:], strict=False):
         label, amount = _label(fact), _amount(fact) or 0.0
-        if name.rpartition(":")[2] in OFFICIAL or amount <= 0 or not DEBT.search(label) or NO_DEBT.search(label):
+        tag = name.rpartition(":")[2]
+        if tag in OFFICIAL or amount <= 0 or not (DEBT.search(label) or NAMED.search(tag)) or NO_DEBT.search(label):
             continue
         if not any(abs(amount - k) <= due.SAME * amount for k in known):
             found.append({"name": label, "amount": amount, "date": last})

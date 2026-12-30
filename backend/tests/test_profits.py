@@ -118,6 +118,9 @@ def test_what_a_part_sells_to_the_others_counts_beside_its_profit():
         "NetIncomeLossAttributableToNoncontrollingInterest",
         "InterestIncomeExpenseNet",
         "GrossProfitPercentage",
+        "OtherSegmentIncomeExpense",  # Duke's side line, 644 beside the 5,337 that the part earned
+        "NoninterestIncomeOtherOperatingIncome",  # Morgan Stanley's "Other"
+        "NetIncomeLossAttributableToNonredeemableNoncontrollingInterest",
         "Revenues",
     ],
 )
@@ -145,3 +148,25 @@ def test_a_side_line_and_nothing_but_zeros_are_no_profit():
     ]
     zeros = [("Operating income", "OperatingIncomeLoss", p, 0, 0, 0) for p in (CHIPS, APPS)]
     assert read([*side, *zeros]) is None
+
+
+@pytest.mark.parametrize(
+    ("concept", "label", "called"),
+    [
+        ("OperatingIncomeLoss", "Chips operating profit", "Operating income"),  # UPS has the name of a part there
+        ("OperatingIncomeLoss", "Operating profit", "Operating profit"),
+        (
+            "IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest",
+            "Chips",
+            "Income before taxes",
+        ),
+        (
+            "IncomeLossFromContinuingOperationsBeforeInterestExpenseAndTaxes",
+            "Chips",
+            "Income before interest and taxes",
+        ),
+    ],
+)
+def test_the_profit_has_a_name_that_can_be_read(concept, label, called):
+    given = [(label, concept, CHIPS, 30, 20, 15), (label, concept, APPS, 5, 6, 7), (label, concept, {}, 35, 26, 22)]
+    assert read(given)["called"] == called

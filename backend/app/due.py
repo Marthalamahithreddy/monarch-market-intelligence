@@ -21,9 +21,11 @@ ALL_DUE = ("DebtCurrent",)
 ALL_SHORT = ("ShortTermBorrowings",)
 SHORT = (*ALL_SHORT, "CommercialPaper", "ShortTermBankLoansAndNotesPayable")
 # Other loans for less than a year, which come on top where no figure has all of them. The first is NextEra's and
-# Charter's. IDEXX has a line of credit.
+# Charter's, and Delta has its fuel card under the second. IDEXX has a line of credit.
 CREDIT = ("LinesOfCreditCurrent",)
-ON_TOP = ("OtherShortTermBorrowings", *CREDIT)
+ON_TOP = ("OtherShortTermBorrowings", "ShortTermNonBankLoansAndNotesPayable", *CREDIT)
+# Loans against what customers owe. The name does not say when they are due: soon at Evergy, in two years at Olin.
+UNSURE = ("TransfersAccountedForAsSecuredBorrowingsAssociatedLiabilitiesCarryingAmount",)
 OFTEN = 5  # days. CREDIT also stands for the size of a credit line. A real balance is in every report
 CASH = ("CashAndCashEquivalentsAtCarryingValue",)
 # About one company in seven gives its cash only together with money that is set aside for something.
@@ -65,6 +67,7 @@ GROUPS = (
     ALL_DUE,
     SHORT,
     ON_TOP,
+    UNSURE,
     OWED_SOON,
     CASH,
     CASH_ALL,
@@ -352,6 +355,17 @@ def _covered(due: float, cash: float | None, spare: float | None) -> str | None:
     return "year" if due <= cash + spare else "neither"
 
 
+def _perhaps(day: dict, annual: dict, table: dict | None) -> float | None:
+    """A loan that may be due within a year on top of the rest, because nothing says when it is."""
+    amount = _first(day, UNSURE) if OWED_SOON[0] in day else None  # at an insurer it is what it owes for lent shares
+    if not amount or max(_first(day, ALL_SHORT) or 0.0, _first(day, ALL_DUE) or 0.0) >= amount:
+        return None  # those names have all that is due, as at American Electric Power. OPENLANE gives a zero there
+    before, later = _first(annual, UNSURE), [y["amount"] or 0.0 for y in table["years"][1:]] if table else []
+    if before and any(abs(before - v) <= EXACT * before for v in later):
+        return None  # the table has it in a later year, as at Olin
+    return amount
+
+
 def _source(day: dict, end: date, cik: int) -> dict:
     newest = max(day.values(), key=_rank)
     return {"date": end.isoformat(), "url": filing_url(cik, newest.accession)}
@@ -454,6 +468,9 @@ def _told(days: dict, cik: int, year_end: date, spare: float | None, sic: str | 
     now = {"due": due, "cash": cash, "quarterly": quarterly, **_source(days[end], end, cik)}
     now["newer"] = last.isoformat() if last > end else None  # a report that does not give this figure
     now["covered"] = None if lender or due is None else _covered(due, cash, spare)
+    now["perhaps"] = None if lender else _perhaps(days[end], annual, table)
+    if now["perhaps"] and now["covered"] != "neither":
+        now["covered"] = None
     return {
         "now": now if due is not None else None,
         "by_year": table

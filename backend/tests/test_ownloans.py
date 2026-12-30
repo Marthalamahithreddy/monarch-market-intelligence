@@ -33,6 +33,13 @@ def test_a_loan_that_the_official_names_lack_is_found():
     assert read(ASSETS, LOAN, END) == [("Loans payable", 150e6, "2025-12-31")]
 
 
+def test_an_official_name_can_say_more_than_the_words_beside_the_amount():
+    # OPENLANE
+    words = "Obligations collateralized by finance receivables"
+    name = "us-gaap:TransfersAccountedForAsSecuredBorrowingsAssociatedLiabilitiesCarryingAmount"
+    assert read(ASSETS, (words, name, 150), END) == [(words, 150e6, "2025-12-31")]
+
+
 def test_a_loan_that_the_notes_give_under_an_official_name_is_known():
     assert read(ASSETS, LOAN, END, notes=[("Short-term debt", "us-gaap:ShortTermBorrowings", 150)]) == []
 

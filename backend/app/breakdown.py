@@ -51,6 +51,8 @@ PLAIN = {
     "ProductAndServiceOther": "Other",
     "ServiceOther": "Other",
     "A.Pacific": "Asia Pacific",  # Coca-Cola
+    "LowerFortyEight": "Lower 48",  # ConocoPhillips
+    "LowerFortyEightSegment": "Lower 48",
 }
 ENDING = re.compile(
     r"\s+(?:segment (?:net )?sales|(?:reportable |operating |business )?segment|member|total)[s.]*$", re.I
@@ -59,9 +61,11 @@ NOTE_MARK = re.compile(r"\s*(?:\(\w{1,2}\)|\[\w{1,2}\]|\*+|[¹²³⁴⁵⁶⁷�
 BEFORE_NAME = re.compile(r"^(?:(?:total )?(?:net )?(?:sales|revenues?)\s*[:\u2013\u2014-]\s*|total\s+)", re.I)
 SAYS_LITTLE = re.compile(
     r"\b(?:total|eliminat\w*|reconcil\w*|adjust\w*|20\d\d|years?|ended)\b"
-    r"|^(?:net |operating )?(?:sales|revenues?)(?: and (?:sales|revenues?))?$",
+    r"|^(?:(?:consolidated|net|operating) )*(?:sales|revenues?)"
+    r"(?: and (?:other )?(?:operating )?(?:sales|revenues?))?\W*$",
     re.I,
 )
+SOLD_BY = re.compile(r"^Net ([A-Z].*?) (?:sales|revenues?)$")  # "Net Aerospace Technologies sales" at Honeywell
 OFTEN = {"and", "of", "the", "other", "products", "product", "services", "sales", "revenue", "revenues"}
 SHORT = re.compile(r"^[A-Z]{3,5}$")
 SMALL_WORDS = re.compile(r"(?<=\s)(?:And|Of|The|In|For)(?=\s)")
@@ -186,7 +190,8 @@ def _letters(text: str) -> str:
 
 def _tidy(name: str) -> str:
     """Without marks for footnotes, "Total" and "segment", and with a capital."""
-    name = BEFORE_NAME.sub("", ENDING.sub("", NOTE_MARK.sub("", " ".join(name.split())))).strip(" :,")
+    name = SOLD_BY.sub(r"\1", NOTE_MARK.sub("", " ".join(name.split())))
+    name = BEFORE_NAME.sub("", ENDING.sub("", name)).strip(" :,")
     if name.endswith(".") and not re.search(r"\b(?:[A-Z]|Inc|Corp|Co|Ltd)\.$", name):
         name = name[:-1]
     name = re.sub(r"\bU ?s\b", "U.S.", name, flags=re.I) if re.search(r"\bU ?[Ss]\b(?!\.)", name) else name
@@ -214,6 +219,10 @@ def _called(row: dict, words) -> str:
         return next((x for x in labels if not SAYS_LITTLE.search(x)), PLAIN.get(official, "Other"))
     if official == "CorporateNonSegment" and (row["now"] or 0) < 0:  # what is taken off again at UnitedHealth
         official = "CorporateReconcilingItemsAndEliminations"
+    if official == "CorporateNonSegment":  # UPS has its Supply Chain Solutions there, and writes "SCS"
+        short = next((x for x in labels if SHORT.search(x) and _in_full(x, words) != x), None)
+        if short:
+            return short
     if official in PLAIN:
         return PLAIN[official]
     name = ENDING.sub("", spoken(row["member"]))

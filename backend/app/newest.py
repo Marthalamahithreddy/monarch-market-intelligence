@@ -10,7 +10,7 @@ from .pagefacts import as_facts
 
 log = logging.getLogger(__name__)
 SAVED = DATA / "changes"  # beside what else is read from reports
-VERSION = 2  # raise this when the reading changes, so saved results are worked out again
+VERSION = 4  # raise this when the reading changes, so saved results are worked out again
 MOST = 4  # reports read for one company. More are never missing in a row
 FORMS = ("10-K", "10-Q")
 

@@ -313,6 +313,13 @@ def test_other_loans_come_on_top_where_no_figure_has_all_of_them():
     # Charter has nothing else, and NextEra has commercial paper too.
     assert told(annual(**lines))["now"]["due"] == 130
     assert told(annual(**lines, CommercialPaper=50))["now"]["due"] == 180
+    # Delta's fuel card
+    assert (
+        told(annual(LongTermDebtCurrent=2981, ShortTermNonBankLoansAndNotesPayable=1100, LiabilitiesCurrent=33575))[
+            "now"
+        ]["due"]
+        == 4081
+    )
     # Linde's total has them already, and so has Pfizer's.
     assert told(annual(**lines, CommercialPaper=50, ShortTermBorrowings=80))["now"]["due"] == 180
     assert told(annual(**lines, CommercialPaper=50, DebtCurrent=180))["now"]["due"] == 180
@@ -332,6 +339,28 @@ def test_a_loan_against_customers_bills_is_not_taken_for_one_due_soon():
     # The name says nothing about when it is due. At Olin that is in two years.
     tag = "TransfersAccountedForAsSecuredBorrowingsAssociatedLiabilitiesCarryingAmount"
     assert told(annual(LongTermDebtCurrent=110, LiabilitiesCurrent=900, **{tag: 340}))["now"]["due"] == 110
+
+
+def test_a_loan_that_may_be_due_soon_is_named_and_the_cash_is_not_said_to_cover_the_debt():
+    unsure, cash = {due.UNSURE[0]: 340}, {"CashAndCashEquivalentsAtCarryingValue": 200}
+    lines = {"LongTermDebtCurrent": 110, "LiabilitiesCurrent": 900, **unsure, **cash}
+
+    def said(**more):
+        now = told(annual(**(lines | more)), 50)["now"]
+        return now["due"], now["perhaps"], now["covered"]
+
+    assert said() == (110, 340, None)
+    # OPENLANE gives a zero for its short-term loans, which says nothing about this one.
+    assert said(ShortTermBorrowings=0) == (110, 340, None)
+    # At American Electric Power the short-term loans have it.
+    assert said(ShortTermBorrowings=400) == (510, None, "neither")
+    # What the cash does not cover without it stays so.
+    assert said(CashAndCashEquivalentsAtCarryingValue=20) == (110, 340, "neither")
+    # MetLife names no current liabilities, and means what it owes for the shares it lent.
+    insurer = {t: v for t, v in lines.items() if t != "LiabilitiesCurrent"}
+    assert told(annual(**insurer), 50)["now"]["perhaps"] is None
+    # Olin's table has it in its third year.
+    assert said(**table(110, 0, 340, 0, 0, later=500)) == (110, None, "cash")
 
 
 def test_a_bank_loan_given_as_a_line_of_credit_counts_with_the_convertible_notes():
