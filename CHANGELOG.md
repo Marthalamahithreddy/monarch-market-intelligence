@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## v2.6.0
+
+This version looks further back: what was due within a year in the last ten annual reports and whether the cash covered it, three years of sales and profit for each part of a business, and which old reports had a phrase. It also corrects the debt due soon at a number of companies. If you have v2.0.0 or newer, press **Update** in MMI. If you have v1.9 or older, download MMI.zip once more and start the new copy. It finds your trades and notes by itself.
 
 - **Debt over the years:** the Debt section now looks back over up to ten annual reports. One sentence says in how many of them the cash covered what was due within a year, and when the most was due. Open the list to see each report, with a link to it. If the debt due in one year kept rising from report to report, MMI points it out: at Enbridge, 2027 went from C$3.38 billion to C$4.70 billion and then C$8.99 billion.
 - **Three years of sales by part:** where the sales come from now also shows the year before last, if that year's rows add up to all sales too. At NVIDIA, Compute went from 64% of sales to 75% in two years.
@@ -15,6 +17,7 @@
 - **Fixed: money counted twice at LyondellBasell and Merck.** LyondellBasell's cash was $2.1 billion too high, because its report marks the same funds twice. At both, short-term loans were named on top of a debt table that already has them.
 - **Fixed: an interest rate swap shown as the reason for a debt year.** A swap is not a loan, so such a sentence is left out, unless it names a loan too.
 - **Fixed: regions shown as a country code.** Broadridge's report says Europe where MMI said GB. MMI now takes the words above the figures.
+- **The first look after you update takes longer:** MMI reads each company's reports once more, for up to a minute.
 
 ## v2.5.0
 

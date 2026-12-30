@@ -49,13 +49,13 @@ There is no account to create and no key to buy. Your trades and notes stay on y
 
 **Look at the market.** About 4,000 US-listed companies in one table and on a map. Filter them by size, price, trend, sales growth, profit and debt, or start from a ready-made list.
 
-**Understand one company.** Up to 20 years of its accounts, each number linked to its SEC filing. How much it sells with each product and in each region. Whether today's price is high for it, how often waiting paid off, what insiders bought, and five serious warning signs.
+**Understand one company.** Up to 20 years of its accounts, each number linked to its SEC filing. How much it sells with each product and in each region, over three years, and what each part of the business earns. Whether today's price is high for it, how often waiting paid off, what insiders bought, and five serious warning signs.
 
 ![Apple's page, with its price, its value and the debt due within a year side by side](docs/mmi-company.png)
 
-**See when its debt is due.** Total debt says little about when it hurts. MMI puts what a company must pay back within a year next to its cash and its yearly free cash flow, and shows the rest year by year, beside what last year's report gave for the same years. The amount stands beside the price, and leads to the rest. MMI also compares the footnotes about debt with last year's: who it borrows from, what it promised its lenders, and whether a footnote suddenly got much longer. Not every company gives all of this in a form that MMI can read, and MMI does not guess.
+**See when its debt is due.** Total debt says little about when it hurts. MMI puts what a company must pay back within a year next to its cash and its yearly free cash flow, and shows the rest year by year, beside what last year's report gave for the same years. It also looks back over up to ten annual reports, to show how often the cash was enough. The amount stands beside the price, and leads to the rest. MMI also compares the footnotes about debt with last year's: who it borrows from, what it promised its lenders, and whether a footnote suddenly got much longer. Not every company gives all of this in a form that MMI can read, and MMI does not guess.
 
-![What Enbridge must pay back within a year, its debt by year beside the report before, and its own words about what moved](docs/mmi-due.png)
+![What Enbridge must pay back within a year, its debt by year beside the report before, its own words about what moved, and how often its cash was enough](docs/mmi-due.png)
 
 **See what a report changed.** Annual reports repeat most of their wording every year. MMI compares the newest one with the one before and shows what is new as short lines, in the company's own words. Press one to read the whole passage. It covers risks, lawsuits, debt, accounting policies, the largest customers and management's discussion. **Copy what moved** puts the debt, the figures that moved and the claims that are gone on your clipboard, with links to the reports. Type a phrase, and MMI shows which of the last ten annual reports had it. And if you want, MMI tells you what moved when a company you follow files a new one, by rules you choose.
 
