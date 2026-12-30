@@ -523,5 +523,7 @@ def changes(symbol: str) -> dict:
         log.warning("No figures for %s", symbol, exc_info=True)
         figures = {"annual": [], "quarters": []}  # the text is still worth reading
     for r in reports:
+        for b in r.get("boasts") or []:
+            b["phrase"] = boasts.core(b["before"])
         _add_numbers(r, figures["annual" if r["now"]["form"] == "10-K" else "quarters"], figures.get("currency"))
     return {"symbol": symbol, "reports": reports}

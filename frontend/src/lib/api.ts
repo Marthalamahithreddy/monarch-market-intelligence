@@ -245,18 +245,41 @@ export type SalesParts = {
     until: string | null;
     now: number | null;
     before: number | null;
+    /** Two years before */
+    earlier?: number | null;
     splits: Partial<Record<"products" | "parts" | "regions", SalesPart[]>>;
+    /** What each part of the business earned. Null if the report does not give it, or if it does not add up. */
+    profits?: PartProfits | null;
     /** Whether there were yearly sales to check it against. */
     checked: boolean;
     /** Years whose debt moved a lot since the report before, with the report's own sentences about it, if any */
-    debt?: { until: string; said: string[] }[] | null;
+    debt?: { until: string; said: string[]; /** Only about credit lines, not about what was borrowed */ limit?: boolean }[] | null;
+    /** Loans due within a year that the company marks with a name of its own, so that the SEC's data lacks them */
+    own_loans?: { name: string; amount: number; date: string }[];
+    /** The same from the report that says what is due now, which can be a quarterly one */
+    own_now?: { name: string; amount: number; date: string }[];
     url: string;
   } | null;
+};
+type ThreeYears = Record<"now" | "before" | "earlier", number | null>;
+export type PartProfits = {
+  kind: "operating" | "ebitda" | "own" | "pretax" | "net" | "gross";
+  /** The company's own name for it */
+  called: string;
+  together: number;
+  /** What the whole company earned, if that is another amount */
+  whole: number | null;
+  /** Whether the report has a total that the parts add up to */
+  checked: boolean;
+  /** "sales" can include what a part sells to the others */
+  rows: ({ name: string; sales: ThreeYears } & ThreeYears)[];
 };
 export type SalesPart = {
   name: string;
   now: number | null;
   before: number | null;
+  /** Two years before. Missing if the rows of that year do not add up to all sales. */
+  earlier?: number | null;
   /** Two letters, for a region that is one country */
   country?: string;
   /** Not a part, but what is taken off or added so that it all fits */
@@ -296,6 +319,12 @@ export type DebtDue = {
   currency: string;
   /** What is due are convertible notes, and nothing says when the rest is. */
   notes?: boolean;
+  /** Up to ten annual reports, newest first. Null if fewer than three say what was due. */
+  over_years?: {
+    reports: { date: string; url?: string; due: number | null; cash?: number | null }[];
+    /** Years whose debt went up from report to report, oldest report first */
+    rising: { until: string; reports: { date: string; amount: number }[] }[];
+  } | null;
 };
 export type Intraday = {
   /** Seconds since 1970, at the end of each step. */
@@ -785,7 +814,18 @@ export type MovedFigure = {
 /** One of the company's own figures, such as adjusted EBITDA, that names other things than before */
 export type OwnFigure = { name: string; added: string[]; gone: string[]; pairs: { before: string; pieces: [string, boolean][] }[] };
 /** A claim that the new report no longer makes. `now` is the closest it says, `first` a place that only one can have. */
-export type Boast = { before: string; now: string | null; first: boolean };
+/** `phrase` holds the few words that make the claim, to look for in older reports. */
+export type Boast = { before: string; now: string | null; first: boolean; phrase?: string | null };
+/** In which annual reports a phrase is, the newest first. `there` is null if the SEC's search does not hold the report. */
+export type PhraseYears = {
+  symbol: string;
+  phrase: string;
+  shorter: boolean;
+  signs: boolean;
+  reports: { period_end: string; url: string | null; accession: string | null; there: boolean | null }[];
+};
+/** The sentence with the phrase: what is before it, the phrase, and what is after it. */
+export type PhraseSentence = { pieces: [string, string, string] | null; count: number; url: string };
 type ReportInfo = { form: "10-K" | "10-Q"; filed: string; period_end: string | null; url: string };
 export type NumberChange = {
   line: Line;

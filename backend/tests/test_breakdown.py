@@ -5,9 +5,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from app import breakdown, market, parts, reading
+from app import breakdown, loans, market, parts, reading
 
 NOW, BEFORE = ("2025-01-01", "2025-12-31"), ("2024-01-01", "2024-12-31")
+EARLIER = ("2023-01-01", "2023-12-31")
 PART, PRODUCT, REGION = "StatementBusinessSegmentsAxis", "ProductOrServiceAxis", "StatementGeographicalAxis"
 WITHIN = "ConsolidationItemsAxis"
 TOTAL = ("Total sales", {}, 100, 80)
@@ -60,6 +61,20 @@ def test_a_group_next_to_what_is_inside_it_is_not_counted_twice():
 def test_rows_that_add_up_in_one_year_only_are_not_a_split():
     out = read(TOTAL, ("Chips", {PART: "co:ChipsMember"}, 60, 50), ("Software", {PART: "co:SoftwareMember"}, 40, 20))
     assert out["splits"] == {}
+
+
+def test_the_year_before_that_is_shown_if_it_adds_up_too():
+    three = {"days": (NOW, BEFORE, EARLIER)}
+    total = ("Total", {}, 100, 80, 70)
+    out = read(
+        total, ("Chips", {PART: "co:ChipsMember"}, 60, 50, 45), ("Apps", {PART: "co:AppsMember"}, 40, 30, 25), **three
+    )
+    assert out["earlier"] == 70e6 and [r["earlier"] for r in out["splits"]["parts"]] == [45e6, 25e6]
+    # Parts that were cut differently two years before
+    out = read(
+        total, ("Chips", {PART: "co:ChipsMember"}, 60, 50, 45), ("Apps", {PART: "co:AppsMember"}, 40, 30, 5), **three
+    )
+    assert out["splits"]["parts"] and all("earlier" not in r for r in out["splits"]["parts"])
 
 
 def test_only_a_total_that_agrees_with_the_known_sales_is_used():
@@ -155,7 +170,7 @@ def test_a_part_is_called_what_the_company_calls_it(label, member, words, name):
 def test_a_quarterly_report_has_no_yearly_split():
     quarter = (("2025-10-01", "2025-12-31"), ("2024-10-01", "2024-12-31"))
     out = read(TOTAL, ("A", {PART: "co:AaaMember"}, 60, 50), ("B", {PART: "co:BbbMember"}, 40, 30), days=quarter)
-    assert out == {"until": None, "now": None, "before": None, "splits": {}}
+    assert out == {"until": None, "now": None, "before": None, "splits": {}, "own_loans": []}
 
 
 @pytest.fixture
@@ -212,6 +227,69 @@ def test_a_year_whose_debt_moved_gets_the_reports_own_sentence():
     stayed = {"until": "2027-12-28", "amount": 500, "before": 500, "moved": False}
     table = {"years": [moved, stayed], "before": {"date": "2024-12-31"}}
     redeemed = "In June 2025, the Company fully redeemed its 2026 Notes."
-    assert parts.debt_moves([redeemed], table) == [{"until": "2026-12-28", "said": [redeemed]}]
-    assert parts.debt_moves(None, table) == [{"until": "2026-12-28", "said": []}]
+    assert parts.debt_moves([redeemed], table) == [{"until": "2026-12-28", "said": [redeemed], "limit": False}]
+    assert parts.debt_moves(None, table) == [{"until": "2026-12-28", "said": [], "limit": False}]
     assert parts.debt_moves([redeemed], table | {"before": None}) is None
+
+
+@pytest.mark.parametrize(
+    ("sentence", "limit"),
+    [
+        # Enbridge: the size of the credit lines, and nothing on how much was drawn
+        ("In July 2025, we renewed approximately $8.8 billion of our 364-day extendible credit facilities.", True),
+        ("We extended our revolving credit facility to 2028, and $300 million was outstanding under it.", False),
+        ("We borrowed $500 million under our credit facility due in 2027.", False),
+        ("In May 2025, we issued $1.0 billion of notes due 2027.", False),
+        ("In May 2025, we entered into a $1.0 billion term loan credit agreement that matures in 2027.", False),
+    ],
+)
+def test_the_size_of_a_credit_line_is_not_what_was_borrowed(sentence, limit):
+    assert loans.only_a_limit(sentence) is limit
+
+
+def side_by_side(*heads):
+    """The regions as columns, with their names above them, and one line for each year."""
+    regions = {"country:US": (70, 60), "country:CA": (20, 15), "country:GB": (10, 5)}
+    lines = [("Revenues", {REGION: code}, *amounts) for code, amounts in regions.items()]
+    found = page(TOTAL, *lines)
+    first, *others = found.split("<tr><td>Revenues</td>")
+    cells = [o.split("</tr>")[0].split("</td>")[:2] for o in others]
+    table = "<tr><td></td>" + "".join(f"<td>{h}</td>" for h in heads) + "</tr>"
+    for year in (0, 1):
+        table += "<tr><td>Revenues</td>" + "".join(c[year] + "</td>" for c in cells) + "</tr>"
+    return breakdown.from_page(first + "</table><table>" + table + "</table></body></html>", {"2025-12-31": 100e6})
+
+
+def test_a_region_that_is_only_a_code_gets_the_name_above_its_column():
+    # Broadridge marks what it calls Europe as GB.
+    regions = side_by_side("United<br>States", "Canada", "Europe")["splits"]["regions"]
+    assert [r["name"] for r in regions][1:] == ["Canada", "Europe"]
+    assert [r.get("country") for r in regions][1:] == [None, None]
+
+
+def test_a_code_without_a_name_above_it_keeps_its_country():
+    regions = side_by_side("2025", "2025", "2025")["splits"]["regions"]
+    assert [(r["name"], r.get("country")) for r in regions][1:] == [("CA", "CA"), ("GB", "GB")]
+
+
+def test_a_swap_is_no_loan():
+    until, start = breakdown.date(2026, 12, 28), breakdown.date(2024, 12, 31)
+    swap = (
+        "In May 2025, a subsidiary entered into an interest rate swap agreement with a bank for a notional amount of "
+        "$85.9 million, maturing on May 18, 2026."
+    )
+    loan = "In May 2025, a subsidiary borrowed $85.9 million under a loan, maturing on May 18, 2026."
+    assert loans.explain([swap, loan], until, True, start) == [loan]
+
+
+@pytest.mark.parametrize(
+    "beside",
+    [
+        "The Capped Calls expire on December 1, 2026, and were bought in May 2025 for $10 million with the 2026 Notes.",
+        "Interest expense for 2025 included $3.3 million for the notes due December 1, 2026 redeemed in May 2025.",
+    ],
+)
+def test_options_and_the_cost_of_a_loan_do_not_explain_a_debt_year(beside):
+    until, start = breakdown.date(2026, 12, 28), breakdown.date(2024, 12, 31)
+    done = "In May 2025, we redeemed $500 million of our notes due December 1, 2026."
+    assert loans.explain([beside, done], until, False, start) == [done]

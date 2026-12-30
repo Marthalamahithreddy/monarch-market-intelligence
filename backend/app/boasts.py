@@ -90,6 +90,7 @@ FIELD_OF = re.compile(r"\bleaders? (?:in|for|of) ((?:[\w'’&-]+ ?){1,6})", re.I
 ANY_FIELD = {"industry", "market", "category", "global", "world", "space", "field", "area", "united", "state"}
 SAME = 4  # words, besides the praise, that two sentences share when they say the same
 MOST = 6
+CORE = 7  # words of a claim that are looked for in older reports
 BLOCK_END = re.compile(r"</(?:p|div|li|tr|td|h[1-6])>|<br\s*/?>", re.I)
 
 
@@ -104,6 +105,27 @@ def _praise(sentence: str) -> set[str]:
     words = [m[0].lower() for m in PRAISE.finditer(sentence)]
     found = {next((k for k in KINDS if k in w), w) for w in words}
     return found | ({"first"} if found and FIRST.search(ONE_OF.sub(" ", sentence)) else set())
+
+
+def core(sentence: str) -> str | None:
+    """The few words that make the claim, to look for in older reports. The rest of a sentence changes every year."""
+    found = FIRST.search(sentence) or PRAISE.search(sentence)
+    if not found:
+        return None
+    start = found.start()
+    if article := re.search(r"\b(?:an?|the) $", sentence[:start], re.I):
+        start = article.start()
+    # Up to the next pause. The full stops in "U.S." are none.
+    said = re.split(r"[,;:()“”\"]|[.!?](?= [A-Z]|$)| [-–—] ", sentence[start:])[0]
+    # The search misses words with an apostrophe, so of "the world's largest maker of anvils" the end is kept.
+    runs = [run.split() for run in re.split(r"\S*\w['’]\S*", said)]
+    words = runs[0] if len(runs[0]) > 1 else max(runs, key=len)
+    if cut := next((i for i, w in enumerate(words) if i > 1 and w.lower() in ("with", "by", "that", "which")), None):
+        words = words[:cut]  # what follows is a number that changes every year
+    words = words[: max(CORE, len(found[0].split()))]
+    while words and words[-1].lower() in SMALL:
+        words.pop()
+    return " ".join(words) if len(words) > 1 else None
 
 
 def _words(sentence: str) -> set[str]:

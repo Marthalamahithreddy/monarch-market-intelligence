@@ -1994,6 +1994,59 @@ h1 .ghost {
   margin: 0 0 var(--s2);
   white-space: normal;
 }
+/* One mark for each annual report, the newest last */
+.said-years {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--s2);
+  margin: var(--s3) 0 var(--s4);
+  padding: 0;
+  list-style: none;
+}
+.said-years :is(button, div) {
+  display: grid;
+  gap: var(--s1);
+  width: 100%;
+  height: 100%;
+  padding: var(--s2) var(--s3);
+  text-align: left;
+}
+.said-years .when {
+  font-size: var(--t2);
+}
+.said-years :is(.says, .silent) {
+  font-size: var(--t2);
+}
+.said-years .says {
+  font-weight: var(--bold);
+}
+.said-years .says::before {
+  content: "";
+  display: inline-block;
+  width: 0.6rem;
+  height: 0.6rem;
+  margin-right: var(--s1);
+  border-radius: 50%;
+  background: var(--gold);
+}
+.said-years .silent {
+  font-weight: 400;
+}
+@media (max-width: 40rem) {
+  .said-years {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+.filters.phrase {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.filters.phrase ~ [role="status"] {
+  margin-top: var(--s4);
+}
+.moved li > button.link {
+  display: block;
+  margin-top: var(--s1);
+}
 .topics {
   margin-bottom: var(--s1);
   font-size: var(--t2);
@@ -3108,7 +3161,7 @@ dl.holds > div:first-child {
 .debt-due .facts {
   margin-block: var(--s4);
 }
-.debt-due h3 {
+:is(.debt-due, .sales-parts) h3 {
   margin-top: var(--s6);
   font-size: var(--t5);
 }

@@ -16,7 +16,7 @@ from statistics import median
 import pandas as pd
 import yfinance as yf
 
-from . import feeds, market
+from . import feeds, market, newest
 from .cache import ttl_cache
 from .config import sec_identity
 from .due import debt_due, otherwise
@@ -94,6 +94,15 @@ CONCEPTS = {
 }
 # Disney files the sum of its divisions as operating income, before the head office, write-downs and restructuring.
 BY_DIVISION = {1744489, 1001039}
+EARNED = {
+    "NetIncomeLoss",
+    "ProfitLoss",
+    "Revenues",
+    "SalesRevenueNet",
+    "RevenueFromContractWithCustomerExcludingAssessedTax",
+    "RevenueFromContractWithCustomerIncludingAssessedTax",
+}
+ANOTHER = 1.5, 100  # times as much on the same day. Then two companies have filed under one number
 SHOWN = 10  # years at first. The page has the earlier ones too, back to about 2007, when the SEC's data starts
 FEWEST = 100_000  # shares. No listed company has fewer
 SAME_YEAR = timedelta(days=20)  # the last day of a year can be given in two ways, such as October 31 and November 1
@@ -735,6 +744,40 @@ def recent_filings(company, limit: int = 6) -> list[dict]:
     ]
 
 
+def of_one_company(facts: list) -> list:
+    """Without what another company filed under the same number.
+
+    Republic Airways took over Mesa's number at the SEC in 2025. Its first report gives other total assets for the end
+    of 2024 than Mesa's own did, 2.8 billion instead of 0.4. So all that was filed before is about Mesa. A company that
+    only corrected its figures, as PENN did, still has the same sales or profit for a year as before.
+    """
+    told: dict[date, list[tuple[date, float]]] = {}
+    for f in facts:
+        if _concept(f) == "Assets" and f.numeric_value and not f.period_start and not f.dimensions:
+            if f.filing_date and (f.form_type or "").startswith("10-K"):
+                told.setdefault(f.period_end, []).append((f.filing_date, float(f.numeric_value)))
+    since = None
+    for given in told.values():
+        given.sort()
+        first, last = given[0][1], given[-1][1]
+        times = max(first, last) / min(first, last) if min(first, last) > 0 else 1.0
+        if ANOTHER[0] <= times <= ANOTHER[1]:  # more is a mistake with thousands and millions
+            begins = min(day for day, value in given if abs(value - last) <= 0.05 * last)
+            since = max(since or begins, begins)
+    if not since:
+        return facts
+    earned: dict[tuple, tuple[set, set]] = {}
+    for f in facts:
+        if _concept(f) in EARNED and f.numeric_value and f.period_start and not f.dimensions and f.filing_date:
+            # Not in a proxy statement: Republic's still has the profits of Mesa.
+            if (f.period_end - f.period_start).days > 340 and f.form_type in ("10-K", "10-KT"):
+                given = earned.setdefault((_concept(f), f.period_start, f.period_end), (set(), set()))
+                given[f.filing_date >= since].add(float(f.numeric_value))
+    if any(abs(a - b) <= 0.1 * abs(b) for old, new in earned.values() for a in old for b in new):
+        return facts
+    return [f for f in facts if f.filing_date and f.filing_date >= since]
+
+
 @ttl_cache(6 * 3600)
 def _sec(symbol: str) -> dict:
     import edgar
@@ -742,6 +785,7 @@ def _sec(symbol: str) -> dict:
     edgar.set_identity(sec_identity())
     company = edgar.Company(symbol)
     facts = list(company.get_facts() or [])
+    facts = of_one_company(facts + newest.missing(company, facts))
     splits = yf.Ticker(symbol).splits
     if len(splits):
         splits = divide(symbol, splits)[0]  # a spin-off does not change anyone's number of shares

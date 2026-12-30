@@ -253,11 +253,16 @@ export function OwnFigures({ changed }: { changed: (OwnFigure & { from?: string 
 }
 
 /** What a company said in praise of itself, and says nowhere in its new report. */
-export function Boasts({ gone }: { gone: Boast[] }) {
+export function Boasts({ gone, ask }: { gone: Boast[]; ask?: (phrase: string) => void }) {
   const all = gone.map((b) => (
     <li key={b.before}>
       <q>{b.before}</q>
       <span className="fine">{b.now ? <>The closest it says now: {b.now}</> : "MMI found nothing like it in the new report."}</span>
+      {ask && b.phrase && (
+        <button type="button" className="link" onClick={() => ask(b.phrase!)}>
+          See which years said it
+        </button>
+      )}
     </li>
   ));
   return <Few all={all}>{(shown) => <ul className="moved">{shown}</ul>}</Few>;

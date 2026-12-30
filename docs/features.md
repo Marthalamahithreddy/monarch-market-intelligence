@@ -34,11 +34,11 @@ What you see after you press a name.
 
 ![Nvidia's financials, each number linked to its SEC filing](mmi-financials.png)
 
-**Debt.** What is due within a year stands beside the price, and leads to all of it. What the company must pay back within a year, next to its cash and a year of free cash flow, from its newest report. One sentence says whether that covers it. Bars show its long-term debt by year, and what the report gives no year for has a row of its own. Thin bars show what the report a year before gave for the same years. If a year moved a lot, MMI points it out and quotes the company's own sentence about it, if its debt footnote has one. Some companies, many banks among them, do not give this in a form that MMI can read. Then the page shows their debt in one figure, or everything they owe, and for a bank, broker or insurer how much of its own money stands behind it. Below that is what is new in the footnotes about debt, in the newest quarterly and annual report: new loans, promises to lenders, and sentences in which only an amount or a due date moved, such as a credit line that shrank.
+**Debt.** What is due within a year stands beside the price, and leads to all of it. What the company must pay back within a year, next to its cash and a year of free cash flow, from its newest report. One sentence says whether that covers it. Bars show its long-term debt by year, and what the report gives no year for has a row of its own. Thin bars show what the report a year before gave for the same years. If a year moved a lot, MMI points it out and quotes the company's own sentence about it, if its debt footnote has one. Some companies, many banks among them, do not give this in a form that MMI can read. Then the page shows their debt in one figure, or everything they owe, and for a bank, broker or insurer how much of its own money stands behind it. Over the years looks back on up to ten annual reports: what was due within a year in each, next to the cash of that day, and any year whose debt kept rising from report to report. Below that is what is new in the footnotes about debt, in the newest quarterly and annual report: new loans, promises to lenders, and sentences in which only an amount or a due date moved, such as a credit line that shrank.
 
 ![What Enbridge must pay back within a year, its debt by year beside the report before, and its own words about what moved](mmi-due.png)
 
-**Where the sales come from.** How much a company sells with each product, part of its business and region, this year and the year before, from its newest annual report. One sentence names the largest part and the one behind most of the growth. A split is only shown if it adds up to all sales in both years.
+**Where the sales come from.** How much a company sells with each product, part of its business and region, this year and the two years before, from its newest annual report. One sentence names the largest part and the one behind most of the growth. A split is only shown if it adds up to all sales in both of the last two years, and the year before them only if it does so too. Below that is what each part of the business earns, over three years, and how much of its sales is left as profit, if the report gives it. The part that sells the most is often not the one that earns the most.
 
 ![Where NVIDIA's sales come from, by product, this year and the year before](mmi-sales.png)
 
@@ -65,6 +65,8 @@ What you see after you press a name.
 ![What changed at Meta, one line for each new fact, with one passage open](mmi-changes.png)
 
 **What it says differently.** Two changes that nobody announces, on a company's page and under What changed. Claims that are gone: what a company said in praise of itself a year ago and says nowhere in its new annual report, with the closest thing it says now. And its own figures, such as adjusted EBITDA, when their explanation now names something else than before.
+
+**Has it said this before?** In the same section, type a phrase, or press a claim that is gone. MMI marks which of the last ten annual reports had it, and pressing a year shows the sentence in that report. Caterpillar called itself "a leading U.S. exporter" in every report from 2016 to 2024, and not in the one for 2025. The phrase goes to the SEC's own search.
 
 ![Four claims that Teladoc no longer makes in its annual report](mmi-words.png)
 

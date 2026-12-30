@@ -36,6 +36,18 @@ TAKEN = re.compile(
     r"|offering (?:and sale )?of)\b",
     re.I,
 )
+# "We renewed $8.8 billion of our credit facilities": what could be borrowed, and not what was
+LINE = re.compile(r"\b(?:credit (?:facilit(?:y|ies)|lines?|agreements?)|lines? of credit|revolv\w+)\b", re.I)
+LENT = re.compile(
+    r"\b(?:borrow(?:ed|ings?)|dr[ae]wn?|outstanding|proceeds|repa(?:id|y\w*)|redeem\w*|issu(?:ed|ance)|notes"
+    r"|term loans?)\b",
+    re.I,
+)
+# Protects a loan against higher interest, and is none itself, although it has an amount and an end too
+SWAP = re.compile(r"\bnotional\b|\b(?:swap|hedg\w+|collar|cap) (?:agreement|contract)s?\b", re.I)
+A_LOAN = re.compile(r"\b(?:notes?|loans?|borrow\w*|bonds?|debentures?|facilit(?:y|ies)|repa(?:y|id)\w*)\b", re.I)
+# What a loan cost, and options that a company buys along with convertible notes. Neither says what became of a loan.
+BESIDE = re.compile(r"^(?:the |our |such |these )?(?:capped calls?|interest expense)\b", re.I)
 MOST = 2  # sentences for each year
 
 
@@ -75,9 +87,15 @@ def _since(sentence: str, start: date) -> bool:
     return not days or max(days) >= (start.year, start.month)
 
 
+def only_a_limit(sentence: str) -> bool:
+    """Whether a sentence is about a credit line and does not say how much of it was borrowed."""
+    return bool(LINE.search(sentence)) and not LENT.search(sentence)
+
+
 def explain(said: list[str], until: date, more: bool, start: date) -> list[str]:
     """What was done, since `start`, about the loans due in the year that ends on `until`."""
     verb = TAKEN if more else PAID
+    said = [s for s in said if not BESIDE.search(s) and (not SWAP.search(s) or A_LOAN.search(s))]
     fits = [s for s in said if verb.search(s) and _since(s, start) and any(_falls_in(w, until) for w in due_dates(s))]
     with_amount = [s for s in fits if re.search(r"[$€£¥]\s?\d", s)]
     return (with_amount or fits)[:MOST]

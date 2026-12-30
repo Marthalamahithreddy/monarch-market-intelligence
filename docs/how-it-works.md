@@ -20,7 +20,7 @@ flowchart LR
     SC[screener.py + strength.py]
     ST[strategy.py + many.py + blend.py]
     WL[watchlist.py + events.py]
-    CH[changes.py + lines.py + reading.py + footnotes.py + breakdown.py]
+    CH[changes.py + lines.py + reading.py + footnotes.py + breakdown.py + profits.py]
     IN[insiders.py]
     SG[signs.py + filed.py]
     IV[investors.py]
@@ -88,8 +88,17 @@ Companies mark every amount in an annual report with what it is about. `breakdow
 
 - **Groups inside groups.** A table can hold "Google Services" next to "YouTube ads", which is inside it. So MMI looks for the rows that add up to all sales, in this year and in the year before, and leaves out the rest.
 - **The right total.** A report can have several, with and without interest or what the parts sell to each other. Only one that agrees within 3% with the yearly sales under Financials is used.
-- **One report for both years.** Companies rename their parts, and then give last year again under the new names.
+- **One report for all years.** Companies rename their parts, and then give last year again under the new names. The year before last is shown only if its rows add up to all sales too.
 - **No guess.** If nothing adds up, the page says so.
+
+`profits.py` reads what each part of the business earns, from the same report.
+
+- **The company's own measure.** There is no common one. Amazon gives operating income, Tesla gross profit, and Enbridge earnings before interest, tax and depreciation. If a report gives several, operating income goes first and gross profit last. The page gives the company's own name for it.
+- **It must add up.** If the report gives a total for the parts, or for the whole company with what belongs to no part, the parts must fit it in both years. If a report gives two figures for one part, the one that fits is used.
+- **All parts or none.** If one part of the business has no figure, nothing is shown. Only a row such as Other may lack one.
+- **The right sales beside it.** Some companies count what a part sells to the others. So the profit is set against the sales in its own table.
+
+I tried this on 15 companies while I built it. The 13 that split their sales by part all have a profit for each part, and it adds up at all of them. No new company has tested it yet.
 
 Of 58 companies whose reports I had, 55 have a split that adds up. Of the other three, Fulcrum has no sales yet, Axos splits only its fees, and Clorox keeps its accounts in a separate file, which MMI does not read.
 
@@ -108,8 +117,11 @@ Of 58 companies whose reports I had, 55 have a split that adds up. Of the other 
 - **Convertible notes** due within a year count, if the company names no other debt that MMI can date. The page says that other debt may be missing.
 
 On 30 companies that were in no earlier check, 22 had both tables and 18 years moved a lot. For 10 of the 18, the footnote had a fitting sentence, and I read each one. The first version gave two that did not fit. Enbridge's debt due in 2027 nearly doubled, and its footnote says why: credit lines for one year were extended to July 2027.
+- **Over the years** takes what each of up to ten annual reports gave for its own day. A report that does not say what was due stays in the list as not given, and with fewer than three that do, or more gaps than figures, nothing is shown. A due year counts as rising only if it went up in at least two reports in a row, by at least a twentieth of the newest amount each time and by a quarter in all.
 
 Of 310 companies, 170 have the years, and 48 more have what is due within a year. For 36 large ones I compared the results with Yahoo Finance. The debt due agreed within 5% for 32, and Yahoo has no figure for two of the others. The cash agreed for 35. Later I looked up what was due in the reports of 11 companies themselves, from Exxon and Walmart to Enbridge and Verizon, and it was the same in all of them.
+
+Of 409 companies whose figures I had, 197 have a history, and 130 of them all ten years. At 20 of them a due year kept rising.
 
 ## Finding what is new in a 100-page report
 
@@ -142,6 +154,18 @@ Two kinds of change hide in words that look harmless.
 I set these rules on 43 companies, then tried them on 15 new ones. Fewer than half of the 15 claims they gave were really gone: Domino's still said it leads its market, only in other words. Of 3 changed figures, 1 was right. I corrected the rules and tried them on 5 more companies: 7 of 9 claims and both changed figures were right. The two misses are corrected too. So read a claim as a hint, and look at the sentence below it.
 
 **All of it on 25 more companies.** I drew 20 at random and changed no rule before I had read every result. The debt due within a year was wrong at one, TransDigm. No sentence about a debt year was wrong. Of 104 figures that moved, about 15 were set against the wrong amount, and of 8 claims that seemed gone, 5 were. I corrected the rules and tried 5 more companies, which showed the debt years of ManpowerGroup and three smaller mistakes. After those corrections I read the results of all 25 again and found no wrong pair of figures. Then I read what the website shows for its 48 large companies, and that brought up more: a wrong pair at Goldman Sachs, Pfizer, McDonald's and NVIDIA, an amount at Costco in thousands instead of millions, and claims that were about customers instead of the company. I corrected those too, and tried 7 companies I had not used before, with the rules left alone. Of 19 figures that moved, 18 were right. The one claim was not, and Tractor Supply's debt in one figure was far too low. Both are corrected, but no new company has tested those last two corrections. So expect a wrong line now and then, and open the report before you rely on one.
+
+**Has it said this before?** `phrases.py` asks the SEC's text search for a phrase in one company's annual reports. It counts the report itself and exhibit 13, where some companies put most of it, but no other exhibit and no corrected version. A second request looks for words that stand on the cover of every annual report, and so shows which reports the search holds. For a year it lacks, MMI says that it cannot tell. An answer from only a part of the search is asked again, and without an answer MMI shows no marks.
+
+I compared the search with 29 downloaded reports of 10 companies: 172 random phrases, 496 comparisons. It never named a report that did not have the phrase. It missed two phrases that were there, in three reports. One held a word with an apostrophe, which the search often misses, so MMI leaves such words out. The other was at Starbucks, where the report's markup cuts the word "expressed" in two. That is rare, but it means that a year without the phrase can be wrong. So pressing a year always reads the report itself, and corrects the mark if the search was wrong.
+
+**Version 2.6 on 15 new companies.** I drew them at random and changed no rule before I had read every result. All sales by part matched the tables in the reports, and so did the profit by part at the 10 companies that had one. At LyondellBasell it was wrongly missing. Of the 12 that have a debt history, 10 were right, set against two or three older reports each. LyondellBasell's short-term loans were counted twice in every year, and Lennox's in one. Three more things were wrong: LyondellBasell's cash, the accounts of Republic Airways, which began with those of another company, and a swap at Atlanta Braves Holdings that was shown as a loan. The phrase search gave 238 of 240 right answers, and reading the report corrected the other two.
+
+I corrected all of this and ran the debt rules again on 336 companies. That brought up cash counted twice at a few more, Target among them. I then read the 15 again, and nothing else had changed.
+
+Twelve more companies tested the corrections in two rounds, most of them picked because they have the kind of loans that had gone wrong. All their sales by part matched, and the phrase search was right in 193 of 196 answers. It missed one phrase, a tick box, in three reports, and reading them corrected that. But each round showed something new about debt. In the first, short-term loans under other names were missing, at Evergy and Essential Utilities, and also at IDEXX, Charter and NextEra, whose reports I already had. In the second, one of my new rules was wrong. Olin and Evergy give the same kind of loan under the same name, and Olin's is due in two years. So where a name says nothing about when a loan is due, `ownloans.py` now looks at the balance sheet. That round also showed a bank loan missing at Dropbox, a profit of zero for every part of Olin, and a sentence about options at Bloom Energy that was shown as if it were about its debt. All of that is corrected, and no new company has tested the corrections of the second round.
+
+**When the SEC's data is behind.** The SEC publishes the figures of each report as data, but sometimes a report is missing there. Evergy's stopped in March 2026, two reports behind. `pagefacts.py` reads the same marked figures from the report's page. I compared it with the SEC's data on 64 reports: 35,731 figures were the same, and none differed. It lacks some that the page writes as a word, and IBM's yearly accounts, which are in a file of their own.
 
 **New report alerts.** `newreports.py` looks for a report filed in the last four days by a company you follow or own, takes the comparison above, and leaves only what your rules let through. It reads one company after the other, after all other alerts have gone out, because a new report can take a minute. The SEC publishes the debt figures as data a little later than the report, so a message can wait for them, for up to a day. Each report brings one message at most.
 

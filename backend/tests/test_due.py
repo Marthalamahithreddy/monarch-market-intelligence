@@ -70,6 +70,54 @@ def test_each_year_stands_beside_what_the_report_before_gave_for_it():
     assert found["before"]["date"] == "2024-12-31"
 
 
+def reports(*given, cash=100):
+    """Annual reports, newest first. Each is what it says is due in the years after, or None if it says nothing."""
+    facts = []
+    for ago, years in enumerate(given):
+        end, filed = date(2025 - ago, 12, 31), date(2026 - ago, 2, 1)
+        lines = {"Assets": 1000, "CashAndCashEquivalentsAtCarryingValue": cash} | (
+            table(*years, later=0) if years else {}
+        )
+        facts += [fact(tag, value, end, filed) for tag, value in lines.items()]
+    return facts
+
+
+def test_what_was_due_in_each_report_with_the_cash_of_that_day():
+    found = told(reports([50, 9, 9, 9, 9], [150, 9, 9, 9, 9], None, [70, 9, 9, 9, 9]))["over_years"]
+    assert [(r["date"][:4], r["due"], r.get("cash")) for r in found["reports"]] == [
+        ("2025", 50, 100),
+        ("2024", 150, 100),
+        ("2023", None, 100),  # a report that does not say it is not left out
+        ("2022", 70, 100),
+    ]
+
+
+def test_investments_for_sale_and_held_to_the_end_are_added_unless_there_is_a_total():
+    for_sale = {"AvailableForSaleSecuritiesDebtSecuritiesCurrent": 20}
+    held = {"DebtSecuritiesHeldToMaturityAmortizedCostAfterAllowanceForCreditLossCurrent": 30}
+    lines = {**table(50, 9, 9, 9, 9, later=0), "CashAndCashEquivalentsAtCarryingValue": 100, **for_sale, **held}
+    assert told(annual(**lines))["now"]["cash"] == 150
+    assert told(annual(**lines, ShortTermInvestments=55))["now"]["cash"] == 155
+
+
+def test_too_few_reports_show_no_course():
+    assert told(reports([50, 9, 9, 9, 9], [150, 9, 9, 9, 9]))["over_years"] is None
+    known = [9, 9, 9, 9, 9]
+    assert told(reports(known, None, None, None, known, known))["over_years"] is None  # as many gaps as figures
+
+
+def test_a_year_that_rose_from_report_to_report_is_pointed_out():
+    # Due in 2027: 3, then 5, then 9 billion, as at Enbridge.
+    found = told(reports([5, 9, 5, 5, 5], [5, 5, 5, 5, 5], [5, 5, 5, 3, 5]))["over_years"]["rising"]
+    assert [(y["until"][:4], [(r["date"][:4], r["amount"]) for r in y["reports"]]) for y in found] == [
+        ("2027", [("2023", 3), ("2024", 5), ("2025", 9)])
+    ]
+
+
+def test_a_year_that_stayed_and_then_rose_once_did_not_keep_rising():
+    assert told(reports([5, 90, 5, 5, 5], [5, 5, 50, 5, 5], [5, 5, 5, 49, 5]))["over_years"]["rising"] == []
+
+
 def test_a_small_loan_that_moved_is_not_pointed_out():
     before = annual(date(2024, 12, 31), **table(0, 10, 300, 0, 0, later=690), LongTermDebt=1000)
     found = told(before + annual(**table(1, 300, 0, 0, 0, later=699), LongTermDebt=1000))["by_year"]
@@ -233,3 +281,71 @@ def test_a_list_that_only_comes_close_is_left_as_it_is():
     # A loan that is due, but that the company can put off, stands among the later ones.
     found = told(annual(**table(500, 300, later=203), LongTermDebtCurrent=3, LongTermDebtNoncurrent=1000))
     assert amounts(found)[:2] == [500, 300]
+
+
+def test_short_term_loans_in_the_first_year_of_the_table_are_not_added_again():
+    # LyondellBasell: 588 of long-term debt and 226 of short-term loans, and 816 in the table.
+    lines = {**table(816, 893, 2, 2, 644, later=10842), "LongTermDebtCurrent": 588, "ShortTermBorrowings": 226}
+    found = told(annual(**lines, LongTermDebtNoncurrent=12124))
+    assert found["now"]["due"] == 816 and found["by_year"]["short"] is None
+    # A table without them still gets them on top.
+    lines = {**table(588, 893, 2, 2, 644, later=10842), "LongTermDebtCurrent": 588, "ShortTermBorrowings": 226}
+    found = told(annual(**lines, LongTermDebtNoncurrent=12124))
+    assert found["now"]["due"] == 814 and found["by_year"]["short"] == 226
+
+
+def test_investments_that_are_in_the_cash_already_do_not_count_again():
+    # Target: the investments, its stock and the cash are more than all that it can turn into money within a year.
+    lines = {"DebtCurrent": 10, "CashAndCashEquivalentsAtCarryingValue": 500, "ShortTermInvestments": 450}
+    assert told(annual(**lines, AssetsCurrent=1900, InventoryNet=1200))["now"]["cash"] == 500
+    assert told(annual(**lines, AssetsCurrent=2300, InventoryNet=1200))["now"]["cash"] == 950
+    assert told(annual(**lines))["now"]["cash"] == 950
+
+
+def test_the_funds_that_lyondellbasell_marks_twice_count_once():
+    lines = {"DebtCurrent": 10, "CashAndCashEquivalentsAtCarryingValue": 500, "MarketableSecuritiesCurrent": 450}
+    assert due.debt_due(annual(**lines), 1489393, YEAR_END, None)["now"]["cash"] == 500
+    assert due.debt_due(annual(**lines), 1, YEAR_END, None)["now"]["cash"] == 950
+
+
+def test_other_loans_come_on_top_where_no_figure_has_all_of_them():
+    lines = {"LongTermDebtCurrent": 100, "OtherShortTermBorrowings": 30, "LiabilitiesCurrent": 900}
+    # Charter has nothing else, and NextEra has commercial paper too.
+    assert told(annual(**lines))["now"]["due"] == 130
+    assert told(annual(**lines, CommercialPaper=50))["now"]["due"] == 180
+    # Linde's total has them already, and so has Pfizer's.
+    assert told(annual(**lines, CommercialPaper=50, ShortTermBorrowings=80))["now"]["due"] == 180
+    assert told(annual(**lines, CommercialPaper=50, DebtCurrent=180))["now"]["due"] == 180
+    # Apple gave the same commercial paper under both names.
+    assert told(annual(**lines, CommercialPaper=30))["now"]["due"] == 130
+
+
+def test_a_line_of_credit_counts_only_if_it_is_in_every_report():
+    # IDEXX repeats what it borrowed. Others name the size of a credit line once.
+    now = annual(LongTermDebtCurrent=75, LinesOfCreditCurrent=398, LiabilitiesCurrent=1149)
+    assert told(now)["now"]["due"] == 75
+    before = [fact("LinesOfCreditCurrent", 250, date(y, 12, 31), date(y + 1, 2, 1)) for y in range(2020, 2025)]
+    assert told(before + now)["now"]["due"] == 473
+
+
+def test_a_loan_against_customers_bills_is_not_taken_for_one_due_soon():
+    # The name says nothing about when it is due. At Olin that is in two years.
+    tag = "TransfersAccountedForAsSecuredBorrowingsAssociatedLiabilitiesCarryingAmount"
+    assert told(annual(LongTermDebtCurrent=110, LiabilitiesCurrent=900, **{tag: 340}))["now"]["due"] == 110
+
+
+def test_a_bank_loan_given_as_a_line_of_credit_counts_with_the_convertible_notes():
+    # Dropbox
+    before = [fact("LinesOfCreditCurrent", 10, date(y, 12, 31), date(y + 1, 2, 1)) for y in range(2020, 2025)]
+    lines = {"LinesOfCreditCurrent": 15, "LongTermLineOfCredit": 1434, "LiabilitiesCurrent": 1900}
+    found = told(before + annual(**lines, ConvertibleDebtCurrent=695))
+    assert (found["now"]["due"], found["notes"]) == (710, False)
+    # Without a part that is due soon, all of the debt has both loans.
+    known = due.otherwise(annual(LongTermLineOfCredit=1434, ConvertibleDebtNoncurrent=690), 1)
+    assert (known["debt"], known["kind"]) == (2124, "all")
+
+
+def test_the_next_annual_report_is_not_called_a_quarterly_one():
+    newer = [fact(t, v, date(2026, 12, 31), date(2027, 2, 1)) for t, v in {"Assets": 1000, "DebtCurrent": 7}.items()]
+    found = told(annual(DebtCurrent=5) + newer)["now"]
+    assert (found["due"], found["quarterly"]) == (7, False)

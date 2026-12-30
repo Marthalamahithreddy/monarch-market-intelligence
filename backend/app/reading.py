@@ -13,7 +13,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from . import boasts, breakdown, footnotes, loans
+from . import boasts, breakdown, footnotes, loans, pagefacts
 from .config import sec_identity
 from .filed import page_of
 
@@ -106,6 +106,15 @@ def sales_parts(filing, sales: dict[str, float]) -> dict:
     return _apart("parts", filing, json.dumps(sales))
 
 
+def _figures(filing) -> dict:
+    return pagefacts.read(page_of(filing))
+
+
+def figures(filing) -> dict:
+    """Every marked figure of a report about the whole company, and its loans under names of its own."""
+    return _apart("figures", filing)
+
+
 def read(filings: list) -> tuple[list[dict], bool]:
     """The sections of each report, and whether the legal ones came from the notes to the accounts.
 
@@ -122,7 +131,7 @@ def read(filings: list) -> tuple[list[dict], bool]:
     return texts, False
 
 
-JOBS = {"sections": _sections, "note": _legal_note, "parts": _sales_parts}
+JOBS = {"sections": _sections, "note": _legal_note, "parts": _sales_parts, "figures": _figures}
 
 
 def _apart(job: str, filing, *rest: str):

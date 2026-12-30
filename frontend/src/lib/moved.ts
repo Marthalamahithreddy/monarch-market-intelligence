@@ -8,6 +8,9 @@ export const COVERED = {
     "Its cash and a year of free cash flow together did not cover that, so it probably has to borrow again to pay it back. Many companies do, power companies above all.",
 };
 
+/** Below a sentence about a credit line. Its size says nothing about how much of the change it explains. */
+export const ONLY_A_LIMIT = "This does not say how much of the credit line was borrowed, so how much of the change it explains stays open.";
+
 /** How the pages write an amount, a day and a business year. Handed over, so that this file needs nothing else. */
 type Say = { amount: (v: number, currency: string) => string; day: (d: string, style?: "month") => string; year: (until: string) => string; money: (currency: string) => string };
 
@@ -29,9 +32,11 @@ function debt(of: DebtDue, said: NonNullable<SalesParts["report"]>["debt"], say:
     if (table.later != null) out.push(`- Later: ${amount(table.later)}`);
     if (table.rest != null) out.push(`- No year given: ${amount(table.rest)}`);
     for (const y of table.years.filter((y) => y.moved)) {
-      const words = said?.find((s) => s.until === y.until)?.said ?? [];
-      out.push(`${say.year(y.until)} moved a lot. ${words.length ? `The report says: ${words.map(quote).join(" ")}` : "MMI found no sentence that says why."}`);
+      const { said: words = [], limit = false } = said?.find((s) => s.until === y.until) ?? {};
+      out.push(`${say.year(y.until)} moved a lot. ${words.length ? `The report says: ${words.map(quote).join(" ")}${limit ? ` ${ONLY_A_LIMIT}` : ""}` : "MMI found no sentence that says why."}`);
     }
+    for (const y of of.over_years?.rising ?? [])
+      out.push(`The debt due in ${say.year(y.until)} rose from report to report: ${y.reports.map((r) => `${amount(r.amount)} (${say.day(r.date, "month")})`).join(", ")}.`);
     out.push(`Source: ${table.url}`);
   }
   if (of.currency !== "USD") out.push(`Amounts are in ${say.money(of.currency)}.`);

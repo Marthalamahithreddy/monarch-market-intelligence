@@ -1,10 +1,11 @@
 import { lazy, Suspense, useCallback, useLayoutEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { type Changes, type Financials, type SalesParts as PartsData, type Line, useApi, type Year } from "../lib/api";
+import { type Changes, type Financials, type SalesParts as PartsData, type Line, SITE, useApi, type Year } from "../lib/api";
 import { day, LINES, lineValue, moneyName } from "../lib/format";
 import { Change, Failed, Loading } from "./Bits";
 import { DebtDue, DebtNotes } from "./DebtDue";
 import { Help } from "./Help";
+import { PhraseSearch } from "./PhraseSearch";
 import { Boasts, OwnFigures } from "./ReportText";
 import { SalesParts } from "./SalesParts";
 import { AllYears, YearBars, yearsOf } from "./YearBars";
@@ -105,6 +106,9 @@ function useNear(): [boolean, (place: HTMLElement | null) => void] {
 
 /** Where the company's own words moved: figures that count something else, and claims it no longer makes. */
 function NewWords({ symbol, data, error, reload }: { symbol: string; data?: Changes; error?: string; reload: () => void }) {
+  const [draft, setDraft] = useState("");
+  const [asked, ask] = useState("");
+  const search = useRef<HTMLDivElement>(null);
   const reports = data?.reports ?? [];
   const own = reports.flatMap((r) =>
     (r.measures ?? []).map((m) => ({ ...m, from: `${r.now.form === "10-K" ? "Annual" : "Quarterly"} report of ${day(r.now.filed)}` })),
@@ -127,7 +131,18 @@ function NewWords({ symbol, data, error, reload }: { symbol: string; data?: Chan
       {claims && (
         <div className="new-passages">
           <h3>Claims that are gone</h3>
-          <Boasts gone={claims.boasts!} />
+          <Boasts
+            gone={claims.boasts!}
+            ask={
+              SITE
+                ? undefined
+                : (phrase) => {
+                    setDraft(phrase);
+                    ask(phrase);
+                    search.current?.scrollIntoView({ block: "center" });
+                  }
+            }
+          />
           <p className="fine">
             They were in the annual report a year before, and are not in{" "}
             <a href={claims.now.url} target="_blank" rel="noreferrer">
@@ -138,6 +153,12 @@ function NewWords({ symbol, data, error, reload }: { symbol: string; data?: Chan
         </div>
       )}
       {data && !own.length && !claims && <p>MMI found no claim that is gone, and none of its own figures counts something else.</p>}
+      {/* The website has no server to ask. */}
+      {!SITE && (
+        <div ref={search}>
+          <PhraseSearch symbol={symbol} draft={draft} setDraft={setDraft} asked={asked} ask={ask} />
+        </div>
+      )}
       <p className="actions">
         <Link to={`/changes/${symbol}`}>See everything that changed in its reports</Link>
       </p>
@@ -171,7 +192,7 @@ export function Numbers({ symbol, currency: known, of }: { symbol: string; curre
         <YearTable years={years} linked={data.source === "sec"} currency={currency} />
       </section>
       {data.source === "sec" && (
-        <DebtDue of={data.debt_due} known={data.debt_known} said={page.data?.report?.debt}>
+        <DebtDue of={data.debt_due} known={data.debt_known} said={page.data?.report?.debt} own={page.data?.report?.own_now} ownBefore={page.data?.report?.own_loans}>
           <div ref={place}>
             <DebtNotes {...words} />
           </div>

@@ -486,3 +486,36 @@ def test_disney_earns_what_is_left_after_all_costs_not_what_its_divisions_add_up
     unsure = [f for f in facts if f is not facts[1]]
     (row,) = fin.annual_from_facts(unsure, 1744489, NO_SPLITS)
     assert row["operating_income"] is None and "operating_income" not in row["sources"]
+
+
+def two_companies(sales_before, sales_after):
+    """Assets of 400 at the end of 2024 in one report, and of 2,800 for the same day in the next one."""
+    old, new = date(2025, 11, 21), date(2026, 3, 19)
+    return [
+        fact("Assets", 400, date(2024, 12, 31), old),
+        year("Revenues", sales_before, 2024, filed=old),
+        year("Revenues", 500, 2023, filed=old),
+        fact("Assets", 2800, date(2024, 12, 31), new),
+        fact("Assets", 3300, date(2025, 12, 31), new),
+        year("Revenues", sales_after, 2024, filed=new),
+        # Republic's proxy statement still has a figure of Mesa.
+        year("Revenues", sales_before, 2024, filed=date(2026, 4, 10), form="DEF 14A"),
+    ]
+
+
+def test_the_years_of_another_company_under_the_same_number_are_left_out():
+    kept = fin.of_one_company(two_companies(480, 1470))
+    assert {f.filing_date.year for f in kept} == {2026}
+
+
+def test_a_company_that_corrected_its_assets_keeps_its_years():
+    facts = two_companies(480, 480)
+    assert fin.of_one_company(facts) == facts
+
+
+def test_a_mistake_with_thousands_is_no_other_company():
+    facts = [
+        fact("Assets", 400, date(2024, 12, 31), date(2025, 2, 1)),
+        fact("Assets", 400_000, date(2024, 12, 31), date(2026, 2, 1)),
+    ]
+    assert fin.of_one_company(facts) == facts

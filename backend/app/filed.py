@@ -89,6 +89,18 @@ def let_go() -> None:
         forget()
 
 
+def read_page(url: str) -> str:
+    """One document of a filing, without the lines the SEC puts around old ones."""
+    from edgar.httprequests import get_with_retry, inspect_response
+
+    answer = get_with_retry(url)
+    inspect_response(answer)
+    body = answer.content
+    if start := WRAPPER.match(body):
+        body = body[start.end() :].rpartition(b"</TEXT>")[0]
+    return body.decode(errors="replace")
+
+
 def page_of(filing) -> str:
     """The main document of a filing.
 
@@ -98,15 +110,9 @@ def page_of(filing) -> str:
     name = str(getattr(filing, "primary_document", None) or "")
     if name.lower().endswith((".htm", ".html")):
         try:
-            from edgar.httprequests import get_with_retry, inspect_response
-
-            answer = get_with_retry(filing_url(filing.cik, filing.accession_no).rsplit("/", 1)[0] + "/" + name)
-            inspect_response(answer)
-            body = answer.content
-            if start := WRAPPER.match(body):
-                body = body[start.end() :].rpartition(b"</TEXT>")[0]
-            if len(body) > 300:
-                return body.decode(errors="replace")
+            page = read_page(filing_url(filing.cik, filing.accession_no).rsplit("/", 1)[0] + "/" + name)
+            if len(page) > 300:
+                return page
         except Exception:
             log.warning("The page of %s could not be read by itself", filing.accession_no, exc_info=True)
     try:

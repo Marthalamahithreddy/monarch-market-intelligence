@@ -1,6 +1,6 @@
 const SENT: [string, string][] = [
   ["Yahoo Finance", "Tickers you look at, follow or own, to get prices. Never how much you have."],
-  ["The SEC", "Which companies' and investors' filings to read, and the name and email you gave under SEC filings."],
+  ["The SEC", "Which companies' and investors' filings to read, and the name and email you gave under SEC filings. If you look for a phrase in a company's older reports, the phrase too."],
   ["The Federal Reserve", "Requests for its calendar and its statements. Nothing about you."],
   ["The Bureau of Labor Statistics", "Only if you choose After inflation or open Goals: a request for the US inflation figures. Nothing about you."],
   ["Dartmouth College", "Only if you open Goals: a request for a file of US returns since 1926. Nothing about you or your goals."],

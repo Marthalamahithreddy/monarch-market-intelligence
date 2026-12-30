@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+- **Debt over the years:** the Debt section now looks back over up to ten annual reports. One sentence says in how many of them the cash covered what was due within a year, and when the most was due. Open the list to see each report, with a link to it. If the debt due in one year kept rising from report to report, MMI points it out: at Enbridge, 2027 went from C$3.38 billion to C$4.70 billion and then C$8.99 billion.
+- **Three years of sales by part:** where the sales come from now also shows the year before last, if that year's rows add up to all sales too. At NVIDIA, Compute went from 64% of sales to 75% in two years.
+- **What each part earns:** below the sales by part, MMI now shows the profit of each part of the business over three years, and how much of its sales is left as profit. At Amazon, Amazon Web Services brings 18% of the sales and 57% of the profit. Each company counts this in its own way, so MMI gives the company's own name for it. If the parts do not add up to the total in the report, nothing is shown.
+- **Has it said this before?** Under Its words, type a phrase, or press a claim that is gone, and MMI shows which of the last ten annual reports had it. Press a year to read the sentence. Caterpillar called itself "a leading U.S. exporter" in every report from 2016 to 2024, and not in the one for 2025. The phrase goes to the SEC's own search.
+- **What a credit line does not say:** if the company's sentence about a year's debt only gives the size of a credit line, MMI now says that it does not tell how much of it was borrowed. Suggested by a reader on Reddit.
+- **Fixed: some investments that count as cash were missing.** Short-term investments that a company holds until they are paid back were left out next to its debt. NovoCure has $463 million instead of $97 million.
+- **Fixed: a region of Caterpillar was called Sales and Revenues.** It is now called EMEA.
+- **Fixed: the accounts of two companies in one.** Republic Airways took over the SEC number of Mesa Air, and MMI showed Mesa's older years as if they were Republic's. It now starts with the company you look at. This also corrects the older years of T-Mobile, Keurig Dr Pepper, EchoStar and a dozen smaller companies.
+- **Fixed: loans missing from the debt due within a year.** MMI did not know every name for a short-term loan. IDEXX has $549 million due instead of $75 million, Charter $3.2 billion instead of $2.0 billion, and NextEra, Cadence and Ribbon were too low too. If only the balance sheet shows that a loan is due soon, as at Essential Utilities and Evergy, MMI now names it beside the figure. At Dropbox, a bank loan of $2.6 billion was missing.
+- **Fixed: old figures where the SEC's data is behind.** The SEC's data for Evergy stops in March 2026, although it filed two reports since. MMI now reads such reports itself, so the debt, the latest quarter and the P/E are up to date.
+- **Fixed: money counted twice at LyondellBasell and Merck.** LyondellBasell's cash was $2.1 billion too high, because its report marks the same funds twice. At both, short-term loans were named on top of a debt table that already has them.
+- **Fixed: an interest rate swap shown as the reason for a debt year.** A swap is not a loan, so such a sentence is left out, unless it names a loan too.
+- **Fixed: regions shown as a country code.** Broadridge's report says Europe where MMI said GB. MMI now takes the words above the figures.
+
 ## v2.5.0
 
 This version shows what moved since the last report: the debt due in each year, amounts that changed while the words around them stayed, and claims that a company no longer makes. The debt has a place of its own on each company's page, and MMI can tell you when a new report comes out. If you have v2.0.0 or newer, press **Update** in MMI. If you have v1.9 or older, download MMI.zip once more and start the new copy. It finds your trades and notes by itself.

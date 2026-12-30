@@ -55,6 +55,7 @@ from . import (
     own,
     parts,
     past,
+    phrases,
     portfolio,
     practice,
     pricealerts,
@@ -1169,6 +1170,29 @@ def company_parts(symbol: Ticker):
 @app.get("/api/company/{symbol}/changes")
 def company_changes(symbol: Ticker):
     return changes.changes(symbol.upper())
+
+
+Phrase = Annotated[str, Query(min_length=2, max_length=300)]
+
+
+@app.get("/api/company/{symbol}/phrase")
+def company_phrase(symbol: Ticker, q: Phrase):
+    """The annual reports in which the company used a phrase."""
+    try:
+        return phrases.look(symbol.upper(), q)
+    except phrases.NotSearchable as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+@app.get("/api/company/{symbol}/phrase/{accession}")
+def company_phrase_sentence(
+    symbol: Ticker, accession: Annotated[str, Path(pattern=r"^\d{10}-\d{2}-\d{6}$")], q: Phrase
+):
+    """The sentence with the phrase in one of those reports."""
+    try:
+        return phrases.sentence(symbol.upper(), q, accession)
+    except phrases.NotSearchable as exc:
+        raise HTTPException(422, str(exc)) from exc
 
 
 @app.get("/api/listings")

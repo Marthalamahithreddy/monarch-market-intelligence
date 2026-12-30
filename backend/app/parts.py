@@ -8,7 +8,7 @@ import json
 import logging
 from datetime import date
 
-from . import feeds, loans, market, reading
+from . import feeds, loans, market, newest, reading
 from .cache import ttl_cache
 from .changes import _latest
 from .config import DATA, sec_identity
@@ -16,7 +16,7 @@ from .financials import filing_url, financials
 
 log = logging.getLogger(__name__)
 SAVED = DATA / "changes"  # beside what else is read from reports
-VERSION = 5  # raise this when the reading changes, so saved results are worked out again
+VERSION = 10  # raise this when the reading changes, so saved results are worked out again
 
 
 def _newest(company):
@@ -51,26 +51,38 @@ def debt_moves(said: list[str] | None, table: dict | None) -> list[dict] | None:
     if not table or not table["before"]:
         return None
     start = date.fromisoformat(table["before"]["date"])
-    return [
-        {
-            "until": y["until"],
-            "said": loans.explain(said or [], date.fromisoformat(y["until"]), y["amount"] > y["before"], start),
-        }
-        for y in table["years"]
-        if y.get("moved")
-    ] or None
+    found = []
+    for y in table["years"]:
+        if y.get("moved"):
+            about = loans.explain(said or [], date.fromisoformat(y["until"]), y["amount"] > y["before"], start)
+            limit = bool(about) and all(map(loans.only_a_limit, about))
+            found.append({"until": y["until"], "said": about, "limit": limit})
+    return found or None
 
 
-def _with_debt(found: dict, symbol: str) -> dict:
+def _own_loans(company, found: dict, now: dict | None) -> list[dict]:
+    """Loans due soon under a company's own name, from the report that says what is due."""
+    if now and now["quarterly"]:
+        try:
+            if (loans_now := newest.own_loans(company, now["date"])) is not None:
+                return loans_now
+        except Exception:  # the annual report has an answer too, only an older one
+            log.warning("The quarterly report of %s could not be read", company.cik, exc_info=True)
+    return found.get("own_loans") or []
+
+
+def _with_debt(found: dict, symbol: str, company) -> dict:
     """The sentences belong to one report. If the figures are from another year, they are left out."""
-    table = (financials(symbol).get("debt_due") or {}).get("by_year")
+    debt = financials(symbol).get("debt_due") or {}
+    table = debt.get("by_year")
     same = (
         table
         and found.get("until")
         and abs((date.fromisoformat(table["date"]) - date.fromisoformat(found["until"])).days) <= 10
     )
     return {k: v for k, v in found.items() if k != "loans"} | {
-        "debt": debt_moves(found.get("loans"), table) if same else None
+        "debt": debt_moves(found.get("loans"), table) if same else None,
+        "own_now": _own_loans(company, found, debt.get("now")) if debt else [],
     }
 
 
@@ -82,7 +94,8 @@ def parts(symbol: str) -> dict:
 
     edgar.set_identity(sec_identity())
     try:
-        filing = _newest(edgar.Company(symbol))
+        company = edgar.Company(symbol)
+        filing = _newest(company)
         found = _read(filing, symbol) if filing else None
     except edgar.CompanyNotFoundError as exc:
         raise market.DataUnavailable(f"No company found for {symbol}.") from exc
@@ -90,4 +103,4 @@ def parts(symbol: str) -> dict:
         feeds.failed("SEC: filings", exc)
         log.warning("The annual report of %s is unavailable", symbol, exc_info=True)
         raise market.DataUnavailable(f"The annual report of {symbol} could not be loaded.") from exc
-    return {"symbol": symbol, "report": found and _with_debt(found, symbol)}
+    return {"symbol": symbol, "report": found and _with_debt(found, symbol, company)}

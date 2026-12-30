@@ -2,7 +2,7 @@ import { type ReactNode, useEffect, useRef } from "react";
 import { useLocation } from "react-router-dom";
 import type { ChangedSection, Changes, DebtDue as Data, DebtKnown } from "../lib/api";
 import { compact, day, moneyName, percent, sign } from "../lib/format";
-import { COVERED } from "../lib/moved";
+import { COVERED, ONLY_A_LIMIT } from "../lib/moved";
 import { wasHere, whileLoading } from "../lib/scroll";
 import { Failed, Loading } from "./Bits";
 import { Help } from "./Help";
@@ -12,7 +12,7 @@ import { SectionText } from "./ReportText";
 export const yearTo = (until: string) => (until.slice(5, 7) === "12" ? until.slice(0, 4) : `Year to ${day(until, "month")}`);
 
 type Table = NonNullable<Data["by_year"]>;
-type Said = { until: string; said: string[] }[];
+type Said = { until: string; said: string[]; limit?: boolean }[];
 
 /** The years that moved a lot since the report before, each with the report's own sentences about it. */
 function Moved({ of, amount, said }: { of: Table; amount: (v: number) => string; said?: Said | null }) {
@@ -42,6 +42,7 @@ function Moved({ of, amount, said }: { of: Table; amount: (v: number) => string;
             {about(years[0].until).map((s) => (
               <q key={s}>{s}</q>
             ))}
+            {said?.find((s) => s.until === years[0].until)?.limit && <p className="fine">{ONLY_A_LIMIT}</p>}
           </li>
         ))}
       </ul>
@@ -112,6 +113,81 @@ function ByYear({ of, amount, said }: { of: Table; amount: (v: number) => string
   );
 }
 
+/** Up to ten annual reports: what was due within a year in each, and the cash of that day. */
+function OverYears({ of, amount, lacks }: { of: NonNullable<Data["over_years"]>; amount: (v: number) => string; /** Loans that are missing from the figures */ lacks: OwnLoans }) {
+  const { reports, rising } = of;
+  const partly = lacks.length > 0;
+  const known = reports.filter((r) => r.due != null);
+  const both = known.filter((r) => r.cash != null);
+  const covered = both.filter((r) => r.due! <= r.cash!).length;
+  const largest = known.reduce((a, b) => (b.due! > a.due! ? b : a));
+  const most = Math.max(...known.flatMap((r) => [r.due!, r.cash ?? 0]));
+  const text = (v: number | null | undefined) => (v == null ? "not given" : v ? amount(v) : "nothing");
+  const bar = (v: number | null | undefined, name?: string) => (v ? <i className={name} style={{ width: `${(100 * v) / most}%` }} /> : null);
+  return (
+    <>
+      <h3>Over the years</h3>
+      {partly && (
+        <p>
+          These figures lack what the annual report lists as {lacks.map((l) => `“${l.name}”, ${amount(l.amount)}`).join(" and ")}, so they cannot say whether the cash was enough.
+        </p>
+      )}
+      <p>
+        {!partly && both.length >= 3 && (
+          <>
+            Its cash covered what was due within a year in{" "}
+            <strong>
+              {covered === both.length ? `all of its last ${both.length}` : `${covered || "none"} of its last ${both.length}`} annual reports
+            </strong>
+            .{" "}
+          </>
+        )}
+        {!partly && largest.due! > 0 && `The most was due at the end of ${day(largest.date, "month")}: ${amount(largest.due!)}.`}
+      </p>
+      {rising.map((y) => (
+        <p key={y.until}>
+          The debt due in {yearTo(y.until).replace("Year", "the year")} rose from report to report: {y.reports.map((r) => text(r.amount)).join(", then ")}. That can be new
+          loans, or older ones put off.
+        </p>
+      ))}
+      <details className="debt-note">
+        <summary>Show each report</summary>
+        <ul className={both.length ? "shares due twice" : "shares due"}>
+          <li className="fine">
+            <span>At the end of</span>
+            <span />
+            <span>Due</span>
+            {both.length > 0 && <span>Cash</span>}
+          </li>
+          {reports.map((r) => (
+            <li key={r.date}>
+              <span>
+                {r.url ? (
+                  <a href={r.url} target="_blank" rel="noreferrer">
+                    {day(r.date, "month")}
+                  </a>
+                ) : (
+                  day(r.date, "month")
+                )}
+              </span>
+              <span aria-hidden="true">
+                {bar(r.due)}
+                {bar(r.cash, "before")}
+              </span>
+              <span>{text(r.due)}</span>
+              {both.length > 0 && <span>{text(r.cash)}</span>}
+            </li>
+          ))}
+        </ul>
+        <p className="fine">
+          What was due within a year of that day, as each annual report counted it.
+          {both.length > 0 && " The thin bars show the cash and short-term investments it had."} Press a date to open the report.
+        </p>
+      </details>
+    </>
+  );
+}
+
 /** How much there is behind a closed line. */
 function found({ added_total: added, figures = [] }: ChangedSection) {
   const parts = [
@@ -173,7 +249,7 @@ function useArrival() {
 }
 
 /** Can the company pay back what is due soon? The newest balance sheet answers that, and the annual report the years after. */
-export function DebtDue({ of, known, said, children }: { of?: Data | null; known?: DebtKnown | null; said?: Said | null; children?: ReactNode }) {
+export function DebtDue({ of, known, said, own, ownBefore, children }: { of?: Data | null; known?: DebtKnown | null; said?: Said | null; own?: OwnLoans; ownBefore?: OwnLoans; children?: ReactNode }) {
   const box = useArrival();
   return (
     <section className="debt-due" ref={box}>
@@ -181,7 +257,7 @@ export function DebtDue({ of, known, said, children }: { of?: Data | null; known
         Debt <Help id="debt-due" />
       </h2>
       {of ? (
-        <Due of={of} said={said} />
+        <Due of={of} said={said} own={own} ownBefore={ownBefore} />
       ) : known ? (
         <Known of={known} />
       ) : (
@@ -251,7 +327,10 @@ function Known({ of }: { of: DebtKnown }) {
   );
 }
 
-function Due({ of, said }: { of: Data; said?: Said | null }) {
+type OwnLoans = { name: string; amount: number; date: string }[];
+
+/** `own` are loans at the time of the newest figures, and `ownBefore` those in the annual report. */
+function Due({ of, said, own = [], ownBefore = [] }: { of: Data; said?: Said | null; own?: OwnLoans; ownBefore?: OwnLoans }) {
   const { now, by_year: table, spare, lender } = of;
   const amount = (v: number) => compact(v, sign(of.currency));
   return (
@@ -262,7 +341,7 @@ function Due({ of, said }: { of: Data; said?: Said | null }) {
             On {day(now.date)}, <strong>{now.due ? `${amount(now.due)}${of.notes ? " of convertible notes" : ""} was due within a year.` : "no debt was due within a year."}</strong>{" "}
             {lender
               ? "Much of the cash of a bank or an insurer is there for its customers, so it is not compared here."
-              : now.due > 0 && now.covered && COVERED[now.covered]}
+              : now.due > 0 && now.covered && (!own.length || now.covered === "neither") && COVERED[now.covered]}
           </p>
           {!lender && (
             <dl className="facts">
@@ -289,9 +368,17 @@ function Due({ of, said }: { of: Data; said?: Said | null }) {
             {of.currency !== "USD" && ` Amounts are in ${moneyName(of.currency)}.`}
             {now.newer && ` The report for ${day(now.newer)} is newer, but does not give this in a form that MMI can read.`}
           </p>
+          {own.map((l) => (
+            <p key={l.name}>
+              <strong>Not counted here:</strong> its balance sheet of {day(l.date)} also lists “{l.name}” of {amount(l.amount)}. The SEC's data does not show that this
+              is due within a year.
+              {own.length === 1 && l.date === now.date && ` Together that is ${amount(now.due + l.amount)}.`}
+            </p>
+          ))}
         </>
       )}
       {table ? <ByYear of={table} amount={amount} said={said} /> : !of.notes && <p className="fine">The annual report does not give the later years in a form that MMI can read.</p>}
+      {of.over_years && <OverYears of={of.over_years} amount={amount} lacks={ownBefore} />}
     </>
   );
 }

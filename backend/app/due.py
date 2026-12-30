@@ -18,41 +18,65 @@ ALL_LONG = ("LongTermDebt",)
 LONG_LATER = ("LongTermDebtNoncurrent", "LongTermDebtAndCapitalLeaseObligations")
 LONG_DUE = ("LongTermDebtCurrent", "LongTermDebtAndCapitalLeaseObligationsCurrent")
 ALL_DUE = ("DebtCurrent",)
-SHORT = ("ShortTermBorrowings", "CommercialPaper", "ShortTermBankLoansAndNotesPayable")
+ALL_SHORT = ("ShortTermBorrowings",)
+SHORT = (*ALL_SHORT, "CommercialPaper", "ShortTermBankLoansAndNotesPayable")
+# Other loans for less than a year, which come on top where no figure has all of them. The first is NextEra's and
+# Charter's. IDEXX has a line of credit.
+CREDIT = ("LinesOfCreditCurrent",)
+ON_TOP = ("OtherShortTermBorrowings", *CREDIT)
+OFTEN = 5  # days. CREDIT also stands for the size of a credit line. A real balance is in every report
 CASH = ("CashAndCashEquivalentsAtCarryingValue",)
 # About one company in seven gives its cash only together with money that is set aside for something.
 CASH_ALL = ("CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents",)
 ASIDE = ("RestrictedCashCurrent", "RestrictedCashAndCashEquivalentsAtCarryingValue")
 ASIDE_LONG = ("RestrictedCashNoncurrent", "RestrictedCashAndCashEquivalentsNoncurrent")
 CASH_AND_MORE = ("CashCashEquivalentsAndShortTermInvestments",)
-# What a company can sell within days. Each uses one of these names.
-INVESTED = (
-    "MarketableSecuritiesCurrent",
-    "ShortTermInvestments",
+# What a company can sell within days. Some give one total, others what is for sale and what is held until it is paid.
+INVESTED = ("MarketableSecuritiesCurrent", "ShortTermInvestments")
+FOR_SALE = (
     "AvailableForSaleSecuritiesDebtSecuritiesCurrent",
     "DebtSecuritiesAvailableForSaleExcludingAccruedInterestCurrent",
     "OtherShortTermInvestments",
+    "AvailableForSaleSecuritiesCurrent",  # until 2018
 )
+HELD = (
+    "DebtSecuritiesHeldToMaturityAmortizedCostAfterAllowanceForCreditLossCurrent",
+    "HeldToMaturitySecuritiesCurrent",
+)
+# LyondellBasell gives the funds that are in its cash a second time, as investments. Its totals do not show that.
+COUNTED_TWICE = {(1489393, "MarketableSecuritiesCurrent")}
+# What else a company can turn into money within a year. With the cash it cannot be more than the total.
+CURRENT, STOCK, OWED_SOON = ("AssetsCurrent",), ("InventoryNet",), ("LiabilitiesCurrent",)
+OWED_TO_IT = ("AccountsReceivableNetCurrent", "ReceivablesNetCurrent")
 # Teladoc has nothing but convertible notes, and gives them under no other name.
 CONVERTIBLE_DUE = ("ConvertibleDebtCurrent", "ConvertibleNotesPayableCurrent")
 CONVERTIBLE_LATER = ("ConvertibleDebtNoncurrent", "ConvertibleLongTermNotesPayable")
+# Dropbox gives its bank loan as a line of credit, the part due soon as CREDIT and the rest as this.
+CREDIT_LATER = ("LongTermLineOfCredit",)
 # All of the debt in one figure, without a word on when it is due. The first one has some leases in it.
 WITH_LEASES = "LongTermDebtAndCapitalLeaseObligationsIncludingCurrentMaturities"
 IN_ONE = (WITH_LEASES, "DebtLongtermAndShorttermCombinedAmount", "LongTermDebt")
 OWED = ("Liabilities",)
-REST = (CONVERTIBLE_DUE, CONVERTIBLE_LATER, IN_ONE, OWED, ("StockholdersEquity",))
+REST = (CONVERTIBLE_DUE, CONVERTIBLE_LATER, CREDIT_LATER, IN_ONE, OWED, ("StockholdersEquity",))
 GROUPS = (
     ALL_LONG,
     LONG_LATER,
     LONG_DUE,
     ALL_DUE,
     SHORT,
+    ON_TOP,
+    OWED_SOON,
     CASH,
     CASH_ALL,
     ASIDE,
     ASIDE_LONG,
     CASH_AND_MORE,
     INVESTED,
+    FOR_SALE,
+    HELD,
+    CURRENT,
+    STOCK,
+    OWED_TO_IT,
     *REST,
 )
 WANTED = {"Assets", "Deposits", LATER, *BY_YEAR, *(tag for group in GROUPS for tag in group)}
@@ -60,7 +84,9 @@ WANTED = {"Assets", "Deposits", LATER, *BY_YEAR, *(tag for group in GROUPS for t
 SAME = 0.03  # two figures this close are the same debt under two names
 EXACT = 0.005
 PLACED = 0.93  # the table gives what must be paid back, and the balance sheet a little less or more
+STEP = 0.05  # of the newest amount. A year that went up by less from one report to the next stayed the same
 MOVED, OF_FIVE = 0.25, 0.1  # a year is pointed out if it moved by this share of itself, and of the five years' debt
+BACK, LEAST_BACK = 10, 3  # annual reports looked back on, and the fewest that show a course
 TOO_MUCH = 2  # times the debt. Then the table is about something else, or in another unit
 
 
@@ -76,28 +102,49 @@ def _rank(fact) -> tuple:
     return fact.form_type.startswith("10-K"), fact.filing_date
 
 
-def _balances(facts) -> dict[date, dict[str, object]]:
+def _balances(facts, cik: int = 0) -> dict[date, dict[str, object]]:
     """The figure for each line on each day. An annual report's own goes before what later quarters repeat."""
     found: dict[date, dict[str, object]] = {}
     for f in facts:
         tag = f.concept.rpartition(":")[2]
-        if tag not in WANTED or f.numeric_value is None or f.period_start or f.dimensions:
+        if (
+            tag not in WANTED
+            or (cik, tag) in COUNTED_TWICE
+            or f.numeric_value is None
+            or f.period_start
+            or f.dimensions
+        ):
             continue
         if not f.period_end or not f.accession or not (f.form_type or "").startswith(("10-K", "10-Q")):
             continue
         day = found.setdefault(f.period_end, {})
         if tag not in day or _rank(f) >= _rank(day[tag]):
             day[tag] = f
-    return found
+    for tag in CREDIT:
+        if sum(1 for day in found.values() if tag in day and day[tag].numeric_value) < OFTEN:
+            for day in found.values():
+                day.pop(tag, None)
+    return {end: day for end, day in found.items() if day}
 
 
 def _first(day: dict, tags: tuple[str, ...]) -> float | None:
     return next((float(day[t].numeric_value) for t in tags if t in day), None)
 
 
+def _loans(day: dict) -> float | None:
+    """All loans for less than a year."""
+    whole, some = _first(day, ALL_SHORT), _first(day, SHORT)
+    # Only a balance sheet that sets apart what is due within a year says that these are.
+    on_top = [_first(day, (tag,)) for tag in ON_TOP if any(t in day for t in OWED_SOON)]
+    if whole is not None or not any(on_top):
+        return some
+    # Apple gave its commercial paper of 2019 under two names.
+    return (some or 0.0) + sum(v for v in on_top if v and not (some and abs(v - some) <= SAME * some))
+
+
 def _short_term(day: dict, long_due: float | None) -> float | None:
     """Loans for less than a year, which the table by year leaves out."""
-    short, due = _first(day, SHORT), _first(day, ALL_DUE)
+    short, due = _loans(day), _first(day, ALL_DUE)
     if None not in (due, long_due):
         return max(0.0, due - long_due)
     if short is not None and long_due and abs(short - long_due) <= SAME * long_due:
@@ -120,7 +167,7 @@ def _tells_all(quarter: dict, annual: dict, first_year: float | None) -> bool:
     """
     if any(tag in quarter for tag in (*LONG_DUE, *ALL_DUE)):
         return True
-    short, due = _first(annual, SHORT), _within_a_year(annual)  # an empty `annual` allows no such exception
+    short, due = _loans(annual), _within_a_year(annual)  # an empty `annual` allows no such exception
     return short is not None and max(due or 0.0, first_year or 0.0) <= short * (1 + SAME)
 
 
@@ -130,7 +177,16 @@ def _cash(day: dict) -> float | None:
         cash = max(0.0, everything - (_first(day, ASIDE) or 0.0) - (_first(day, ASIDE_LONG) or 0.0))
     if cash is None:
         return _first(day, CASH_AND_MORE)
-    return max(cash + (_first(day, INVESTED) or 0.0), _first(day, CASH_AND_MORE) or 0.0)
+    invested = _first(day, INVESTED)
+    if invested is None:
+        invested = (_first(day, FOR_SALE) or 0.0) + (_first(day, HELD) or 0.0)
+    all_of_it = max(cash + invested, _first(day, CASH_AND_MORE) or 0.0)
+    current = _first(day, CURRENT)
+    if current is None:
+        return all_of_it
+    # Target names the investments that are in its cash a second time. Vir adds some that it keeps for longer.
+    room = current * (1 + EXACT) - (_first(day, STOCK) or 0.0) - (_first(day, OWED_TO_IT) or 0.0)
+    return next((c for c in (all_of_it, cash + invested) if c <= room), cash)
 
 
 def _long_term(day: dict, first_year: float | None) -> float | None:
@@ -138,7 +194,7 @@ def _long_term(day: dict, first_year: float | None) -> float | None:
     total, later, due = _first(day, ALL_LONG), _first(day, LONG_LATER), _first(day, LONG_DUE)
     if later is None:
         return total
-    short, all_due = _first(day, SHORT), _first(day, ALL_DUE)
+    short, all_due = _loans(day), _first(day, ALL_DUE)
     if None not in (short, all_due, due) and all_due > 1.1 * (short + due):
         later -= all_due - short - due  # Chevron counts loans due within a year as long-term, and can put them off
     parts = later + (due if due is not None else first_year or 0.0)
@@ -193,6 +249,9 @@ def by_year(day: dict, end: date) -> dict | None:
         given, later = [v or 0.0 for v in given], later or 0.0
     long_due = _first(day, LONG_DUE) or given[0] or 0.0
     short = _short_term(day, long_due) or 0.0
+    first, balance = given[0] or 0.0, _first(day, LONG_DUE)
+    if balance is not None and first - balance > SAME * first and abs(first - balance - short) <= SAME * first:
+        short = 0.0  # LyondellBasell's table has the short-term loans in its first year
     return {
         "years": [{"until": _years_on(end, i).isoformat(), "amount": v} for i, v in enumerate(given, 1)],
         "later": later,
@@ -218,6 +277,63 @@ def _year_before(table: dict, days: dict, year_end: date) -> date | None:
             by = abs(now - before)
             year["moved"] = by > 0 and by >= MOVED * max(now, before) and by >= OF_FIVE * five
     return ended if any(y["before"] is not None for y in table["years"]) else None
+
+
+def _at_year_end(annual: dict, table: dict | None) -> float | None:
+    """What an annual report says is due within a year."""
+    due, first = _within_a_year(annual), table and table["years"][0]["amount"]
+    return due if first is None else max(due or 0.0, first + (table["short"] or 0.0))
+
+
+def over_years(days: dict, cik: int, year_end: date, lender: bool) -> dict | None:
+    """What was due within a year in each of the last ten annual reports, and the cash of that day. Newest first.
+
+    Each also has what it gave for the years after, so that a year can be followed through several reports. A report
+    that does not say what was due stays in the list without a figure, because leaving it out would hide the gap.
+    """
+    rows, unit = [], _money(days[year_end])
+    for ago in range(BACK):
+        near = [d for d in days if abs((_years_on(year_end, -ago) - _years_on(d, 0)).days) <= 31]
+        # Only a year's end stands in an annual report with all that the company has.
+        near = [d for d in near if "Assets" in days[d] and _rank(days[d]["Assets"])[0] and _money(days[d]) == unit]
+        if not near:
+            rows.append(None)
+            continue
+        end = max(near)
+        day = days[end]
+        table = by_year(day, end) if _has_years(day) else None
+        told = table or any(tag in day for tag in ((*ALL_DUE,) if lender else (*LONG_DUE, *ALL_DUE)))
+        due = _at_year_end(day, table) if told else None
+        own = {t: f for t, f in day.items() if t in (*BY_YEAR, LATER)} if table else day
+        rows.append(
+            {**_source(own, end, cik), "due": due, "cash": None if lender else _cash(day)}
+            | {"years": [{"until": y["until"], "amount": y["amount"]} for y in table["years"]] if table else []}
+        )
+    while rows and (rows[-1] is None or rows[-1]["due"] is None):
+        rows.pop()
+    rows = [r or {"date": _years_on(year_end, -i).isoformat(), "due": None} for i, r in enumerate(rows)]
+    known = sum(r["due"] is not None for r in rows)
+    if known < LEAST_BACK or known <= len(rows) / 2:
+        return None
+    return {"reports": rows, "rising": _rising(rows)}
+
+
+def _rising(rows: list[dict]) -> list[dict]:
+    """Years whose debt went up in at least two reports in a row, and by enough to matter, with what each one gave."""
+    newest = rows[0].get("years") or []
+    five, found = sum(y["amount"] or 0.0 for y in newest), []
+    for year in newest:
+        gave = [next((y["amount"] for y in r.get("years", []) if y["until"] == year["until"]), None) for r in rows]
+        last = 0  # how far back it went up from report to report
+        while last + 1 < len(gave) and None not in gave[last : last + 2]:
+            if gave[last] - gave[last + 1] < max(STEP * gave[0], 1):
+                break
+            last += 1
+        by = (gave[0] or 0.0) - (gave[last] or 0.0)
+        if last >= 2 and by >= MOVED * gave[0] and by >= OF_FIVE * five:
+            amounts = [{"date": rows[i]["date"], "amount": gave[i]} for i in range(last, -1, -1)]
+            found.append({"until": year["until"], "reports": amounts})
+    return found
 
 
 def _has_years(day: dict) -> bool:
@@ -251,26 +367,28 @@ def _newest(days: dict) -> date | None:
 
 def debt_due(facts, cik: int, year_end: date, spare: float | None, sic: str | int | None = None) -> dict | None:
     """What is due within a year next to the cash, and all of it by year. `spare` is the last year's free cash flow."""
-    days = _balances(facts)
+    days = _balances(facts, cik)
     return _told(days, cik, year_end, spare, sic) or _convertible(days, cik, spare, sic)
 
 
 def _convertible(days: dict, cik: int, spare: float | None, sic: str | int | None) -> dict | None:
-    """Convertible notes that are due within a year, at a company that names no other debt."""
+    """Convertible notes and a line of credit that are due within a year, at a company that names no other debt."""
     end = _newest(days)
     day = days.get(end, {})
-    due, lender = _first(day, CONVERTIBLE_DUE), _lends(sic, day)
+    notes, lender = _first(day, CONVERTIBLE_DUE), _lends(sic, day)
+    credit = _first(day, CREDIT) if _first(day, CREDIT_LATER) else None
+    due = (notes or 0.0) + (credit or 0.0)
     if not due:
         return None
     cash = _cash(day)
     now = {"due": due, "cash": cash, "quarterly": not _rank(day["Assets"])[0], **_source(day, end, cik), "newer": None}
     now["covered"] = None if lender else _covered(due, cash, spare)
-    return {"now": now, "by_year": None, "spare": spare, "lender": lender, "currency": _money(day), "notes": True}
+    return {"now": now, "by_year": None, "spare": spare, "lender": lender, "currency": _money(day), "notes": not credit}
 
 
 def otherwise(facts, cik: int, sic: str | int | None = None) -> dict | None:
     """What a company does give when nothing says what is due: its debt in one figure, or else all that it owes."""
-    days = _balances(facts)
+    days = _balances(facts, cik)
     end = _newest(days)
     if not end:
         return None
@@ -279,11 +397,12 @@ def otherwise(facts, cik: int, sic: str | int | None = None) -> dict | None:
     at, debt, kind = end, None, None
     for d in recent:
         notes, whole = _first(days[d], CONVERTIBLE_LATER), _first(days[d], IN_ONE)
-        found = whole or notes
+        credit = _first(days[d], CREDIT_LATER)
+        found = whole or (notes or 0.0) + (credit or 0.0)
         # Tractor Supply gives one loan of $150 million under the name for all of them, and owes $2.23 billion.
         if found and found >= PLACED * (_first(days[d], LONG_LATER) or 0.0):
             at, debt = d, found
-            kind = "convertible" if found == notes else "leases" if WITH_LEASES in days[d] else "all"
+            kind = "convertible" if found == notes and not credit else "leases" if WITH_LEASES in days[d] else "all"
             break
     else:
         if part := next((d for d in recent if _first(days[d], LONG_LATER)), None):
@@ -326,13 +445,13 @@ def _told(days: dict, cik: int, year_end: date, spare: float | None, sic: str | 
     if last > year_end and _tells_all(days[last], {} if lender else annual, first):
         due = _within_a_year(days[last])
     if due is None:
-        end, due = year_end, _within_a_year(annual)
-        if first is not None:
-            due = max(due or 0.0, first + (table["short"] or 0.0))
+        end, due = year_end, _at_year_end(annual, table)
     if not table and (due is None or not due and not _long_term(annual, None)):
         return None  # nothing can be told, or there is no debt
     cash = _cash(days[end])
-    now = {"due": due, "cash": cash, "quarterly": end != year_end, **_source(days[end], end, cik)}
+    # The newest report can be the next annual one, whose yearly figures are not there yet.
+    quarterly = end != year_end and not ("Assets" in days[end] and _rank(days[end]["Assets"])[0])
+    now = {"due": due, "cash": cash, "quarterly": quarterly, **_source(days[end], end, cik)}
     now["newer"] = last.isoformat() if last > end else None  # a report that does not give this figure
     now["covered"] = None if lender or due is None else _covered(due, cash, spare)
     return {
@@ -343,4 +462,5 @@ def _told(days: dict, cik: int, year_end: date, spare: float | None, sic: str | 
         "lender": lender,
         "currency": _money(annual),
         "notes": False,
+        "over_years": over_years(days, cik, year_end, lender),
     }

@@ -14,7 +14,7 @@ from functools import cache
 
 import lxml.html
 
-from . import footnotes
+from . import footnotes, profits
 from .customers import contexts_of, period_of, spoken
 
 SALES = re.compile(
@@ -59,7 +59,7 @@ NOTE_MARK = re.compile(r"\s*(?:\(\w{1,2}\)|\[\w{1,2}\]|\*+|[¹²³⁴⁵⁶⁷�
 BEFORE_NAME = re.compile(r"^(?:(?:total )?(?:net )?(?:sales|revenues?)\s*[:\u2013\u2014-]\s*|total\s+)", re.I)
 SAYS_LITTLE = re.compile(
     r"\b(?:total|eliminat\w*|reconcil\w*|adjust\w*|20\d\d|years?|ended)\b"
-    r"|^(?:net |operating )?(?:sales|revenues?)$",
+    r"|^(?:net |operating )?(?:sales|revenues?)(?: and (?:sales|revenues?))?$",
     re.I,
 )
 OFTEN = {"and", "of", "the", "other", "products", "product", "services", "sales", "revenue", "revenues"}
@@ -102,6 +102,12 @@ def adding_up(rows: list[tuple[float, float]], now: float, before: float, unit: 
     return found
 
 
+def _year_before_that(split: list[dict], total: float | None, unit: float) -> bool:
+    """Whether the rows also add up to all sales two years before. Parts that were renamed since then do not."""
+    given = [r["earlier"] for r in split if r["earlier"] is not None]
+    return bool(total and len(given) > 1) and abs(sum(given) - total) <= unit * min(2.5, 0.5 + 0.25 * len(split))
+
+
 def _rank(split: list[dict]) -> tuple:
     """The finest split that is still easy to read comes first, if possible without sales that are taken off again."""
     corrections = sum(bool(CORRECTION.search(r["member"])) for r in split)
@@ -117,10 +123,11 @@ def _summed(rows: list[dict], axis: str) -> list[dict]:
         if axis not in r["also"] or not set(also) <= {WITHIN} or (r["member"], r["concept"]) in whole:
             continue
         row = sums.setdefault(
-            (r["member"], r["concept"], *also.values()), r | {"also": also, "now": 0.0, "before": 0.0, "summed": True}
+            (r["member"], r["concept"], *also.values()),
+            r | {"also": also, "now": 0.0, "before": 0.0, "earlier": 0.0, "summed": True},
         )
-        row["now"] += r["now"] or 0.0
-        row["before"] += r["before"] or 0.0
+        for when in ("now", "before", "earlier"):
+            row[when] += r[when] or 0.0
     return list(sums.values())
 
 
@@ -248,6 +255,12 @@ def _written(name: str, text: str) -> list[str]:
     ]
 
 
+def _country(row: dict, name: str) -> str | None:
+    """The code of a region that is one country, unless the report calls it by the name above its column."""
+    kind, _, code = row["member"].partition(":")
+    return code if kind == "country" and name not in map(_tidy, row["heads"]) else None
+
+
 def _is_correction(row: dict) -> bool:
     return bool(CORRECTION.search(row["member"])) or row["concept"] == APART or (row["now"] or 0) < 0
 
@@ -260,12 +273,93 @@ def _label(fact) -> str:
     return first if any(c.isalpha() for c in first) and len(first) < 90 else ""
 
 
+def _head(fact) -> str:
+    """The words above an amount in its table, where the parts stand side by side and not below each other."""
+
+    def cells(line) -> list[tuple[int, int, str]]:
+        out, at = [], 0
+        for c in line.iter("td", "th"):
+            wide = int(c.get("colspan") or 1) if (c.get("colspan") or "1").isdigit() else 1
+            out.append((at, at + wide, " ".join(" ".join(c.itertext()).split())))
+            at += wide
+        return out
+
+    line, cell = next(fact.iterancestors("tr"), None), next(fact.iterancestors("td", "th"), None)
+    table = next(fact.iterancestors("table"), None)
+    if line is None or cell is None or table is None:
+        return ""
+    place = next((i for i, c in enumerate(line.iter("td", "th")) if c is cell), 0)
+    start, end, _ = cells(line)[place]
+    above = []
+    for row in table.iter("tr"):
+        if row is line:
+            break
+        above.append(row)
+    for row in reversed(above):
+        # The first column names the lines.
+        named = [c for c in cells(row) if c[0] and c[1] - c[0] <= 6 and any(x.isalpha() for x in c[2])]
+        # A "$" can have a column of its own before the amount, and the words can stand above that one.
+        for first in (start, start - 1):
+            for left, right, text in named:
+                if left < end and right > first:
+                    return "" if SAYS_LITTLE.search(text) or len(text) > 60 else text
+    return ""
+
+
+def _names(split: list[dict], words) -> list[str]:
+    """The names of the rows. Where that is only a country's code, the words above its column are used instead.
+
+    Broadridge marks Europe as GB, so the code can be wrong too.
+    """
+    names = [_name(r, words) for r in split]
+    out = [
+        _tidy(Counter(r["heads"]).most_common(1)[0][0])
+        if len(name) == 2 and r["member"].startswith("country:") and r["heads"]
+        else name
+        for r, name in zip(split, names, strict=True)
+    ]
+    return out if len(set(out)) == len(out) else names
+
+
+def _year(ago: int) -> str | None:
+    """Which of the three years of a report ended so many days before its last day."""
+    return "now" if abs(ago) <= 10 else "before" if 350 <= ago <= 380 else "earlier" if 715 <= ago <= 745 else None
+
+
+def _profits(report, contexts: dict, last: date, split: list[dict] | None, words, unit: float) -> dict | None:
+    """What each part of the business earned, from the same report."""
+    if not split:
+        return None
+    facts = []
+    for fact in report.iter("ix:nonfraction"):
+        concept = (fact.get("name") or "").rpartition(":")[2]
+        context = contexts.get(fact.get("contextref"))
+        sold = bool(SALES.search(concept))
+        if not (sold or profits.kind_of(concept)) or not context or (value := _amount(fact)) is None:
+            continue
+        (start, until), about = context["days"], context["about"]
+        when = _year((last - until).days)
+        if when and 340 <= (until - start).days <= 380 and set(about) <= {profits.PARTS, WITHIN}:
+            where = {"part": about.get(profits.PARTS, ""), "within": about.get(WITHIN, ""), "when": when}
+            shown = {"tables": [*fact.iterancestors("table")][-1:], "label": _label(fact)}
+            facts.append({"concept": concept, "sales": sold, "amount": value} | where | shown)
+    parts = {f["part"] for f in facts if f["part"]}
+    rows = [
+        r | {"name": name, "part": r["member"] in parts and not _is_correction(r)}
+        for r, name in zip(split, _names(split, words), strict=True)
+    ]
+    return profits.of_parts(facts, rows, unit)
+
+
 def from_page(page: str, sales: dict[str, float]) -> dict:
     """The splits in a report's page, or only the end of its year if there are none."""
     parser = lxml.html.HTMLParser(encoding="utf-8", huge_tree=True)
     report = lxml.html.document_fromstring(page.encode(), parser=parser)
     text = cache(lambda: footnotes._together([report], {}) or "")
-    return read(report, text, sales) or {"until": None, "now": None, "before": None, "splits": {}}
+    from .ownloans import own_loans  # it needs this module
+
+    found = read(report, text, sales) or {"until": None, "now": None, "before": None, "splits": {}}
+    return found | {"own_loans": own_loans(report)}
 
 
 def read(report, words, sales: dict[str, float] | None = None) -> dict | None:
@@ -280,7 +374,8 @@ def read(report, words, sales: dict[str, float] | None = None) -> dict | None:
         return None
     totals: dict[str, dict[str, float]] = {}
     rows: dict[str, dict[tuple, dict]] = {kind: {} for kind in AXES}
-    apart = {"member": "Other", "concept": APART, "also": {}, "tables": [], "labels": [], "now": None, "before": None}
+    apart = {"member": "Other", "concept": APART, "also": {}, "tables": [], "labels": []}
+    apart |= {"now": None, "before": None, "earlier": None}
     unit = 0.0
     for fact in report.iter("ix:nonfraction"):
         concept = (fact.get("name") or "").rpartition(":")[2]
@@ -289,8 +384,7 @@ def read(report, words, sales: dict[str, float] | None = None) -> dict | None:
             continue
         start, until = context["days"]
         ago = (period[1] - until).days
-        when = "now" if abs(ago) <= 10 else "before" if 350 <= ago <= 380 else None
-        if not when or not 340 <= (until - start).days <= 380:
+        if not (when := _year(ago)) or not 340 <= (until - start).days <= 380:
             continue
         about = context["about"]
         if concept == APART:
@@ -313,15 +407,16 @@ def read(report, words, sales: dict[str, float] | None = None) -> dict | None:
                 continue
             row = rows[kind].setdefault(
                 (member, concept, tuple(sorted(also.items()))),
-                {"member": member, "concept": concept, "also": also, "tables": [], "labels": []}
-                | {"now": None, "before": None},
+                {"member": member, "concept": concept, "also": also, "tables": [], "labels": [], "heads": []}
+                | {"now": None, "before": None, "earlier": None},
             )
             if row[when] is None:
                 row[when] = value
             row["tables"] += [t for t in [*fact.iterancestors("table")][-1:] if t not in row["tables"]]
             if (label := _label(fact)) and label not in row["labels"]:
                 row["labels"].append(label)
-    known = [t for t in totals.values() if len(t) == 2 and t["now"] > 0]
+            row["heads"] += [head] if (head := _head(fact)) else []
+    known = [{"earlier": None} | t for t in totals.values() if {"now", "before"} <= t.keys() and t["now"] > 0]
     if sales is not None:
         same_year = [s for d, s in sales.items() if abs((date.fromisoformat(d) - period[1]).days) <= 10]
         known = [t for t in known if any(abs(t["now"] - s) <= SAME_SALES * s for s in same_year)]
@@ -329,13 +424,16 @@ def read(report, words, sales: dict[str, float] | None = None) -> dict | None:
     for total in sorted(known, key=lambda t: -t["now"]):
         splits = _splits(given, apart, total["now"], total["before"], unit)
         if splits:
-            return {"until": period[1].isoformat(), **total} | {
+            third = {kind for kind, split in splits.items() if _year_before_that(split, total["earlier"], unit)}
+            earned = _profits(report, contexts, period[1], splits.get("parts"), words, unit)
+            return {"until": period[1].isoformat(), **total, "profits": earned} | {
                 "splits": {
                     kind: [
-                        {"name": _name(r, words), "now": r["now"], "before": r["before"]}
-                        | ({"country": r["member"].partition(":")[2]} if r["member"].startswith("country:") else {})
+                        {"name": name, "now": r["now"], "before": r["before"]}
+                        | ({"earlier": r["earlier"]} if kind in third else {})
+                        | ({"country": code} if (code := _country(r, name)) else {})
                         | ({"correction": True} if _is_correction(r) else {})
-                        for r in split
+                        for r, name in zip(split, _names(split, words), strict=True)
                     ]
                     for kind, split in splits.items()
                 }
