@@ -2,11 +2,11 @@
 
 A stock research app for everyday investors, with live US prices. It runs on your own computer, is free, and explains itself as you go: every section has a small **?**, and a searchable guide covers the rest.
 
-See what moves a stock, what it could return and why that may be wrong, what a company changed in its latest SEC reports, what your own shares would have lost in the last four big falls, and whether you are on track for what you are saving for.
+See when a company's debt is due and whether it has the cash, what it changed in its latest SEC reports, what moves its stock, what that could return and why it may be wrong, what your own shares would have lost in the last four big falls, and whether you are on track for what you are saving for.
 
 ![Market map of the largest US-listed companies, coloured by today's change](docs/mmi-market.png)
 
-**Look around first:** the [website](https://marthalamahithreddy.github.io/monarch-market-intelligence/) needs no download and works on phones. It shows 48 large companies from their SEC filings: their accounts, what changed in their reports, warning signs and Compare. Live prices, your portfolio and Practice are only in the app.
+**Look around first:** the [website](https://marthalamahithreddy.github.io/monarch-market-intelligence/) needs no download and works on phones. It shows 48 large companies from their SEC filings: their accounts, where their sales come from, when their debt is due, what changed in their reports, warning signs and Compare. Live prices, your portfolio and Practice are only in the app.
 
 ## Get the live app
 
@@ -49,11 +49,15 @@ There is no account to create and no key to buy. Your trades and notes stay on y
 
 **Look at the market.** About 4,000 US-listed companies in one table and on a map. Filter them by size, price, trend, sales growth, profit and debt, or start from a ready-made list.
 
-**Understand one company.** Up to 20 years of its accounts, each number linked to its SEC filing. Where its sales come from, and when its debt is due. Whether today's price is high for it, how often waiting paid off, what insiders bought, and five serious warning signs.
+**Understand one company.** Up to 20 years of its accounts, each number linked to its SEC filing. How much it sells with each product and in each region. Whether today's price is high for it, how often waiting paid off, what insiders bought, and five serious warning signs.
 
 ![Apple's page, with its price to earnings shown as high next to its own past](docs/mmi-company.png)
 
-**See what a report changed.** Annual reports repeat most of their wording every year. MMI compares the newest one with the one before, footnotes about debt included, and shows what is new as short lines in the company's own words. Press one to read the whole passage.
+**See when its debt is due.** Total debt says little about when it hurts. MMI puts what a company must pay back within a year next to its cash and its yearly free cash flow, and shows the rest year by year. It also compares the footnotes about debt with last year's: who it borrows from, what it promised its lenders, and whether a footnote suddenly got much longer. Not every company gives all of this in a form that MMI can read, and MMI does not guess.
+
+![What Verizon must pay back within a year, next to its cash, and its long-term debt by year](docs/mmi-due.png)
+
+**See what a report changed.** Annual reports repeat most of their wording every year. MMI compares the newest one with the one before and shows what is new as short lines, in the company's own words. Press one to read the whole passage. It covers risks, lawsuits, debt, accounting policies, the largest customers and management's discussion.
 
 ![What changed at Meta, one line for each new fact, with one passage open](docs/mmi-changes.png)
 
@@ -61,7 +65,7 @@ There is no account to create and no key to buy. Your trades and notes stay on y
 
 ![An example portfolio compared with the same money in an S&P 500 fund](docs/mmi-portfolio.png)
 
-**Know what could go wrong.** Take the shares you own today through 2000, 2008, 2020 and 2022, and see what you would have lost and how long it took to recover.
+**Know what could go wrong.** Take the shares you own today through 2000, 2008, 2020 and 2022, and see what you would have lost and how long it took to recover. A company that was not listed yet follows its sector, and is marked as an estimate.
 
 ![An example portfolio in the crash of 2000](docs/mmi-falls.png)
 

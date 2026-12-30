@@ -5,7 +5,7 @@ import { DEFAULT_LOOK, themeCss } from "./src/theme/engine";
 /** Where the public website is. Search engines and shared links need whole addresses. */
 const ADDRESS = "https://marthalamahithreddy.github.io/monarch-market-intelligence/";
 const TITLE = "Monarch Market Intelligence (MMI): free US stock research";
-const ABOUT = "See how large US companies earn their money, what changed in their SEC reports, and get the free app with live prices and your own portfolio.";
+const ABOUT = "See how large US companies earn their money, when their debt is due and what changed in their reports. Get the free app with live prices and your own portfolio.";
 
 /** What search engines and shared links show. The app on the user's own computer needs none of it. */
 const forTheWeb: Plugin = {

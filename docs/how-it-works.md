@@ -73,7 +73,7 @@ Raw SEC data does not form a clean table. `financials.py` handles these problems
 - **Restatements.** A year is reported again in later filings. The app shows the newest figure and links to the filing it came from. It also keeps the date the year was first published, so past valuations use only reports that were out at the time.
 - **Stock splits.** Old filings show share counts from before later splits. Only splits after each filing are applied. Yahoo also lists spin-offs as splits, and those are left out, because nobody's number of shares changes.
 - **New numbers.** Disney, Alphabet, BlackRock and nine others got a new SEC number when a new parent company took over. Their earlier years are read from the old number, and joined only if both give about the same profit for a year that they share.
-- **Partial figures.** Some companies tag only part of their sales, costs or debt. A worked-out gross profit is shown only if a second source agrees, and part of a debt is never shown as the whole.
+- **Partial figures.** Some companies tag only part of their sales, costs or debt. A worked-out gross profit is shown only if a second source agrees, and part of a debt is never shown as the whole. Many banks and utilities give only what they earn from contracts with customers under the usual name, so MMI adds a bank's interest and takes a utility's own total. Western Alliance had $136 million instead of $3.5 billion before that.
 - **Another meaning.** Disney files the sum of its divisions as operating income. The app takes all costs off its sales instead, which adds up to the profit it reports.
 - **Other money.** Enbridge and a few others report in Canadian dollars. For past valuations, each week's US price is turned into Canadian dollars at that day's exchange rate.
 - **Wrong units.** A few filings give share counts in thousands or millions. These are repaired using net income and earnings per share.
@@ -97,12 +97,12 @@ Of 58 companies whose reports I had, 55 have a split that adds up. Of the other 
 
 `due.py` puts what a company must pay back within a year next to its cash. Both come from the newest report whose figures the SEC has published as data. The years after come from a table in the annual report.
 
-- **A zero must be a real zero.** Some quarterly reports leave out a part of what is due, such as Public Storage's. The annual report is used then.
+- **A zero must be a real zero.** Some quarterly reports leave out a part of what is due, such as Public Storage's. The annual report is used then, and the page says that a newer report exists. If only the short-term loans are known, as at Realty Income, nothing is shown, because that would look like everything.
 - **Nothing is left out quietly.** The table is compared with all of the long-term debt. What it gives no year for gets a row of its own. A table that nothing confirms is not shown.
 - **Loans under two names count once,** and loans that a company counts as long-term, but that are due within a year, count as due.
 - **Banks and insurers** hold cash for their customers, so theirs is not compared.
 
-Of 310 companies, 170 have the years, and 48 more have what is due within a year. For 36 large ones I compared the results with Yahoo Finance. The debt due agreed within 5% for 32, and Yahoo has no figure for two of the others. The cash agreed for 35.
+Of 310 companies, 170 have the years, and 48 more have what is due within a year. For 36 large ones I compared the results with Yahoo Finance. The debt due agreed within 5% for 32, and Yahoo has no figure for two of the others. The cash agreed for 35. Later I looked up what was due in the reports of 11 companies themselves, from Exxon and Walmart to Enbridge and Verizon, and it was the same in all of them.
 
 ## Finding what is new in a 100-page report
 
@@ -224,6 +224,7 @@ Most insider filings are share awards, tax withholding or gifts. `insiders.py` l
 
 - A correction replaces the trade it corrects, so one purchase is never counted twice. The same goes for a trade that a director and their fund both report.
 - Each price is checked against the market's that day. Purchases with a missing or impossible price are left out, and the page says how many.
+- If the SEC cannot send one of the filings, MMI tries it again twice. If it still does not come, the others are shown, and the page says how many are missing.
 - Sales are one line, not a list, because people sell for many ordinary reasons.
 
 ## When results really came out
