@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { type SalesPart, type SalesParts as Data, SITE, useApi } from "../lib/api";
+import { type SalesPart, type SalesParts as Data, SITE } from "../lib/api";
 import { compact, day, percent } from "../lib/format";
 import { Change, Loading } from "./Bits";
 import { Help } from "./Help";
@@ -91,8 +91,7 @@ function Table({ rows, now, before, until, amount }: { rows: SalesPart[]; now: n
 }
 
 /** The newest annual report's own split of its sales. Shown only if it adds up. */
-export function SalesParts({ symbol, currency }: { symbol: string; currency: string | null }) {
-  const { data, error } = useApi<Data>(`/company/${symbol}/parts`);
+export function SalesParts({ data, error, currency }: { data?: Data; error?: string; currency: string | null }) {
   const [chosen, setChosen] = useState<Kind | null>(null);
   // The website's figures saved before v2.4 lack this part.
   if (data ? !data.report : SITE) return null;

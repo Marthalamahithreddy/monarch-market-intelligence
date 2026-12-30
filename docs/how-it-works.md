@@ -93,14 +93,18 @@ Companies mark every amount in an annual report with what it is about. `breakdow
 
 Of 58 companies whose reports I had, 55 have a split that adds up. Of the other three, Fulcrum has no sales yet, Axos splits only its fees, and Clorox keeps its accounts in a separate file, which MMI does not read.
 
-## When the debt is due
+## Debt
 
 `due.py` puts what a company must pay back within a year next to its cash. Both come from the newest report whose figures the SEC has published as data. The years after come from a table in the annual report.
 
 - **A zero must be a real zero.** Some quarterly reports leave out a part of what is due, such as Public Storage's. The annual report is used then, and the page says that a newer report exists. If only the short-term loans are known, as at Realty Income, nothing is shown, because that would look like everything.
 - **Nothing is left out quietly.** The table is compared with all of the long-term debt. What it gives no year for gets a row of its own. A table that nothing confirms is not shown.
 - **Loans under two names count once,** and loans that a company counts as long-term, but that are due within a year, count as due.
+- **This year's table beside last year's.** The report before gave four of the same years. A year is pointed out if it moved by a quarter or more, and by at least a tenth of what is due in the five years.
+- **The table never says why,** so `loans.py` looks in the debt footnote. A sentence counts only if it says that something was done, since the last report, about a loan due in that year, and if that fits the way the amount moved. "May be redeemed in 2027" explains nothing. Without such a sentence, the page says that MMI found none.
 - **Banks and insurers** hold cash for their customers, so theirs is not compared.
+
+On 30 companies that were in no earlier check, 22 had both tables and 18 years moved a lot. For 10 of the 18, the footnote had a fitting sentence, and I read each one. The first version gave two that did not fit. Enbridge's debt due in 2027 nearly doubled, and its footnote says why: credit lines for one year were extended to July 2027.
 
 Of 310 companies, 170 have the years, and 48 more have what is due within a year. For 36 large ones I compared the results with Yahoo Finance. The debt due agreed within 5% for 32, and Yahoo has no figure for two of the others. The cash agreed for 35. Later I looked up what was due in the reports of 11 companies themselves, from Exxon and Walmart to Enbridge and Verizon, and it was the same in all of them.
 
@@ -108,7 +112,8 @@ Of 310 companies, 170 have the years, and 48 more have what is due within a year
 
 `changes.py` splits each section into sentences, repairs the ones cut by page breaks, and matches every sentence to its closest one in the older report by the words they share. `footnotes.py` finds the footnotes about debt by the official names that companies give them inside the report, so nothing more is downloaded. On 86 companies, it found them in both years for 80. Four of the others had no debt. It reads the accounting policies in the same way, and the years over which things are written off, which companies publish as data for each kind.
 
-- A changed year or amount alone does not count as new wording.
+- A changed year or amount alone does not count as new wording. `figures.py` lists it apart, if a figure moved by 10% or more, or a due date moved. In management's discussion every sentence has new figures, so it is left out there.
+- **Two loans can be described in the same words.** So two sentences are only compared if each is the closest to the other, figures included, and not if they name different notes or tell of different events. An early version set a new loan of $750 million at Tyson against an older one of $2.5 billion. On two annual reports each of 30 companies, there are now 54 such sentences, and at most 6 at one company.
 - `lines.py` chooses which sentences of a new passage get a line. A sentence scores more if something happened, on a serious subject, with an amount or a new date, and less if it warns, explains or points elsewhere. No text is written or summarised. The rules were set on 20 companies and then tried on 15 others, whose reports were first read by hand for serious news. The lines showed 51 of 53 such items there, and the other two were one press away.
 - A quarterly report is compared with the last quarter and the last annual report, because many list only updates.
 - If a section is missing, only points elsewhere, or is a very different length from last year's, the page says so and does not guess.
@@ -123,7 +128,14 @@ Of 310 companies, 170 have the years, and 48 more have what is due within a year
 - **What is only written is quoted.** Clorox and Lockheed Martin give the share in a sentence without marking it. MMI shows the sentence and does not turn it into a number of its own.
 - **Shares are never added up,** because one mark can stand for two customers with the same share.
 
-I built it on 51 reports of 19 companies, and then tried it on two annual reports each of 40 more. That showed several mistakes, which are corrected and tested. Of those 40 companies, 25 now give a share, 7 a sentence that is quoted, and 3 say that they have no customer that large. For the other 5, MMI says that it found nothing. I also set the year before in each newer report against the older report. One share differed: Hasbro marks 11% for Walmart in 2024, while its text says 12%.
+I built this part on 51 reports of 19 companies, and then tried it on two annual reports each of 40 more. That showed several mistakes, which are corrected and tested. Of those 40 companies, 25 now give a share, 7 a sentence that is quoted, and 3 say that they have no customer that large. For the other 5, MMI says that it found nothing. I also set the year before in each newer report against the older report. One share differed: Hasbro marks 11% for Walmart in 2024, while its text says 12%.
+
+Two kinds of change hide in words that look harmless.
+
+- **Claims that are gone.** `boasts.py` takes the sentences of the Business section in which a company claims a place ahead of others, such as the leader or the largest. It then looks for the same claim in the whole new report, in any words. "A leading provider" is less than "the leader", so that counts as gone. Praise for partners and managers, warnings and plans are left out.
+- **Own figures that count something else.** `measures.py` finds the sentences in management's discussion that explain a figure such as adjusted EBITDA, and compares the things they name, not their wording. All explanations of one figure in a report count together, because Carvana explains one twice, in different words.
+
+I set these rules on 43 companies, then tried them on 15 new ones. Fewer than half of the 15 claims they gave were really gone: Domino's still said it leads its market, only in other words. Of 3 changed figures, 1 was right. I corrected the rules and tried them on 5 more companies: 7 of 9 claims and both changed figures were right. The two misses are corrected too, but not tried on new companies since. So read a claim as a hint, and look at the sentence below it.
 
 An opened report can need 300 MB, and Python keeps most of that. So `reading.py` opens each one in a short helper program that sends back the text and ends. For JPMorgan Chase, this cut the most memory used from 1.3 GB to 640 MB, and the time from 104 seconds to 44.
 

@@ -191,3 +191,13 @@ def test_it_needs_a_contact_for_the_sec(company, monkeypatch):
     monkeypatch.setattr(parts, "sec_identity", lambda: None)
     with pytest.raises(market.DataUnavailable, match="SEC contact"):
         parts.parts("ACME")
+
+
+def test_a_year_whose_debt_moved_gets_the_reports_own_sentence():
+    moved = {"until": "2026-12-28", "amount": 130, "before": 1235, "moved": True}
+    stayed = {"until": "2027-12-28", "amount": 500, "before": 500, "moved": False}
+    table = {"years": [moved, stayed], "before": {"date": "2024-12-31"}}
+    redeemed = "In June 2025, the Company fully redeemed its 2026 Notes."
+    assert parts.debt_moves([redeemed], table) == [{"until": "2026-12-28", "said": [redeemed]}]
+    assert parts.debt_moves(None, table) == [{"until": "2026-12-28", "said": []}]
+    assert parts.debt_moves([redeemed], table | {"before": None}) is None

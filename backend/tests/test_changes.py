@@ -507,7 +507,7 @@ def test_a_quarter_without_its_own_policies_does_not_mention_them(monkeypatch, t
 
     monkeypatch.setattr(changes, "SAVED", tmp_path)
     monkeypatch.setattr(changes, "read", reports)
-    monkeypatch.setattr(changes, "_report", lambda *_: {})
+    monkeypatch.setattr(changes, "_report", lambda *_: {"period_end": None})
     company, filing, older = Filing("", []), Filing("", []), Filing("", [])
     older.accession_no = "0"
     quarter = [s["name"] for s in changes._compare(company, "10-Q", filing, None, [filing])["sections"]]

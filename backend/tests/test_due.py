@@ -61,6 +61,27 @@ def test_debt_without_a_year_is_pointed_out():
     assert (found["by_year"]["later"], found["by_year"]["rest"]) == (60, 40)
 
 
+def test_each_year_stands_beside_what_the_report_before_gave_for_it():
+    before = annual(date(2024, 12, 31), **table(5, 100, 50, 40, 30, later=75), LongTermDebt=300)
+    found = told(before + annual(**table(10, 50, 90, 30, 60, later=60), LongTermDebt=300))["by_year"]
+    assert [y["before"] for y in found["years"]] == [100, 50, 40, 30, None]
+    # The first year fell and the third rose. The others stayed, or have nothing to stand beside.
+    assert [y.get("moved") for y in found["years"]] == [True, False, True, False, None]
+    assert found["before"]["date"] == "2024-12-31"
+
+
+def test_a_small_loan_that_moved_is_not_pointed_out():
+    before = annual(date(2024, 12, 31), **table(0, 10, 300, 0, 0, later=690), LongTermDebt=1000)
+    found = told(before + annual(**table(1, 300, 0, 0, 0, later=699), LongTermDebt=1000))["by_year"]
+    assert [y.get("moved") for y in found["years"]][:4] == [False] * 4
+
+
+def test_an_old_table_is_not_the_report_before():
+    before = annual(date(2020, 12, 31), **table(5, 100, 50, 40, 30, later=75), LongTermDebt=300)
+    found = told(before + annual(**table(10, 50, 90, 30, 60, later=60), LongTermDebt=300))["by_year"]
+    assert found["before"] is None and "moved" not in found["years"][0]
+
+
 def test_a_year_left_out_is_nothing_when_the_others_are_all_of_the_debt():
     found = told(annual(**table(5, 5, 88), LongTermDebt=100))
     assert amounts(found) == [5, 5, 88, 0, 0]

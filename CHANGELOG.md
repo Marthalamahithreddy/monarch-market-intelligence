@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- **Debt has a place of its own:** what is due within a year now stands beside the price at the top of a company's page. Press it to see all about the debt in one place, right after Financials: when it is due, what moved and what is new in the footnotes. Before, half of that was in What changed.
+- **The debt years, now and a year ago:** next to each year of a company's long-term debt, its page now shows what the report before gave for that same year. If a year moved a lot, MMI points it out and quotes the company's own sentence about it from its debt footnote. At Enbridge, the debt due in 2027 nearly doubled, because credit lines were extended to July 2027. If the footnote has no such sentence, MMI says so.
+- **Figures that moved:** MMI now lists sentences whose words stayed while an amount or a due date did not. MMI showed nothing for them before. Charter can still borrow $4.4 billion, after $6.3 billion a year earlier. Press one to see how it read before.
+- **Claims that are gone:** MMI shows where a company praised itself in its last annual report and no longer does, after a look through the whole new one. Teladoc called BetterHelp "the leader" in its market, and now "a leading provider".
+- **Its own figures count something else:** no rule says what "adjusted EBITDA" leaves out, so a company can change it. MMI shows when one does, with both versions. Charter's now also leaves out the write-down of its franchises.
+- **Copy what moved:** one press on a company's page, or in What changed, copies all of this as plain text, with links to the reports. Paste it into your notes, an email or any AI you like. MMI itself sends it nowhere.
+- **The first look after you update takes longer:** MMI reads each company's reports once more, for up to a minute.
+
 ## v2.4.0
 
 This version reads the fine print: when a company's debt is due, what its footnotes say, who its largest customers are and where its sales come from. What changed is also much shorter. If you have v2.0.0 or newer, press **Update** in MMI. If you have v1.9 or older, download MMI.zip once more and start the new copy. It finds your trades and notes by itself.

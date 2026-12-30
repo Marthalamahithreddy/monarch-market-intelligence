@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useAlertWords } from "../components/AlertMark";
 import { Change, Failed, PriceAge } from "../components/Bits";
+import { CopyMoved } from "../components/CopyMoved";
 import { type Bars, LineChart, type Series } from "../components/LineChart";
 import { SectionBar } from "../components/SectionBar";
 import { Segments } from "../components/Segments";
@@ -20,7 +21,7 @@ import { TryIt } from "../components/TryIt";
 import { WhatItDoes } from "../components/WhatItDoes";
 import { Reason } from "../components/Reason";
 import { Ghost, GhostRows, Waiting } from "../components/Skeleton";
-import { type Insiders, type Intraday, type Normal, type Price, type Profile, useApi } from "../lib/api";
+import { type Financials, type Insiders, type Intraday, type Normal, type Price, type Profile, useApi } from "../lib/api";
 import { remember } from "../lib/recent";
 import { useTheme } from "../theme/theme";
 import { compact, day, money, number, percent } from "../lib/format";
@@ -239,6 +240,20 @@ function PriceRange({ symbol, range, profile }: { symbol: string; range: RangeNa
   );
 }
 
+/** What must be paid back soon, beside the price, and the way to everything else about the debt. */
+function DebtFact({ of, currency }: { of: ReturnType<typeof useApi<Financials>>; currency: string | null }) {
+  const debt = of.data?.debt_due;
+  const now = debt?.now;
+  const paid = { cash: "Its cash covers it", year: "Cash flow covers it", neither: "Not covered by cash" };
+  return (
+    <div>
+      <dt>Debt due in a year <Help id="debt-due" /></dt>
+      <dd>{now ? <Link to="#debt">{now.due ? compact(now.due, currency === "USD" ? "$" : "") : "None"}</Link> : of.loading ? <Ghost>$10.0B</Ghost> : of.data?.source === "sec" ? <Link to="#debt">Not given</Link> : "-"}</dd>
+      <dd className="aside">{now && now.due > 0 && now.covered && paid[now.covered]}</dd>
+    </div>
+  );
+}
+
 export function Company() {
   const symbol = (useParams().symbol ?? "").toUpperCase();
   const { data, error, reload } = useApi<Profile>(`/company/${encodeURIComponent(symbol)}`);
@@ -252,6 +267,7 @@ export function Company() {
   const [longerFor, setLongerFor] = useState<string | null>(null);
   const longer = longerFor === symbol;
   const insiders = useApi<Insiders>(data && !data.fund ? `/company/${symbol}/insiders${longer ? "?longer=true" : ""}` : null);
+  const financials = useApi<Financials>(data && !data.fund ? `/company/${symbol}/financials` : null);
   useEffect(() => {
     document.title = `${data?.name ?? symbol} | MMI`;
     if (data) remember({ symbol, name: data.name });
@@ -305,6 +321,7 @@ export function Company() {
                 <UsualPrice of={normal} profile={data} />
               </dd>
             </div>
+            {!data.fund && <DebtFact of={financials} currency={data.currency} />}
           </dl>
         </div>
       </header>
@@ -312,6 +329,7 @@ export function Company() {
         <WatchButton symbol={symbol} />
         {inDollars && <Link to={`/alerts?symbol=${symbol}`}>{alertWords ?? "Set a price alert"}</Link>}
         {!data.fund && <Link to={`/changes/${symbol}`}>See what changed in its reports</Link>}
+        {!data.fund && financials.data?.source === "sec" && <CopyMoved key={symbol} symbol={symbol} name={data.name} />}
         {!data.fund && <Link to={`/compare?tickers=${symbol}`}>Compare with others</Link>}
         <Link to={`/practice/test?symbol=${symbol}`}>Test a strategy on it</Link>
         {inDollars && <Link to={`/practice?symbol=${symbol}`}>Practice buying it</Link>}
@@ -322,7 +340,7 @@ export function Company() {
       {!data.fund && <WarningSigns symbol={symbol} />}
       <Outlook key={symbol} symbol={symbol} />
       <AgainstMarket symbol={symbol} />
-      {!data.fund && <Numbers symbol={symbol} currency={data.currency} />}
+      {!data.fund && <Numbers symbol={symbol} currency={data.currency} of={financials} />}
       <TryIt key={`try-${symbol}`} symbol={symbol} fund={!!data.fund} currency={data.currency} />
       <Drivers symbol={symbol} />
       <AfterEarnings symbol={symbol} />

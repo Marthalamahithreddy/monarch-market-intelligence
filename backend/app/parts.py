@@ -1,10 +1,14 @@
-"""Where a company's sales come from: the split in its newest annual report, checked against its yearly sales."""
+"""What the page of a company's newest annual report adds to its figures.
+
+Where the sales come from, checked against the yearly sales, and why another amount of debt is due in some year than the
+report before said.
+"""
 
 import json
 import logging
 from datetime import date
 
-from . import feeds, market, reading
+from . import feeds, loans, market, reading
 from .cache import ttl_cache
 from .changes import _latest
 from .config import DATA, sec_identity
@@ -12,7 +16,7 @@ from .financials import filing_url, financials
 
 log = logging.getLogger(__name__)
 SAVED = DATA / "changes"  # beside what else is read from reports
-VERSION = 2  # raise this when the reading changes, so saved results are worked out again
+VERSION = 3  # raise this when the reading changes, so saved results are worked out again
 
 
 def _newest(company):
@@ -42,6 +46,34 @@ def _read(filing, symbol: str) -> dict:
     return result
 
 
+def debt_moves(said: list[str] | None, table: dict | None) -> list[dict] | None:
+    """For each year whose debt moved a lot, the report's own sentences about it, if any. None without such years."""
+    if not table or not table["before"]:
+        return None
+    start = date.fromisoformat(table["before"]["date"])
+    return [
+        {
+            "until": y["until"],
+            "said": loans.explain(said or [], date.fromisoformat(y["until"]), y["amount"] > y["before"], start),
+        }
+        for y in table["years"]
+        if y.get("moved")
+    ] or None
+
+
+def _with_debt(found: dict, symbol: str) -> dict:
+    """The sentences belong to one report. If the figures are from another year, they are left out."""
+    table = (financials(symbol).get("debt_due") or {}).get("by_year")
+    same = (
+        table
+        and found.get("until")
+        and abs((date.fromisoformat(table["date"]) - date.fromisoformat(found["until"])).days) <= 10
+    )
+    return {k: v for k, v in found.items() if k != "loans"} | {
+        "debt": debt_moves(found.get("loans"), table) if same else None
+    }
+
+
 @ttl_cache(3600)
 def parts(symbol: str) -> dict:
     if not sec_identity():
@@ -58,4 +90,4 @@ def parts(symbol: str) -> dict:
         feeds.failed("SEC: filings", exc)
         log.warning("The annual report of %s is unavailable", symbol, exc_info=True)
         raise market.DataUnavailable(f"The annual report of {symbol} could not be loaded.") from exc
-    return {"symbol": symbol, "report": found}
+    return {"symbol": symbol, "report": found and _with_debt(found, symbol)}

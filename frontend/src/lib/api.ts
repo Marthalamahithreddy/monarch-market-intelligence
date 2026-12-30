@@ -229,6 +229,8 @@ export type SalesParts = {
     splits: Partial<Record<"products" | "parts" | "regions", SalesPart[]>>;
     /** Whether there were yearly sales to check it against. */
     checked: boolean;
+    /** Years whose debt moved a lot since the report before, with the report's own sentences about it, if any */
+    debt?: { until: string; said: string[] }[] | null;
     url: string;
   } | null;
 };
@@ -256,7 +258,8 @@ export type DebtDue = {
   } | null;
   /** From the annual report. */
   by_year: {
-    years: { until: string; amount: number | null }[];
+    /** "before" is what the report a year earlier gave for the same year. The website's older figures lack it. */
+    years: { until: string; amount: number | null; before?: number | null; moved?: boolean }[];
     later: number | null;
     /** Debt that the report gives no year for */
     rest: number | null;
@@ -264,6 +267,8 @@ export type DebtDue = {
     short: number | null;
     date: string;
     url: string;
+    /** The report a year earlier, if it gave some of the same years */
+    before?: { date: string; url: string } | null;
   } | null;
   /** Last year's free cash flow */
   spare: number | null;
@@ -743,7 +748,21 @@ export type ChangedSection = {
   added_total: number;
   removed_total: number;
   reworded_total: number;
+  /** Sentences in which a figure or a due date moved, also if every word is the same. Older comparisons lack them. */
+  figures?: MovedFigure[];
 };
+export type MovedFigure = {
+  what: "figure" | "date";
+  now: string;
+  before: string;
+  sentence: string;
+  sentence_before: string;
+  pieces: [string, boolean][];
+};
+/** One of the company's own figures, such as adjusted EBITDA, that names other things than before */
+export type OwnFigure = { name: string; added: string[]; gone: string[]; pairs: { before: string; pieces: [string, boolean][] }[] };
+/** A claim that the new report no longer makes. `now` is the closest it says, `first` a place that only one can have. */
+export type Boast = { before: string; now: string | null; first: boolean };
 type ReportInfo = { form: "10-K" | "10-Q"; filed: string; period_end: string | null; url: string };
 export type NumberChange = {
   line: Line;
@@ -773,6 +792,9 @@ export type Report = {
   numbers: Numbers | null;
   /** Missing if a quarterly report leaves the subject to the annual one */
   customers?: Customers | null;
+  /** Older comparisons lack both. Quarterly reports have no boasts. */
+  measures?: OwnFigure[];
+  boasts?: Boast[];
 };
 export type Changes = { symbol: string; reports: Report[] };
 export type Trade = {

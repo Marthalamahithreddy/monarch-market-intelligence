@@ -1919,7 +1919,10 @@ h1 .ghost {
 .new-passages {
   max-width: 48rem;
 }
-.new-passages h4 {
+.new-passages + .actions {
+  margin-top: var(--s5);
+}
+.new-passages > :is(h3, h4) {
   margin: var(--s4) 0 var(--s2);
   font-size: var(--t4);
   font-weight: var(--bold);
@@ -2546,6 +2549,13 @@ details[open]::details-content {
     min-width: clamp(15rem, 19vw, 17rem);
   }
 }
+/* Too narrow for the price and three figures side by side */
+@media (min-width: 80rem) and (max-width: 89.99rem) {
+  .company-head > .company-facts.company-facts {
+    grid-column: 1 / -1;
+    margin-top: var(--s3);
+  }
+}
 .price {
   display: flex;
   flex-wrap: wrap;
@@ -3098,7 +3108,8 @@ dl.holds > div:first-child {
   margin-block: var(--s4);
 }
 .debt-due h3 {
-  margin-top: var(--s5);
+  margin-top: var(--s6);
+  font-size: var(--t5);
 }
 .debt-due .shares {
   margin-block: var(--s4);
@@ -3136,10 +3147,50 @@ dl.holds > div:first-child {
 .shares.due li {
   grid-template-columns: 10.5rem minmax(0, 1fr) 5rem;
 }
+.shares.due.twice li {
+  grid-template-columns: 9rem minmax(0, 1fr) 5rem 5rem;
+}
+.shares.due li span:nth-child(n + 3) {
+  text-align: right;
+}
+.shares.due.twice li span:nth-child(4) {
+  color: var(--muted);
+}
+.shares.due i {
+  display: block;
+}
+/* The same year in the report before */
+.shares.due i.before {
+  height: 0.25rem;
+  margin-top: var(--s1);
+  background: var(--muted);
+}
+.debt-due h4 {
+  margin: var(--s5) 0 var(--s3);
+}
+.moved {
+  display: grid;
+  gap: var(--s4);
+  max-width: 42rem;
+  margin: 0 0 var(--s3);
+  padding: 0;
+  list-style: none;
+}
+.moved :is(q, strong) {
+  display: block;
+}
+.moved q {
+  margin-top: var(--s1);
+  line-height: 1.45;
+}
 @media (max-width: 40rem) {
   .shares.due li {
     grid-template-columns: 7rem minmax(0, 1fr) 4.25rem;
     gap: var(--s3);
+  }
+  .shares.due.twice li {
+    grid-template-columns: 5rem minmax(0, 1fr) 4.25rem 4.25rem;
+    gap: var(--s2);
   }
 }
 /* Gains to the right of a middle line, losses to its left */
@@ -3479,6 +3530,10 @@ dl.holds > div:first-child {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--s2) var(--s5);
+}
+.copy-by-hand {
+  flex-basis: 100%;
+  max-width: 62rem;
 }
 .plain {
   margin: 0;

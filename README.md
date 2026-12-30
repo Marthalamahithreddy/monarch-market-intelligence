@@ -53,11 +53,11 @@ There is no account to create and no key to buy. Your trades and notes stay on y
 
 ![Apple's page, with its price to earnings shown as high next to its own past](docs/mmi-company.png)
 
-**See when its debt is due.** Total debt says little about when it hurts. MMI puts what a company must pay back within a year next to its cash and its yearly free cash flow, and shows the rest year by year. It also compares the footnotes about debt with last year's: who it borrows from, what it promised its lenders, and whether a footnote suddenly got much longer. Not every company gives all of this in a form that MMI can read, and MMI does not guess.
+**See when its debt is due.** Total debt says little about when it hurts. MMI puts what a company must pay back within a year next to its cash and its yearly free cash flow, and shows the rest year by year, beside what last year's report gave for the same years. The amount stands beside the price, and leads to the rest. MMI also compares the footnotes about debt with last year's: who it borrows from, what it promised its lenders, and whether a footnote suddenly got much longer. Not every company gives all of this in a form that MMI can read, and MMI does not guess.
 
 ![What Verizon must pay back within a year, next to its cash, and its long-term debt by year](docs/mmi-due.png)
 
-**See what a report changed.** Annual reports repeat most of their wording every year. MMI compares the newest one with the one before and shows what is new as short lines, in the company's own words. Press one to read the whole passage. It covers risks, lawsuits, debt, accounting policies, the largest customers and management's discussion.
+**See what a report changed.** Annual reports repeat most of their wording every year. MMI compares the newest one with the one before and shows what is new as short lines, in the company's own words. Press one to read the whole passage. It covers risks, lawsuits, debt, accounting policies, the largest customers and management's discussion. **Copy what moved** puts the debt, the figures that moved and the claims that are gone on your clipboard, with links to the reports.
 
 ![What changed at Meta, one line for each new fact, with one passage open](docs/mmi-changes.png)
 

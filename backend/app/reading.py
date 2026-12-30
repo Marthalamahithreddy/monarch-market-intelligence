@@ -13,7 +13,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from . import breakdown, footnotes
+from . import boasts, breakdown, footnotes, loans
 from .config import sec_identity
 from .filed import page_of
 
@@ -21,8 +21,10 @@ log = logging.getLogger(__name__)
 RISKS, LEGAL, DEBT = "Risk factors", "Legal proceedings", "Debt"
 POLICIES, RESULTS = "Accounting policies", "Management's discussion"
 PARTS = (RISKS, LEGAL, DEBT, POLICIES, RESULTS)  # in the order they are shown
+BUSINESS = "business"  # how the company describes itself. Only its claims are compared
+PRAISE = "praise"  # every sentence of the whole report with praise in it
 SECTIONS = {
-    "10-K": {"Item 1A": RISKS, "Item 3": LEGAL, "Item 7": RESULTS},
+    "10-K": {"Item 1": BUSINESS, "Item 1A": RISKS, "Item 3": LEGAL, "Item 7": RESULTS},
     "10-Q": {"Part II, Item 1A": RISKS, "Part II, Item 1": LEGAL, "Part I, Item 2": RESULTS},
 }
 LIVES = "lives"  # how long things are used, by kind, beside the texts
@@ -52,6 +54,7 @@ def _sections(filing) -> dict:
         log.warning("The footnotes of %s could not be read", filing.accession_no, exc_info=True)
         notes = {}
     return found | {
+        PRAISE: boasts.everywhere(page) if filing.form == "10-K" else [],
         DEBT: notes.get("debt"),
         POLICIES: notes.get("policies"),
         LIVES: notes.get("lives") or {},
@@ -86,11 +89,20 @@ def _legal_note(filing, number: str) -> str | None:
 
 
 def _sales_parts(filing, sales: str) -> dict:
-    return breakdown.from_page(page_of(filing), json.loads(sales))
+    page = page_of(filing)
+    try:
+        said = loans.done(footnotes.read(page)["debt"])
+    except Exception:  # the split is still worth showing
+        log.warning("The debt footnote of %s could not be read", filing.accession_no, exc_info=True)
+        said = None
+    return breakdown.from_page(page, json.loads(sales)) | {"loans": said}
 
 
 def sales_parts(filing, sales: dict[str, float]) -> dict:
-    """How the report splits its sales. `sales` are the known yearly ones, by the last day of the year."""
+    """How the report splits its sales, and what it says was done about loans, because both need only its page.
+
+    `sales` are the known yearly ones, by the last day of the year.
+    """
     return _apart("parts", filing, json.dumps(sales))
 
 

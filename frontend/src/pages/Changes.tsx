@@ -1,301 +1,38 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { Failed, Loading } from "../components/Bits";
+import { CopyMoved } from "../components/CopyMoved";
 import { SectionBar } from "../components/SectionBar";
 import { Search } from "../components/Search";
 import {
   type Changes as Data,
   type ChangedSection,
   type Customers,
-  type Life,
   type NumberChange,
   type Numbers as NumbersData,
-  type Passage,
   type Report,
   type Share,
   useApi,
 } from "../lib/api";
-import { day, LINES, lineValue, number, percent } from "../lib/format";
+import { day, LINES, lineValue, percent } from "../lib/format";
 import { useWatchlist } from "../lib/watch";
 import { Help } from "../components/Help";
+import { Boasts, OwnFigures, SectionText } from "../components/ReportText";
 
-/** Passages that are gone, shown before the reader asks for more. The server puts those most likely to matter first. */
-const FIRST = 3;
 const FORM = { "10-K": "annual report", "10-Q": "quarterly report" };
 
-function Pieces({ pieces }: { pieces: [string, boolean][] }) {
-  return pieces.map(([text, changed], i) =>
-    text === "\n" ? <br key={i} /> : changed ? <mark key={i}>{text} </mark> : <span key={i}>{text} </span>,
-  );
-}
-
-function Passages({ title, passages, total, gone }: { title: string; passages: Passage[]; total: number; gone?: boolean }) {
-  const [all, setAll] = useState(false);
-  if (!passages.length) return null;
-  const shown = all ? passages : passages.slice(0, FIRST);
-  return (
-    <details className={gone ? "gone" : undefined} open={!gone}>
-      <summary>
-        {title} ({total})
-      </summary>
-      <ol className="passages">
-        {shown.map((p, i) => (
-          <li key={i}>
-            {p.topics && p.topics.length > 0 && <p className="topics">{p.topics.join(", ")}</p>}
-            {p.heading && (
-              <h4>
-                {p.new_heading && <span className="tag">{gone ? "Topic removed" : "New topic"}</span>} {p.heading}
-              </h4>
-            )}
-            <p>
-              <Pieces pieces={p.pieces} />
-            </p>
-          </li>
-        ))}
-      </ol>
-      {!all && passages.length > FIRST && (
-        <button type="button" onClick={() => setAll(true)}>
-          Show {passages.length - FIRST} more
-        </button>
-      )}
-      {all && total > passages.length && (
-        <p className="fine">
-          {passages.length} of {total} are shown, those most likely to matter first.
-        </p>
-      )}
-    </details>
-  );
-}
-
-const count = (n: number) => `${number(n, 0)} ${n === 1 ? "passage" : "passages"}`;
-
-/** The lines of one new passage. Pressing them opens all of it. */
-function Told({ passage: p }: { passage: Passage }) {
-  const title = p.new_heading ? p.heading : null;
-  const words = p.pieces.reduce((sum, [text]) => sum + text.split(/\s+/).filter(Boolean).length, 0);
-  const lines = [
-    ...(title
-      ? [
-          <>
-            <span className="tag">New topic</span> <strong>{title}</strong>
-          </>,
-        ]
-      : []),
-    ...(p.lines ?? []),
-    ...(p.later
-      ? [
-          <>
-            <strong>Later in the same passage:</strong> {p.later}
-          </>,
-        ]
-      : []),
-  ];
-  return (
-    <li>
-      <details>
-        <summary>
-          <span className="told-lines">
-            {lines.map((line, i) => (
-              <span key={i}>
-                {line}
-                {i === lines.length - 1 && <span className="fine"> {number(words, 0)} words</span>}
-              </span>
-            ))}
-          </span>
-        </summary>
-        <div className="told-whole">
-          {p.heading && !title && <p className="fine">Under: {p.heading}</p>}
-          <p>
-            <Pieces pieces={p.pieces} />
-          </p>
-        </div>
-      </details>
-    </li>
-  );
-}
-
-function ToldList({ passages }: { passages: Passage[] }) {
-  return (
-    <ul className="told">
-      {passages.map((p, i) => (
-        <Told key={i} passage={p} />
-      ))}
-    </ul>
-  );
-}
-
-/** What is new, one line for each fact. Nothing is left out: what only warns or repeats is folded below. */
-function New({ title, passages }: { title: string; passages: Passage[] }) {
-  if (!passages.length) return null;
-  // The website shows older comparisons, without lines, until its data is renewed.
-  if (passages.some((p) => !p.lines)) return <Passages title={title} passages={passages} total={passages.length} />;
-  const [first, general, repeats] = (["first", "general", "repeat"] as const).map((place) => passages.filter((p) => p.place === place));
-  return (
-    <div className="new-passages">
-      <h4>
-        {title} ({count(passages.length)})
-      </h4>
-      {first.length > 0 && <ToldList passages={first} />}
-      {general.length > 0 && (
-        <details>
-          <summary>
-            {general.length} {first.length ? "more " : ""}that mostly {general.length === 1 ? "warns or explains" : "warn or explain"}
-          </summary>
-          <ToldList passages={general} />
-        </details>
-      )}
-      {repeats.length > 0 && (
-        <details>
-          <summary>
-            {repeats.length} {first.length || general.length ? "more " : ""}that {repeats.length === 1 ? "repeats" : "repeat"} other lines of this report
-          </summary>
-          <ToldList passages={repeats} />
-        </details>
-      )}
-    </div>
-  );
-}
-
-const span = ([low, high]: [number, number]) => `${low === high ? "" : `${number(low, low % 1 ? 1 : 0)} to `}${number(high, high % 1 ? 1 : 0)} years`;
-
-/** The years over which a building or a server is written off. A change moves the profit without a single extra sale. */
-function Lives({ lives }: { lives: Life[] }) {
-  return (
-    <>
-      <h4>Written off over other years than before</h4>
-      <ul className="plain">
-        {lives.map((l) => (
-          <li key={l.kind}>
-            {l.kind[0].toUpperCase() + l.kind.slice(1)}: <strong>{span(l.now)}</strong>, before {span(l.before)}
-          </li>
-        ))}
-      </ul>
-      <p className="fine">
-        More years make the cost of each year smaller, and the profit larger. Sometimes only what belongs to a group has
-        changed, so read the company's own words too.
-      </p>
-    </>
-  );
-}
-
-/** Policies are polished every year, so what says that something changed is kept apart from the rest. */
-function PolicyPassages({ section, annual }: { section: ChangedSection; annual: boolean }) {
-  const changed = section.added.filter((p) => p.otherwise);
-  const rest = section.added.filter((p) => !p.otherwise);
-  return (
-    <>
-      {changed.length ? (
-        <New title="Says that something changed" passages={changed} />
-      ) : (
-        <p>No new passage says outright that a method changed.</p>
-      )}
-      <New title={annual ? "Other new wording this year" : "Other new wording this quarter"} passages={rest} />
-    </>
-  );
-}
-
-function longer(grown: number): string {
-  return grown >= 100 ? `${number(1 + grown / 100, 1)} times as long as` : `${number(grown, 0)}% longer than`;
-}
-
-function Section({ section, report, symbol }: { section: ChangedSection; report: Report; symbol: string }) {
-  const annual = report.now.form === "10-K";
-  const debt = section.name === "Debt";
-  const policies = section.name === "Accounting policies";
-  const nothing = !section.added_total && !section.removed_total && !section.reworded_total;
+function Section({ section, report }: { section: ChangedSection; report: Report }) {
   return (
     <section className="changed">
       <h3 data-part={section.name}>{section.name}</h3>
       {section.name === "Management's discussion" && <p className="fine">How the company explains its own results.</p>}
-      {debt && (section.status === "compared" || section.status === "first") && (
-        <p className="fine">
-          What the company owes, from the notes to its accounts. Tables of figures are left out.{" "}
-          <Link to={`/company/${symbol}`}>Its page</Link> can show when the debt is due.
-        </p>
-      )}
-      {policies && section.status === "compared" && (
+      {section.name === "Accounting policies" && section.status === "compared" && (
         <p className="fine">
           How the company chose to count its sales, costs and belongings. New rules that every company must follow are left
           out.
         </p>
       )}
-      {section.from_note && !debt && !policies && (
-        <p className="fine">Read from the notes to the accounts, because the section itself only points there.</p>
-      )}
-      {section.status === "missing" && (
-        <p className="fine">
-          {debt
-            ? "No debt footnote was found in this report. The company may have no debt, or write about it somewhere else."
-            : "This report has no such section that could be read."}
-        </p>
-      )}
-      {section.status === "gone" && (
-        <p>
-          This report has no debt footnote, but the one before did. The company may have paid off its debt, or now write
-          about it somewhere else.
-        </p>
-      )}
-      {section.status === "first" && (
-        <>
-          <p>No debt footnote was found in the report before, so there is nothing to compare this one with. It begins:</p>
-          <p className="prose">
-            <q>{section.text}</q>
-          </p>
-        </>
-      )}
-      {section.status === "unreliable" && (
-        <p className="fine">The two versions could not be compared reliably. Open both reports to read this section.</p>
-      )}
-      {section.status === "short" && (
-        <p className="prose">
-          The section is short. In full: <q>{section.text}</q>
-        </p>
-      )}
-      {section.status === "compared" && (
-        <>
-          {section.grown_pct != null && (
-            <p>
-              <strong>
-                {section.from_note ? "This footnote" : "This section"} is {longer(section.grown_pct)} last year's.
-              </strong>
-            </p>
-          )}
-          <p>
-            {nothing
-              ? "No new wording."
-              : section.unchanged_pct != null
-                ? `${number(section.unchanged_pct, 0)}% of the text is in sentences that did not change.${
-                    section.unchanged_pct < 50 && !debt ? " Much of the section was rewritten, so many changes may only be style." : ""
-                  }`
-                : "Compared with the previous quarter and the latest annual report."}
-          </p>
-          {section.lives && section.lives.length > 0 && <Lives lives={section.lives} />}
-          {policies ? (
-            <PolicyPassages section={section} annual={annual} />
-          ) : (
-            <New title={annual ? "New this year" : "New this quarter"} passages={section.added} />
-          )}
-          <Passages title="No longer there" passages={section.removed} total={section.removed_total} gone />
-          {section.reworded.length > 0 && (
-            <details>
-              <summary>Reworded ({section.reworded_total})</summary>
-              <ol className="passages">
-                {section.reworded.map((r, i) => (
-                  <li key={i}>
-                    <p className="fine">Before: {r.before}</p>
-                    <p>
-                      Now: <Pieces pieces={r.pieces} />
-                    </p>
-                  </li>
-                ))}
-              </ol>
-              {section.reworded_total > section.reworded.length && (
-                <p className="fine">The {section.reworded.length} with the most new words are shown.</p>
-              )}
-            </details>
-          )}
-        </>
-      )}
+      <SectionText section={section} annual={report.now.form === "10-K"} />
     </section>
   );
 }
@@ -468,6 +205,8 @@ function Compared({ symbol }: { symbol: string }) {
         <h1>What changed at {symbol}</h1>
         <p className="actions">
           <Link to={`/company/${symbol}`}>Company page</Link>
+          <CopyMoved symbol={symbol} />
+          <Link to={`/company/${symbol}#debt`}>Its debt</Link>
           <Link to="/changes">Choose another company</Link>
         </p>
       </header>
@@ -497,9 +236,23 @@ function Compared({ symbol }: { symbol: string }) {
             <p className="fine">The SEC has not published this report's figures as data, so only its text is compared.</p>
           )}
           {r.customers && <BigCustomers customers={r.customers} annual={r.now.form === "10-K"} />}
-          {r.sections.map((s) => (
-            <Section key={s.name} section={s} report={r} symbol={symbol} />
-          ))}
+          {r.measures && r.measures.length > 0 && (
+            <section className="changed">
+              <h3 data-part="Its own figures">Its own figures count something else</h3>
+              <OwnFigures changed={r.measures} />
+            </section>
+          )}
+          {r.boasts && r.boasts.length > 0 && (
+            <section className="changed">
+              <h3 data-part="Claims that are gone">Claims that are gone</h3>
+              <Boasts gone={r.boasts} />
+            </section>
+          )}
+          {r.sections
+            .filter((s) => s.name !== "Debt")
+            .map((s) => (
+              <Section key={s.name} section={s} report={r} />
+            ))}
         </section>
       ))}
       <p className="fine">

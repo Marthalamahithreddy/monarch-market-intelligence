@@ -11,17 +11,17 @@ from collections import defaultdict
 from datetime import date
 from difflib import SequenceMatcher
 
-from . import feeds, market
+from . import boasts, feeds, figures, market, measures
 from .cache import ttl_cache
 from .config import DATA, sec_identity
 from .financials import filing_url, financials
 from .lines import arrange
-from .reading import CUSTOMERS, DEBT, LEGAL, LIVES, PARTS, POLICIES, read
+from .reading import BUSINESS, CUSTOMERS, DEBT, LEGAL, LIVES, PARTS, POLICIES, PRAISE, RESULTS, read
 from .sentences import sentences
 
 log = logging.getLogger(__name__)
 SAVED = DATA / "changes"
-VERSION = 9  # raise this when the comparison changes, so saved results are worked out again
+VERSION = 12  # raise this when the comparison changes, so saved results are worked out again
 
 SAME_SENTENCE = 0.6  # share of words two sentences have in common to count as one reworded
 CONTAINED = 0.85  # or the share of the new sentence found in a single old one
@@ -265,15 +265,38 @@ def _begins(text: str) -> str:
     return first
 
 
-def compare_section(name: str, now: str | None, before: str | None, extra: list[str], annual: bool) -> dict:
-    """Compare one section. `extra` holds other older text that also counts as already known.
+def _moved(now: str, base: Baseline, reworded: list[dict], last: date | None) -> list[dict]:
+    """The sentences in which a figure or a due date moved, also if every word is the same as before."""
+    own = [s for p in paragraphs(now) for s in sentences(p)]
+    same: dict[frozenset[str], str] = {}
+    for s, words in zip(base.sentences, base.words, strict=True):
+        same.setdefault(words, s)
+    pairs = [(old, s) for s in own if (old := same.get(_words(s))) and old != s]
+    pairs += [(r["before"], r["after"]) for r in reworded]
+    found = figures.find(pairs, own, base.sentences, last)
+    return [{**f, "pieces": _marked(f["sentence_before"], f["sentence"])} for f in found]
+
+
+def compare_section(
+    name: str, now: str | None, before: str | None, extra: list[str], annual: bool, last: date | None = None
+) -> dict:
+    """Compare one section. `extra` holds other older text that also counts as already known, and `last` is the day
+    for which the report before stands.
 
     The footnotes about debt and accounting policies are marked in the report itself, so they cannot have been cut
     wrongly. They are compared however short they are, and however much their length changed.
     """
     debt, marked = name == DEBT, name in (DEBT, POLICIES)
     out = {"name": name, "status": "compared", "unchanged_pct": None}
-    out |= {"added": [], "removed": [], "reworded": [], "added_total": 0, "removed_total": 0, "reworded_total": 0}
+    out |= {
+        "added": [],
+        "removed": [],
+        "reworded": [],
+        "figures": [],
+        "added_total": 0,
+        "removed_total": 0,
+        "reworded_total": 0,
+    }
     if not now:
         return out | {"status": "gone" if debt and annual and before else "missing"}
     if not marked and len(now) < SHORT:
@@ -284,7 +307,11 @@ def compare_section(name: str, now: str | None, before: str | None, extra: list[
     if annual and not marked and (len(before or "") < SHORT or not 1 / 3 <= len(now) / len(before) <= 3):
         return out | {"status": "unreliable"}
     known = [t for t in [before, *extra] if t]
-    added, reworded, unchanged = passages(now, Baseline(known))
+    base = Baseline(known)
+    added, reworded, unchanged = passages(now, base)
+    moved = [] if name == RESULTS else _moved(now, base, reworded, last)  # there, every sentence is about figures
+    shown = {f.pop("whole") for f in moved}
+    reworded = [r for r in reworded if r["after"] not in shown]
     # A quarterly report may list only updates, so text it leaves out has not been dropped.
     removed = passages(before, Baseline([now]))[0] if annual else []
     removed_total = len(removed)
@@ -305,7 +332,22 @@ def compare_section(name: str, now: str | None, before: str | None, extra: list[
         "added_total": len(added),
         "removed_total": removed_total,
         "reworded_total": len(reworded),
+        "figures": moved,
     }
+
+
+def boasts_gone(now: dict, before: dict, company: str) -> list[dict]:
+    """What the company claimed about itself in the report before, and nowhere in the new one."""
+    new, old = now.get(BUSINESS) or "", before.get(BUSINESS) or ""
+    if min(len(new), len(old)) < SHORT or not 1 / 3 <= len(new) / len(old) <= 3:
+        return []  # one of them was probably cut wrongly
+    return boasts.gone(paragraphs(old), paragraphs(new), now.get(PRAISE) or [], company)
+
+
+def measures_changed(now: dict, before: dict) -> list[dict]:
+    """The company's own figures, such as adjusted EBITDA, that count something else than in the report before."""
+    found = measures.changed(*(paragraphs(r.get(RESULTS) or "") for r in (now, before)))
+    return [{**m, "pairs": [{"before": old, "pieces": _marked(old, new)} for new, old in m["pairs"]]} for m in found]
 
 
 def _report(filing, cik: int) -> dict:
@@ -358,11 +400,13 @@ def _compare(company, form: str, now, before, extra: list) -> dict:
     filings = [f for f in (now, before, *extra) if f]
     reports, noted = read(filings)
     sections = []
+    ended = _report(before or [*extra, now][0], company.cik)["period_end"]
+    last = date.fromisoformat(ended) if ended else None
     for name in PARTS:
         texts = [r.get(name) for r in reports]
         older = texts[1 + bool(before) :]
         parts = (texts[0], texts[1] if before else None, [t for t in older if t])
-        found = compare_section(name, *parts, annual=form == "10-K")
+        found = compare_section(name, *parts, annual=form == "10-K", last=last)
         found["from_note"] = name in (DEBT, POLICIES) or name == LEGAL and noted
         if name == POLICIES:
             if form == "10-Q" and found["status"] != "compared":
@@ -377,6 +421,8 @@ def _compare(company, form: str, now, before, extra: list) -> dict:
         "now": _report(now, company.cik),
         "before": _report(before, company.cik) if before else None,
         "customers": big_customers(*(r.get(CUSTOMERS) for r in (reports + [{}])[:2]), annual=form == "10-K"),
+        "measures": measures_changed(*reports[:2]) if before else [],
+        "boasts": boasts_gone(*reports[:2], now.company) if before and form == "10-K" else [],
         "sections": sections,
     }
     SAVED.mkdir(exist_ok=True)

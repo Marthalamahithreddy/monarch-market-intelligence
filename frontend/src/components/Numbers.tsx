@@ -1,9 +1,11 @@
-import { lazy, Suspense, useLayoutEffect, useRef, useState } from "react";
-import { type Financials, type Line, useApi, type Year } from "../lib/api";
+import { lazy, Suspense, useCallback, useLayoutEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
+import { type Changes, type Financials, type SalesParts as PartsData, type Line, useApi, type Year } from "../lib/api";
 import { day, LINES, lineValue } from "../lib/format";
 import { Change, Failed, Loading } from "./Bits";
-import { DebtDue } from "./DebtDue";
+import { DebtDue, DebtNotes } from "./DebtDue";
 import { Help } from "./Help";
+import { Boasts, OwnFigures } from "./ReportText";
 import { SalesParts } from "./SalesParts";
 import { AllYears, YearBars, yearsOf } from "./YearBars";
 
@@ -88,9 +90,67 @@ function YearTable({ years, linked, currency }: { years: Year[]; linked: boolean
   );
 }
 
+/** True once a place on the page is about to come into view. Comparing reports is work that few visits need. */
+function useNear(): [boolean, (place: HTMLElement | null) => void] {
+  const [near, setNear] = useState(false);
+  const watch = useRef<IntersectionObserver>(null);
+  const place = useCallback((element: HTMLElement | null) => {
+    if (!element) return;
+    watch.current ??= new IntersectionObserver((seen) => seen.some((s) => s.isIntersecting) && setNear(true), { rootMargin: "300px" });
+    watch.current.observe(element);
+  }, []);
+  return [near, place];
+}
+
+/** Where the company's own words moved: figures that count something else, and claims it no longer makes. */
+function NewWords({ symbol, data, error, reload }: { symbol: string; data?: Changes; error?: string; reload: () => void }) {
+  const reports = data?.reports ?? [];
+  const own = reports.flatMap((r) =>
+    (r.measures ?? []).map((m) => ({ ...m, from: `${r.now.form === "10-K" ? "Annual" : "Quarterly"} report of ${day(r.now.filed)}` })),
+  );
+  const claims = reports.find((r) => r.boasts?.length);
+  // The website's comparisons saved before v2.5 lack this part.
+  if (data && !reports.some((r) => r.measures)) return null;
+  return (
+    <section>
+      <h2 data-part="Its words">
+        What it says differently <Help id="says-differently" />
+      </h2>
+      {error ? <Failed message={error} retry={reload} /> : !data && <Loading>Comparing the latest reports.</Loading>}
+      {own.length > 0 && (
+        <div className="new-passages">
+          <h3>Its own figures count something else</h3>
+          <OwnFigures changed={own} />
+        </div>
+      )}
+      {claims && (
+        <div className="new-passages">
+          <h3>Claims that are gone</h3>
+          <Boasts gone={claims.boasts!} />
+          <p className="fine">
+            They were in the annual report a year before, and are not in{" "}
+            <a href={claims.now.url} target="_blank" rel="noreferrer">
+              the one of {day(claims.now.filed)}
+            </a>
+            . It does not say why.
+          </p>
+        </div>
+      )}
+      {data && !own.length && !claims && <p>MMI found no claim that is gone, and none of its own figures counts something else.</p>}
+      <p className="actions">
+        <Link to={`/changes/${symbol}`}>See everything that changed in its reports</Link>
+      </p>
+    </section>
+  );
+}
+
 /** What the company reported: all the years there are or the last ten, the latest quarter and recent filings. */
-export function Numbers({ symbol, currency }: { symbol: string; currency: string | null }) {
-  const { data, error, reload } = useApi<Financials>(`/company/${symbol}/financials`);
+export function Numbers({ symbol, currency, of }: { symbol: string; currency: string | null; of: ReturnType<typeof useApi<Financials>> }) {
+  const { data, error, reload } = of;
+  // The newest annual report's own page. Both the split of the sales and the debt read it.
+  const page = useApi<PartsData>(data?.source === "sec" ? `/company/${symbol}/parts` : null);
+  const [near, place] = useNear();
+  const words = useApi<Changes>(data?.source === "sec" && near ? `/company/${symbol}/changes` : null);
   const [all, setAll] = useState(true);
   if (error) return <Failed message={error} retry={reload} />;
   if (!data) return <Loading>Reading annual reports.</Loading>;
@@ -108,8 +168,14 @@ export function Numbers({ symbol, currency }: { symbol: string; currency: string
         </div>
         <YearTable years={years} linked={data.source === "sec"} currency={currency} />
       </section>
-      {data.source === "sec" && <SalesParts symbol={symbol} currency={currency} />}
-      {data.debt_due && <DebtDue of={data.debt_due} />}
+      {data.source === "sec" && (
+        <DebtDue of={data.debt_due} said={page.data?.report?.debt}>
+          <div ref={place}>
+            <DebtNotes {...words} />
+          </div>
+        </DebtDue>
+      )}
+      {data.source === "sec" && <SalesParts data={page.data} error={page.error} currency={currency} />}
       {data.valuation.length > 0 && (
         <Suspense fallback={null}>
           <Valuation points={data.valuation} />
@@ -154,6 +220,11 @@ export function Numbers({ symbol, currency }: { symbol: string; currency: string
             )}
           </p>
         </section>
+      )}
+      {data.source === "sec" && (
+        <div ref={place}>
+          <NewWords symbol={symbol} {...words} />
+        </div>
       )}
       {data.filings.length > 0 && (
         <section>

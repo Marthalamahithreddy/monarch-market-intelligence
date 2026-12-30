@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { Link, useParams } from "react-router-dom";
 import { Change, Failed, Loading } from "../components/Bits";
+import { CopyMoved } from "../components/CopyMoved";
 import { Dividends } from "../components/Dividends";
 import { InsiderBuying } from "../components/InsiderBuying";
 import { Numbers } from "../components/Numbers";
@@ -68,6 +69,7 @@ function ShortRecord({ symbol }: { symbol: string }) {
 function Inside({ company }: { company: Listed }) {
   const { symbol, name } = company;
   const insiders = useApi<Insiders>(`/company/${symbol}/insiders`);
+  const financials = useApi<Financials>(`/company/${symbol}/financials`);
   return (
     <>
       <Business company={company} />
@@ -75,7 +77,7 @@ function Inside({ company }: { company: Listed }) {
       <Dividends symbol={symbol} profile={{ name }} />
       <ShortRecord symbol={symbol} />
       <InsiderBuying {...insiders} />
-      <Numbers symbol={symbol} currency="USD" />
+      <Numbers symbol={symbol} currency="USD" of={financials} />
     </>
   );
 }
@@ -107,6 +109,7 @@ export function SiteCompany() {
         <>
           <p className="actions">
             <Link to={`/changes/${symbol}`}>See what changed in its reports</Link>
+            <CopyMoved key={symbol} symbol={symbol} name={name} />
             <Link to={`/compare?tickers=${symbol}`}>Compare with others</Link>
             <PriceLink symbol={symbol} />
           </p>

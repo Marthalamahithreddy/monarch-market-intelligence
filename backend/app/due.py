@@ -1,7 +1,8 @@
 """When a company's debt is due, next to the cash it has.
 
 The annual report gives the long-term debt by the year in which it must be paid back. That table is up to a year old,
-so what is due within a year comes from the newest balance sheet, which can be a quarterly one.
+so what is due within a year comes from the newest balance sheet, which can be a quarterly one. The report before gave
+some of the same years, which shows what was paid back, put off or added since.
 """
 
 from datetime import date, timedelta
@@ -37,6 +38,7 @@ WANTED = {"Assets", LATER, *BY_YEAR, *(tag for group in GROUPS for tag in group)
 
 SAME = 0.03  # two figures this close are the same debt under two names
 PLACED = 0.93  # the table gives what must be paid back, and the balance sheet a little less or more
+MOVED, OF_FIVE = 0.25, 0.1  # a year is pointed out if it moved by this share of itself, and of the five years' debt
 TOO_MUCH = 2  # times the debt. Then the table is about something else, or in another unit
 
 
@@ -154,6 +156,30 @@ def by_year(day: dict, end: date) -> dict | None:
     }
 
 
+def _year_before(table: dict, days: dict, year_end: date) -> date | None:
+    """Put what the annual report before gave for the same year next to each year. Its last day, or None."""
+    ended = next(
+        (d for d in sorted(days, reverse=True) if 350 <= (year_end - d).days <= 380 and _has_years(days[d])), None
+    )
+    old = ended and by_year(days[ended], ended)
+    if not old:
+        return None
+    given = {y["until"]: y["amount"] for y in old["years"]}
+    five = max(sum(y["amount"] or 0.0 for y in t["years"]) for t in (table, old))
+    for year in table["years"]:
+        now, before = year["amount"], given.get(year["until"])
+        year["before"] = before
+        if None not in (now, before):
+            by = abs(now - before)
+            year["moved"] = by > 0 and by >= MOVED * max(now, before) and by >= OF_FIVE * five
+    return ended if any(y["before"] is not None for y in table["years"]) else None
+
+
+def _has_years(day: dict) -> bool:
+    """Its own table, from an annual report."""
+    return any(tag in day and day[tag].form_type.startswith("10-K") for tag in BY_YEAR)
+
+
 def _covered(due: float, cash: float | None, spare: float | None) -> str | None:
     """What pays for the debt that is due: "cash", "year" with a year of free cash flow on top, or "neither"."""
     if cash is None:
@@ -176,7 +202,11 @@ def debt_due(facts, cik: int, year_end: date, spare: float | None, sic: str | in
         newest = max(day.values(), key=_rank)
         return {"date": end.isoformat(), "url": filing_url(cik, newest.accession)}
 
+    def of_table(day: dict, end: date) -> dict:
+        return source({t: f for t, f in day.items() if t in (*BY_YEAR, LATER)}, end)
+
     table = by_year(annual, year_end)
+    before = table and _year_before(table, days, year_end)
     last = max((d for d, found in days.items() if "Assets" in found), default=year_end)
     lender = _lends(sic)
     if not table and not any(tag in annual for tag in (*LONG_DUE, *ALL_DUE)):
@@ -198,7 +228,8 @@ def debt_due(facts, cik: int, year_end: date, spare: float | None, sic: str | in
     now["covered"] = None if lender or due is None else _covered(due, cash, spare)
     return {
         "now": now if due is not None else None,
-        "by_year": table and {**table, **source({t: f for t, f in annual.items() if t in (*BY_YEAR, LATER)}, year_end)},
+        "by_year": table
+        and {**table, **of_table(annual, year_end), "before": before and of_table(days[before], before)},
         "spare": spare,
         "lender": lender,
         "currency": getattr(next(iter(annual.values())), "unit", None) or "USD",
