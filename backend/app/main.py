@@ -104,8 +104,17 @@ Scope = Annotated[str, Query(alias="in", max_length=80)]
 DIST = config.ROOT / "frontend" / "dist"
 
 
+async def own_prices_first():
+    """What the first page shows. Yahoo wants a new visitor to introduce itself, which takes a moment as well."""
+    try:
+        await asyncio.to_thread(lambda: market.ask_ahead({*watchlist.saved()[0], *portfolio.held(), "SPY"}))
+    except Exception:
+        log.warning("The first prices did not load; each page asks for its own", exc_info=True)
+
+
 async def every_15_minutes():
     """Load the market at startup. Then keep saved screens and results dates current, and send any new alerts."""
+    await asyncio.sleep(3)  # the page that somebody just opened comes first
     while True:
         try:
             await asyncio.to_thread(screens.refresh, await asyncio.to_thread(screener.everything))
@@ -164,6 +173,7 @@ def prepare_reports() -> None:
 
 
 async def keep_reports_ready():
+    await asyncio.sleep(20)
     while True:
         try:
             await asyncio.to_thread(prepare_reports)
@@ -183,6 +193,7 @@ async def keep_reports_ready():
 
 async def know_the_calendar():
     """Days on which the exchange stays shut without a plan."""
+    await asyncio.sleep(40)
     while True:
         try:
             await asyncio.to_thread(market.learn_closings)
@@ -243,7 +254,16 @@ def protect() -> None:
 @contextlib.asynccontextmanager
 async def lifespan(_: FastAPI):
     await asyncio.to_thread(protect)
-    jobs = (load_names, every_15_minutes, watch_prices, keep_reports_ready, back_up_daily, save_space, look_for_newer)
+    jobs = (
+        own_prices_first,
+        load_names,
+        every_15_minutes,
+        watch_prices,
+        keep_reports_ready,
+        back_up_daily,
+        save_space,
+        look_for_newer,
+    )
     jobs = (*jobs, know_the_strong, know_the_calendar)
     tasks = [asyncio.create_task(job()) for job in jobs]
     yield
@@ -628,9 +648,11 @@ class Note(BaseModel):
 
 
 @app.get("/api/market")
-def get_market():
+def get_market(wait: bool = False):
+    """At once, with the prices from before if newer ones take a while. With `wait`, the newer ones."""
+    table, renewing = (screener.snapshot(), False) if wait else screener.at_once()
     # Plain values already, and too many to look through again
-    return JSONResponse({**screener.snapshot(), "strength": strength.state()})
+    return JSONResponse({**table, "renewing": renewing, "strength": strength.state()})
 
 
 @app.post("/api/screen")
@@ -639,7 +661,9 @@ def run_screen(filters: Filters):
 
 
 @app.get("/api/screens")
-def list_screens():
+def list_screens(wait: bool = False):
+    if not wait and screener.at_once()[1]:
+        return screens.saved()  # as they were at the last look. The page asks again once new prices are in
     return screens.refresh(screener.everything())
 
 
@@ -1236,7 +1260,7 @@ def tickers(q: Annotated[str, Query(max_length=60)] = "", limit: Annotated[int, 
 
 @app.get("/api/company/{symbol}")
 def company(symbol: Ticker):
-    return market.profile(symbol.upper())
+    return market.with_price_now(market.profile(symbol.upper()))
 
 
 @app.get("/api/company/{symbol}/prices")

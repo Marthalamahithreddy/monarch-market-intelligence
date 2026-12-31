@@ -9,6 +9,7 @@ from datetime import datetime
 import pandas as pd
 
 from . import departed, market
+from .cache import ttl_cache
 from .config import DATA
 from .screener import clean
 
@@ -133,8 +134,8 @@ def set_threshold(value: float) -> None:
 
 
 def latest_quote(symbol: str) -> dict:
-    """The quote list covers companies over $1bn. Anything else is looked up on its own."""
-    q = market.quotes().get(symbol)
+    """The newest price of a stock or fund. Coins, gold and what Yahoo keeps elsewhere are looked up another way."""
+    q = market.quote_now(symbol)
     if q and q.get("regularMarketPrice") and q.get("regularMarketTime"):
         quote = {
             "name": q.get("longName") or q.get("shortName") or symbol,
@@ -143,6 +144,7 @@ def latest_quote(symbol: str) -> dict:
             "change_pct": q.get("regularMarketChangePercent"),
             "market_cap": q.get("marketCap"),
             "price_source": market.YAHOO,
+            "fund": q.get("quoteType", "EQUITY") != "EQUITY",
         }
         return market.freshest(quote, symbol)
     return market.priced(symbol)
@@ -165,10 +167,18 @@ def big_moves(close: pd.Series, day: pd.Timestamp, price: float, change: float |
     return moves[::-1]
 
 
+@ttl_cache(3600, maxsize=512)
+def _left(symbol: str) -> bool:
+    """Asked after nobody had a price. Kept, because it takes seconds to find out."""
+    return departed.gone(symbol)
+
+
 def _stock(symbol: str, threshold: float) -> tuple[dict, list[dict]]:
     empty = {"symbol": symbol, "name": symbol, "price": None, "change_pct": None, "month_pct": None, "month": []}
     empty |= {"market_cap": None, "day": None, "big": False, "price_time": None, "price_source": None, "old": False}
     empty |= {"fund": False, "gone": False}
+    if _left.known(symbol):
+        return empty | {"gone": True}, []
     try:
         q = latest_quote(symbol)
         day = pd.Timestamp(datetime.fromtimestamp(q["price_time"], market.NY).date())
@@ -187,7 +197,7 @@ def _stock(symbol: str, threshold: float) -> tuple[dict, list[dict]]:
         }
     except Exception:
         log.warning("No quote for %s", symbol, exc_info=True)
-        return empty | {"gone": departed.gone(symbol)}, []
+        return empty | {"gone": _left(symbol)}, []
     try:
         close = market.daily(symbol, 5, False)["Close"]
     except Exception:
@@ -203,6 +213,7 @@ def _stock(symbol: str, threshold: float) -> tuple[dict, list[dict]]:
 
 def view() -> dict:
     symbols, threshold = saved()
+    market.ask_ahead(symbols)
     with ThreadPoolExecutor(6) as pool:
         found = list(pool.map(lambda s: _stock(s, threshold), symbols))
     moves = [m for _, stock_moves in found for m in stock_moves]

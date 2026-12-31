@@ -73,7 +73,7 @@ const names = (symbols: string[]) => symbols.join(", ");
 
 /** The next Fed decision, and results due in the next 30 days. `checked` changes when the watchlist does. */
 export function ComingUp({ checked }: { checked: Watchlist }) {
-  const { data, error, reload } = useApi<Upcoming>("/watchlist/upcoming");
+  const { data, error, reload } = useApi<Upcoming>("/watchlist/upcoming", true);
   const first = useRef(checked);
   useEffect(() => {
     if (first.current !== checked) reload();

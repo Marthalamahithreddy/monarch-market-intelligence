@@ -33,6 +33,8 @@ export type Row = {
 export type Market = {
   as_of: string;
   old?: boolean;
+  /** These are the prices from before, and newer ones are on their way. */
+  renewing?: boolean;
   market_open: boolean;
   rows: Row[];
   others: Row[];
@@ -1349,18 +1351,33 @@ export async function request<T>(path: string, options: RequestInit = {}): Promi
 }
 
 /** Loads a path, cancels when it changes, and never shows the previous path's data. */
-export function useApi<T>(path: string | null) {
+/** The last answers of the main pages, so that going back to one shows it at once. Newer ones then replace them. */
+const seen = new Map<string, unknown>();
+const MOST = 40;
+
+function keep(path: string, data: unknown) {
+  seen.delete(path);
+  seen.set(path, data);
+  if (seen.size > MOST) seen.delete(seen.keys().next().value!);
+}
+
+/** `remember` is for pages that only show something. A form would start with values that may have changed since. */
+export function useApi<T>(path: string | null, remember = false) {
   const [state, setState] = useState<{ path: string | null; data?: T; error?: string }>({ path: null });
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!path) return;
     const abort = new AbortController();
     request<T>(path, { signal: abort.signal })
-      .then((data) => setState({ path, data }))
+      .then((data) => {
+        if (remember) keep(path, data);
+        setState({ path, data });
+      })
       .catch((e: Error) => e.name !== "AbortError" && setState({ path, error: e.message }));
     return () => abort.abort();
-  }, [path, attempt]);
-  const current = state.path === path ? state : { data: undefined, error: undefined };
+  }, [path, attempt, remember]);
+  const before = remember && path ? (seen.get(path) as T | undefined) : undefined;
+  const current = state.path === path ? state : { data: before, error: undefined };
   return {
     data: current.data,
     error: current.error,

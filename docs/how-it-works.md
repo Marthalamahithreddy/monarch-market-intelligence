@@ -297,6 +297,20 @@ The amount it names lasted from 90% of the starts, not 80% as for a goal, becaus
 
 While the US market is closed, prices cannot change, so MMI shows the ones it saved after the close. Yahoo keeps correcting its averages overnight, so a copy over an hour old is renewed in the background. When the market is open, prices are always asked for again.
 
+The prices of all US companies take about 25 requests and several seconds, so no page waits for them:
+
+- A page with a few stocks asks for those in one small request, which takes a fraction of a second. If it fails, the list of all companies is used. Such a price is used for one minute.
+- The Market page shows the table it saved last, with its time, and replaces it when the new one is there. A table from another version of MMI, or older than a week, is not used.
+- What comes from different places, such as the SEC and Yahoo, is asked for at the same time. MMI's own work in the background waits until the first page has loaded.
+
+## Figures that are left out
+
+The averages of the 503 stocks in the S&P 500 list, worked out from daily prices, are typically within 0.15 percentage points of Yahoo's own. The RSI agreed with one from a separate download for 26 of 26 companies picked at random. Where a figure cannot be right, MMI shows none:
+
+- A P/E below 1. The company would have earned more in a year than all its shares cost.
+- An RSI from daily prices that disagree with Yahoo's own 50-day average by 15 points or more, because a split is missing in them. That was so at about 10 of 4,700 companies.
+- On the day of a split, saved prices are first turned into today's shares. If the step does not look like a split, Yahoo's own averages are used.
+
 ## An icon without an installer
 
 On a Mac, `Start MMI.command` copies MMI to its own place, and the line for Terminal only downloads MMI and starts that file. A newer version takes the place of the older one, which comes back if the newer one does not start. `icon.py` makes the icon on your own computer from a few small files, so nothing needs an installer, a password or a paid certificate. `background.py` starts MMI apart from the window or icon that asked for it. A second click opens the MMI that runs and never starts another one. If you start a newer download, it stops the older MMI first and takes over its icon. MMI only replaces or deletes an icon that it made itself. `.github/try-update.py` rehearses all of this.

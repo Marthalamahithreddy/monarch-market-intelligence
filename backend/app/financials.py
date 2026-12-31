@@ -9,6 +9,7 @@ SEC XBRL facts need three corrections before they line up across the years:
 
 import logging
 from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
 from copy import copy
 from datetime import date, timedelta
 from statistics import median
@@ -427,8 +428,9 @@ def annual_from_facts(facts, cik: int, splits: pd.Series) -> list[dict]:
 
 
 def annual_from_yahoo(symbol: str) -> list[dict]:
-    t = yf.Ticker(symbol)
-    table = pd.concat([t.income_stmt, t.balance_sheet, t.cashflow])
+    with ThreadPoolExecutor(3) as pool:
+        parts = pool.map(lambda part: getattr(yf.Ticker(symbol), part), ("income_stmt", "balance_sheet", "cashflow"))
+        table = pd.concat(list(parts))
     table = table[~table.index.duplicated()]
     rows = []
     for end in sorted(table.columns):
@@ -789,11 +791,13 @@ def _sec(symbol: str) -> dict:
     import edgar
 
     edgar.set_identity(sec_identity())
-    company = edgar.Company(symbol)
-    facts = list(company.get_facts() or [])
-    facts += newest.missing(company, facts)
+    with ThreadPoolExecutor(2) as pool:  # Yahoo answers while the SEC's files are read
+        second, dividing = pool.submit(annual_from_yahoo, symbol), pool.submit(lambda: yf.Ticker(symbol).splits)
+        company = edgar.Company(symbol)
+        facts = list(company.get_facts() or [])
+        facts += newest.missing(company, facts)
     since, facts = taken_over(facts), of_one_company(facts)
-    splits = yf.Ticker(symbol).splits
+    splits = dividing.result()
     if len(splits):
         splits = divide(symbol, splits)[0]  # a spin-off does not change anyone's number of shares
     rows = annual_from_facts(facts, company.cik, splits)
@@ -801,7 +805,7 @@ def _sec(symbol: str) -> dict:
         raise market.DataUnavailable("no annual 10-K data")
     rows = _years_before(company, rows, splits) + rows
     try:
-        yahoo = annual_from_yahoo(symbol)
+        yahoo = second.result()
     except Exception:
         log.warning("No second source for %s", symbol, exc_info=True)
         yahoo = []

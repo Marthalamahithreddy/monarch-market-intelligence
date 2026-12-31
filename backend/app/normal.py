@@ -96,7 +96,7 @@ def normal(symbol: str) -> dict:
     pe = profile["pe"]
     out = {"past": None, "similar": None, "day": None, "dip": None, "rank": None, "loss": False}
     try:
-        rows = screener.snapshot()["rows"]
+        rows = screener.at_once()[0]["rows"]
         out["rank"] = rank(symbol, rows)
         if pe:
             out["similar"] = similar(symbol, rows, profile["sector"])

@@ -1044,6 +1044,7 @@ def work_out(
             log.warning("Could not value %s", symbol, exc_info=True)
             return None
 
+    market.ask_ahead([*grouped, *(fund for fund, _ in AGAINST.values())])
     with ThreadPoolExecutor(6) as pool:
         return dict(zip(grouped, pool.map(one, grouped), strict=True))
 

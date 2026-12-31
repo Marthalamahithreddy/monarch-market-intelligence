@@ -33,7 +33,7 @@ def _as_dict(row: sqlite3.Row) -> dict:
 
 def saved() -> list[dict]:
     with closing(_connect()) as con:
-        return [_as_dict(row) for row in con.execute("SELECT * FROM screens")]
+        return [_as_dict(row) for row in con.execute("SELECT * FROM screens ORDER BY name")]
 
 
 def save(name: str, filters: dict, rows: list[dict]) -> dict:

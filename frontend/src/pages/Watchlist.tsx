@@ -121,7 +121,7 @@ export function Watchlist() {
         <Link to="/alerts">Set a price alert</Link>
       </div>
       <p className="fine">
-        Prices update every 5 minutes. Notifications here arrive only while this page is open. For Telegram or email alerts, see the
+        Prices update every minute. Notifications here arrive only while this page is open. For Telegram or email alerts, see the
         README.
       </p>
       {problem && <Failed message={problem} />}

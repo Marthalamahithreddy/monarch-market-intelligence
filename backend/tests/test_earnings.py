@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import pandas as pd
 import pytest
@@ -58,3 +58,15 @@ def test_older_results_need_a_filing_to_confirm_the_hour():
     out = earnings.matched(dates, filed)
     assert len(out) == earnings.REPORTS + 1
     assert out[-1] == {"at": filed[0]["at"], "url": "x"}
+
+
+def test_a_list_of_results_dates_is_kept_for_half_a_day(monkeypatch):
+    now, asked = datetime.now(market.NY), []
+    table = {now - timedelta(days=60): (1.0, 1.1), now + timedelta(days=30): (1.2, None)}
+    monkeypatch.setattr(earnings, "_table", lambda s: asked.append(s) or table)
+    assert earnings._kept_table("AAA") == earnings._kept_table("AAA") == table and asked == ["AAA"]
+    # Results that are due, or just out, are never read from the saved list.
+    table[now + timedelta(days=1)] = (1.15, None)
+    for _ in range(2):
+        assert earnings._kept_table("BBB") == table
+    assert asked == ["AAA", "BBB", "BBB"]

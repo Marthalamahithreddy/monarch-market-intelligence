@@ -88,7 +88,7 @@ function Report({ id }: { id: string }) {
 
 /** Ten well-known investors. A report is only loaded once its name is pressed. */
 export function BigInvestors() {
-  const { data } = useApi<Investor[]>("/investors");
+  const { data } = useApi<Investor[]>("/investors", true);
   const [open, setOpen] = useState<string | null>(null);
   if (!data) return null;
   return (

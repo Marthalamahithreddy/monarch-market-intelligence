@@ -60,6 +60,7 @@ QUOTE_FIELDS = [
 ]
 YAHOO, BACKUP = "Yahoo Finance", "Alpha Vantage"
 SPARK_URL = "https://query1.finance.yahoo.com/v7/finance/spark"
+QUOTE_URL = "https://query1.finance.yahoo.com/v7/finance/quote"
 AT_ONCE = 20  # the most companies Yahoo answers for in one request
 _history_lock = threading.Lock()
 _closes_lock = threading.Lock()
@@ -148,6 +149,82 @@ def _fetch_quotes() -> dict[str, dict]:
     if not out or len(out) < 0.95 * total:
         raise DataUnavailable(f"only {len(out)} of {total} quotes returned")
     return out
+
+
+# Asking for every US company takes several seconds. A page that shows a few prices asks for those alone.
+NEW = 60  # seconds for which such a price is used
+QUIET = 30  # seconds without a question after one that failed
+AT_ONCE_NOW = 100
+KINDS = ("EQUITY", "ETF", "MUTUALFUND")
+_now: dict[str, tuple[float, dict | None]] = {}
+_failed_at = -1e9
+
+
+def _ask(symbols: list[str]) -> dict[str, dict]:
+    answer = YfData().get(QUOTE_URL, params={"symbols": ",".join(symbols)}, timeout=10)
+    answer.raise_for_status()
+    return {q["symbol"]: q for q in answer.json()["quoteResponse"]["result"]}
+
+
+def _is_new(symbol: str) -> bool:
+    return symbol in _now and time.monotonic() - _now[symbol][0] < NEW
+
+
+def ask_ahead(symbols: Iterable[str]) -> None:
+    """Get the prices of a page in one request, before each of its stocks asks for its own."""
+    global _failed_at
+    wanted = sorted({s for s in symbols if not _is_new(s)})
+    if not wanted or is_quiet_since(feeds.SAVED / "quotes.json") or time.monotonic() - _failed_at < QUIET:
+        return
+    try:
+        for i in range(0, len(wanted), AT_ONCE_NOW):
+            some = wanted[i : i + AT_ONCE_NOW]
+            found = _ask(some)
+            for s in some:
+                q = found.get(s) or {}
+                _now[s] = (time.monotonic(), q if q.get("quoteType") in KINDS and q.get("currency") == "USD" else None)
+    except Exception:
+        _failed_at = time.monotonic()
+        log.warning("A few prices could not be asked for alone; using the list of all", exc_info=True)
+
+
+def quote_now(symbol: str) -> dict | None:
+    """The newest quote of one US stock or fund, at most a minute old while it trades. None if there is none here."""
+    if not is_quiet_since(feeds.SAVED / "quotes.json"):
+        ask_ahead([symbol])
+        if _is_new(symbol):
+            return _now[symbol][1]
+    return quotes().get(symbol)
+
+
+def real_pe(pe: float | None) -> float | None:
+    """Below 1, a company would have earned more in a year than all its shares cost.
+
+    That comes from one large gain that does not return, or from profit per share that was counted before many
+    shares became one. Either way it would head every list of cheap stocks.
+    """
+    return pe if isinstance(pe, int | float) and pe >= 1 else None
+
+
+def with_price_now(about: dict) -> dict:
+    """What is known about a company is kept for ten minutes. Its price moves in the meantime."""
+    q = quote_now(about["symbol"])
+    if not q or not q.get("regularMarketPrice") or (q.get("regularMarketTime") or 0) <= (about.get("price_time") or 0):
+        return about
+    now = {
+        "price": q["regularMarketPrice"],
+        "price_time": q["regularMarketTime"],
+        "change_pct": q.get("regularMarketChangePercent"),
+        "market_cap": q.get("marketCap"),
+        "pe": real_pe(q.get("trailingPE")),
+        "day_low": q.get("regularMarketDayLow"),
+        "day_high": q.get("regularMarketDayHigh"),
+        "high_52w": q.get("fiftyTwoWeekHigh"),
+        "low_52w": q.get("fiftyTwoWeekLow"),
+    }
+    must = ("price", "price_time", "change_pct")
+    now = {k: v for k, v in now.items() if k in must or v is not None and about.get(k) is not None}
+    return {**about, **now, "price_source": YAHOO, "old": is_behind(now["price_time"], closes=2)}
 
 
 class _Closed(AbstractHolidayCalendar):
@@ -633,7 +710,7 @@ def _fetch_profile(symbol: str) -> dict:
         "price_source": YAHOO,
         "change_pct": info.get("regularMarketChangePercent"),
         "market_cap": info.get("marketCap"),
-        "pe": info.get("trailingPE"),
+        "pe": real_pe(info.get("trailingPE")),
         "loss": (info.get("trailingEps") or 0) < 0,  # no price to earnings can also mean that it is not known
         "day_low": info.get("dayLow"),
         "day_high": info.get("dayHigh"),
@@ -844,10 +921,18 @@ def with_dash(symbol: str) -> str:
 
 
 def _sizes() -> dict[str, float]:
+    """What companies are worth, to sort by. The last list will do, so the search box never waits for a new one."""
+    path = feeds.SAVED / "quotes.json"
     try:
-        return {s: q.get("marketCap") or 0 for s, q in quotes().items()}
+        found = quotes.known() or (_saved_sizes(path.stat().st_mtime) if path.exists() else quotes())
+        return {s: q.get("marketCap") or 0 for s, q in found.items()}
     except Exception:
         return {}
+
+
+@ttl_cache(12 * 3600, maxsize=1)
+def _saved_sizes(_written: float) -> dict[str, dict]:
+    return json.loads((feeds.SAVED / "quotes.json").read_text())
 
 
 def browse(text: str, limit: int) -> dict:

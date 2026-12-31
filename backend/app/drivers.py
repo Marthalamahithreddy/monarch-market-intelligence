@@ -6,6 +6,7 @@ of it, and shows in most of the big weeks.
 """
 
 import logging
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 
 import numpy as np
@@ -120,12 +121,13 @@ def reason(driver: str, moves_with: bool, sector: str | None, industry: str | No
 @ttl_cache(3600)
 def _factors() -> tuple[pd.DatetimeIndex, pd.Series, dict[str, pd.Series], dict[str, float]]:
     """The market's and each driver's weekly moves, up to the last finished week, and each driver's past month."""
-    index = market.daily(portfolio.MARKET[0], market.ALL_YEARS, True)["Close"]
+    wanted = [portfolio.MARKET[0], *(symbol for symbol, _, _ in DRIVERS.values())]
+    with ThreadPoolExecutor(4) as pool:
+        index, *others = pool.map(lambda s: market.daily(s, market.ALL_YEARS, True)["Close"], wanted)
     last = market.last_close_time(datetime.now(market.NY)).date()
     fridays = pd.date_range(index.index[0], last, freq="W-FRI")
     moves, month = {}, {}
-    for name, (symbol, points, _) in DRIVERS.items():
-        close = market.daily(symbol, market.ALL_YEARS, True)["Close"]
+    for (name, (_, points, _)), close in zip(DRIVERS.items(), others, strict=True):
         moves[name] = weekly(close, fridays, points)
         now, before = float(close.iloc[-1]), float(close.iloc[-1 - MONTH])
         month[name] = now - before if points else 100 * (now / before - 1)

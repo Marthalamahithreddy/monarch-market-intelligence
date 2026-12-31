@@ -310,7 +310,7 @@ def test_new_companies_are_added_and_warrants_are_not(monkeypatch, tmp_path):
     old = pd.DataFrame({"symbol": ["AAPL", "VOO"], "name": ["Apple Inc.", "Vanguard"], "fund": [False, True]})
     monkeypatch.setattr(market, "DATA", tmp_path)
     monkeypatch.setattr(market, "directory", lambda: old)
-    monkeypatch.setattr(market, "quotes", lambda: {"AAPL": {"marketCap": 4e12}, "BRK-B": {"marketCap": 1e12}})
+    monkeypatch.setattr(market, "_sizes", lambda: {"AAPL": 4e12, "BRK-B": 1e12})
     monkeypatch.setattr(market.requests, "get", Answer)
     market.tickers.clear()
     everything = market.browse("", 50)

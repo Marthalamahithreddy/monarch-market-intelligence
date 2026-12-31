@@ -1431,7 +1431,7 @@ export const CHAPTERS: Chapter[] = [
           "Large US companies have mostly been between 15 and 25.",
           "High often means that people expect profit to grow. Low often means that they expect trouble.",
           "Press the text below the figure to compare it with the company's own past and with similar companies.",
-          "Without a profit there is no such figure.",
+          "Without a profit there is no such figure. Below 1, MMI shows none either: that comes from one large gain, or from an old count of the shares.",
         ],
         words: ["P/E", "PE ratio", "multiple", "is that normal"],
       },

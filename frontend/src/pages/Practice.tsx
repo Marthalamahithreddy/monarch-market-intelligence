@@ -523,7 +523,7 @@ function Orders({ data, cancel }: { data: Account; cancel: (o: Order) => void })
 }
 
 export function Practice() {
-  const { data: fresh, error, reload } = useApi<Data>("/practice");
+  const { data: fresh, error, reload } = useApi<Data>("/practice", true);
   // Keep showing the last result while a new one is worked out.
   const [data, setData] = useState<Data>();
   const [problem, setProblem] = useState<string | null>(null);

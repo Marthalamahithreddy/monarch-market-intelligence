@@ -284,7 +284,7 @@ function Headlines({ news }: { news: Profile["news"] }) {
 
 export function Company() {
   const symbol = (useParams().symbol ?? "").toUpperCase();
-  const { data, error, reload } = useApi<Profile>(`/company/${encodeURIComponent(symbol)}`);
+  const { data, error, reload } = useApi<Profile>(`/company/${encodeURIComponent(symbol)}`, true);
   const alertWords = useAlertWords(symbol);
   /** What the chart shows, and the strip beside the price. Each company starts with the range from Settings. */
   const { range: usual } = useTheme().preferences;
@@ -299,7 +299,7 @@ export function Company() {
   const name = isShare(symbol) ? data?.name : called(symbol);
   const reports = !!data && !data.fund && !thing;
   const insiders = useApi<Insiders>(reports ? `/company/${symbol}/insiders${longer ? "?longer=true" : ""}` : null);
-  const financials = useApi<Financials>(reports ? `/company/${symbol}/financials` : null);
+  const financials = useApi<Financials>(reports ? `/company/${symbol}/financials` : null, true);
   const numbers = useNumbers({ symbol, currency: data?.currency ?? null, of: financials });
   const ready = useOrderReady();
   const { order } = useOrder();

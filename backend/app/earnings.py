@@ -3,7 +3,9 @@
 This describes the past. A company's results are only one of the things that moved its price.
 """
 
+import json
 import logging
+from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta
 from statistics import median
@@ -22,6 +24,7 @@ log = logging.getLogger(__name__)
 FEED = f"{market.YAHOO}: earnings dates"
 REPORTS = 8  # that count without a filing to confirm the hour
 MONTH = 21  # trading days
+NEAR = timedelta(days=3)  # to results, within which a saved list is not used
 SAME = timedelta(days=5)  # a company has four business days to file what it announced
 
 
@@ -37,6 +40,20 @@ def _table(symbol: str) -> dict[datetime, tuple[float | None, float | None]]:
         d.to_pydatetime().astimezone(market.NY): (clean(e), clean(r))
         for d, (e, r) in zip(found.index, pairs, strict=True)
     }
+
+
+def _kept_table(symbol: str) -> dict[datetime, tuple[float | None, float | None]]:
+    """The same from this half of the day, because Yahoo takes seconds. Around new results it is always asked again."""
+    path, now = feeds.SAVED / f"dates_{symbol}.json", datetime.now(market.NY)
+    if market.is_recent(path, 12):
+        found = {datetime.fromisoformat(d): (e, r) for d, e, r in json.loads(path.read_text())}
+        if all(abs(d - now) > NEAR for d in found):
+            return found
+    found = _table(symbol)
+    if found:
+        rows = [[d.isoformat(), e, r] for d, (e, r) in found.items()]
+        feeds.keep(path, lambda to: to.write_text(json.dumps(rows)))
+    return found
 
 
 def listed(symbol: str) -> list[datetime]:
@@ -62,11 +79,11 @@ def forecasts(table: dict[datetime, tuple[float | None, float | None]], now: dat
     return past[:REPORTS][::-1] + ([coming] if coming and past else [])
 
 
-def _dates(symbol: str) -> list[datetime]:
+def _dates(table: Iterable[datetime]) -> list[datetime]:
     """When results came out, newest first. Dates still to come are left out."""
     now = datetime.now(market.NY)
     out: list[datetime] = []
-    for d in listed(symbol):
+    for d in sorted(table, reverse=True):
         if d <= now and (not out or out[-1] - d > timedelta(days=20)):  # the same quarter is sometimes listed twice
             out.append(d)
     return out
@@ -160,8 +177,12 @@ def _closes(symbol: str) -> pd.Series:
 
 @ttl_cache(3600)
 def earnings(symbol: str) -> dict:
+    with ThreadPoolExecutor(4) as pool:  # each waits for another source
+        listing, filings = pool.submit(_kept_table, symbol), pool.submit(_filed, symbol)
+        closes = [pool.submit(_closes, s) for s in (symbol, portfolio.MARKET[0])]
     try:
-        dates = _dates(symbol)
+        table = listing.result()
+        dates = _dates(table)
     except Exception as exc:
         feeds.failed(FEED, exc)
         log.warning("No earnings dates for %s", symbol, exc_info=True)
@@ -169,15 +190,15 @@ def earnings(symbol: str) -> dict:
     feeds.worked(FEED)
     filed = []
     try:
-        filed = _filed(symbol) if dates else []
+        filed = filings.result()
     except Exception:
         log.warning("Results filings unavailable for %s", symbol, exc_info=True)
-    rows = reactions(matched(dates, filed), _closes(symbol), _closes(portfolio.MARKET[0])) if dates else []
+    rows = reactions(matched(dates, filed), *(c.result() for c in closes)) if dates else []
     moves = [r["day"] for r in rows if r["day"] is not None]
     return {
         "reports": rows,
         "rose": sum(m > 0 for m in moves),
         "typical": median(abs(m) for m in moves) if moves else None,
         "market": portfolio.MARKET[1],
-        "forecasts": forecasts(_table(symbol), datetime.now(market.NY)),
+        "forecasts": forecasts(table, datetime.now(market.NY)),
     }

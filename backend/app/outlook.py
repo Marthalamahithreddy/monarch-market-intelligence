@@ -10,6 +10,7 @@ lagged did so 51% of the time.
 
 import logging
 import math
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta
 from statistics import mean, median
 
@@ -273,24 +274,28 @@ def _known(symbol: str) -> dict | None:
     profile = market.profile(symbol)
     if profile.get("fund"):
         return None
-    books = _try(
-        "figures", symbol, lambda: financials.financials(symbol), {"annual": [], "quarter": None, "valuation": []}
-    )
-    ahead = forecasts(symbol)
+    today = datetime.now(market.NY).date()
+    nothing = {"annual": [], "quarter": None, "valuation": []}
+    with ThreadPoolExecutor(5) as pool:  # each comes from another place, and some take seconds
+        books = pool.submit(_try, "figures", symbol, lambda: financials.financials(symbol), nothing)
+        ahead = pool.submit(forecasts, symbol)
+        link = pool.submit(_try, "market link", symbol, lambda: drivers.drivers(symbol)["market"])
+        pays = pool.submit(
+            _try, "dividends", symbol, lambda: dividends.dividends(symbol), {"pays": None, "cover": None}
+        )
+        results = pool.submit(_try, "results date", symbol, lambda: _results(symbol, today))
+    books, ahead, link, pays, results = (f.result() for f in (books, ahead, link, pays, results))
     annual = books["annual"]
     past, past_years = sales_growth(annual)
     now, fit = profit_multiple(profile["price"], profile["pe"], ahead)
     history = [v["pe"] for v in financials.last_years(books["valuation"], YEARS) if v["pe"] is not None]
     if not history or not profile["pe"] or abs(history[-1] / profile["pe"] - 1) > normal.OFF:
         history = []  # counted differently from the figure shown, so it cannot be compared
-    rows = _try("companies to compare", symbol, lambda: screener.snapshot()["rows"], [])
+    rows = _try("companies to compare", symbol, lambda: screener.at_once()[0]["rows"], [])
     alike = normal.similar(symbol, rows, profile["sector"])
-    pays = _try("dividends", symbol, lambda: dividends.dividends(symbol), {"pays": None, "cover": None})
     sold = next((x for x in (books["quarter"] or {}).get("lines", []) if x["line"] == "revenue"), None)
     close = market.daily(symbol, 5, False)["Close"]
     average = float(sma(close, 200).iloc[-1]) if len(close) >= 200 else None
-    link = _try("market link", symbol, lambda: drivers.drivers(symbol)["market"])
-    today = datetime.now(market.NY).date()
     steady = pays["pays"] and not pays["pays"]["stopped"]
     return {
         "price": profile["price"],
@@ -311,7 +316,7 @@ def _known(symbol: str) -> dict | None:
         "losses": any((y["net_income"] or 0) < 0 for y in annual[-5:]),
         "short": past_years < 4,
         "debt": _debt(annual, profile["sector"]),
-        "results": _try("results date", symbol, lambda: _results(symbol, today)),
+        "results": results,
         "times": link["times"] if link and link["sure"] else None,
         "drop": 100 * float((close / close.cummax() - 1).min()),
         "trend": 100 * (profile["price"] / average - 1) if average else None,

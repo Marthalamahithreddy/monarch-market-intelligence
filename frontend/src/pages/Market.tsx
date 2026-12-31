@@ -154,8 +154,13 @@ function Table({ rows, business }: { rows: Row[]; business: boolean | null }) {
   );
 }
 
-function Screens({ filters, filtering }: { filters: Filters; filtering: boolean }) {
-  const { data, error, reload } = useApi<Screen[]>("/screens");
+function Screens({ filters, filtering, renewing }: { filters: Filters; filtering: boolean; renewing: boolean }) {
+  const { data: fresh, error, reload } = useApi<Screen[]>(renewing ? "/screens" : "/screens?wait=true");
+  // The list stays while the companies in it are counted again.
+  const [data, setData] = useState<Screen[]>();
+  useEffect(() => {
+    if (fresh) setData(fresh);
+  }, [fresh]);
   const [, setParams] = useSearchParams();
   const [name, setName] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
@@ -217,7 +222,7 @@ function Screens({ filters, filtering }: { filters: Filters; filtering: boolean 
 }
 
 /** The day in one line: how many stocks rose, and which moved most. */
-function Day({ data, rows, wide }: { data: MarketData; rows: Row[]; wide: boolean }) {
+function Day({ data, rows, wide, failed }: { data: MarketData; rows: Row[]; wide: boolean; failed: boolean }) {
   const known = rows.filter((r) => r.change_pct != null).sort((a, b) => a.change_pct! - b.change_pct!);
   const rose = known.filter((r) => r.change_pct! >= 0.005).length;
   const fell = known.filter((r) => r.change_pct! <= -0.005).length;
@@ -232,8 +237,16 @@ function Day({ data, rows, wide }: { data: MarketData; rows: Row[]; wide: boolea
           {count(rose)} of {count(known.length)} {wide ? "US" : <>S&amp;P&nbsp;500</>} stocks rose <Help id="market-map" />
         </h1>
         <p>
-          {data.old && <strong className="error">These prices are out of date. </strong>}
-          {data.market_open ? "Market open. Prices may be delayed" : "Market closed"}. Last trade {moment(data.as_of)}
+          {data.renewing ? (
+            <span role="status">
+              {failed ? "New prices did not arrive" : "Getting new prices"}. These are from {moment(data.as_of)}
+            </span>
+          ) : (
+            <>
+              {data.old && <strong className="error">These prices are out of date. </strong>}
+              {data.market_open ? "Market open. Prices may be delayed" : "Market closed"}. Last trade {moment(data.as_of)}
+            </>
+          )}
         </p>
       </div>
       {sized.length > 0 && (
@@ -292,7 +305,10 @@ function DayWaiting() {
 }
 
 export function Market() {
-  const { data, error, reload } = useApi<MarketData>("/market");
+  const { data: first, error, reload } = useApi<MarketData>("/market", true);
+  // The prices from before are there at once. Newer ones for every company take some seconds.
+  const newer = useApi<MarketData>(first?.renewing ? "/market?wait=true" : null);
+  const data = newer.data ?? first;
   const [params, setParams] = useSearchParams();
   const key = params.toString();
   const filters = useMemo(() => toFilters(new URLSearchParams(key)), [key]);
@@ -321,7 +337,7 @@ export function Market() {
   if (error) return <Failed message={error} retry={reload} />;
   return (
     <>
-      {data && all ? <Day data={data} rows={all} wide={wide} /> : <DayWaiting />}
+      {data && all ? <Day data={data} rows={all} wide={wide} failed={!!newer.error} /> : <DayWaiting />}
       <FilterBar rows={all} strength={data?.strength.state ?? null} filters={filters} onChange={change} />
       <MarketMap
         plan={PRICES}
@@ -331,7 +347,7 @@ export function Market() {
         sector={filters.sectors.length === 1 ? filters.sectors[0] : null}
         onSector={(s) => change({ ...filters, sectors: s ? [s] : [] })}
       />
-      {data && <Screens filters={filters} filtering={filtering} />}
+      {data && <Screens filters={filters} filtering={filtering} renewing={!!data.renewing} />}
       {/* Someone who filters wants the table, so nothing stands before it. */}
       {data && !filtering && <BigInvestors />}
       {data && !filtering && <JustListed />}

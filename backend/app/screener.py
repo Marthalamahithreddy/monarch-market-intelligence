@@ -1,13 +1,17 @@
 """Turns prices and quotes into one row per stock, and filters those rows."""
 
+import json
 import logging
 import math
 import re
+import threading
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta
+from pathlib import Path
 
 import pandas as pd
 
-from . import market, strength
+from . import feeds, market, strength
 from .cache import ttl_cache
 from .indicators import rsi, sma
 
@@ -22,6 +26,8 @@ HOLDS_MONEY = re.compile(
     r"^(?!.*\b(Realty|Real Estate|Property)\b).*\b(Trust|Tr|Income|Notes?)\b|\bCorp\w*\.? [IVX]+$", re.IGNORECASE
 )
 UNSORTED = "Other"
+YEARLY = ("twoHundredDayAverageChangePercent", "fiftyTwoWeekHighChangePercent")
+WEEKEND = timedelta(days=5)  # with holidays, the longest time between two trading days
 
 
 def clean(value) -> float | None:
@@ -32,6 +38,14 @@ def clean(value) -> float | None:
 
 
 def build_rows(members: pd.DataFrame, hist: dict[str, pd.DataFrame], quotes: dict[str, dict]) -> list[dict]:
+    factors = {s: _since_split(hist["Close"][s].dropna(), quotes.get(s, {})) for s in hist["Close"].columns}
+    split = {s: f for s, f in factors.items() if f != 1}
+    if split:
+        today = hist["Close"].index[-1]
+        hist = {k: v.copy() for k, v in hist.items()}
+        for field in ("Close", "High"):
+            for s, factor in split.items():
+                hist[field].loc[hist[field].index < today, s] *= factor
     close = hist["Close"].ffill(limit=3)
     last = close.iloc[-1]
     vs50 = (last / sma(close, 50).iloc[-1] - 1) * 100
@@ -47,6 +61,10 @@ def build_rows(members: pd.DataFrame, hist: dict[str, pd.DataFrame], quotes: dic
         q = quotes.get(m.symbol, {})
         volume, usual = q.get("regularMarketVolume"), q.get("averageDailyVolume3Month")
         change = q.get("regularMarketChangePercent")
+        if math.isnan(factors[m.symbol]):  # Yahoo's own figures are right again before its daily prices are
+            vs50[m.symbol], vs200[m.symbol], from_high[m.symbol] = (
+                _percent(q.get(k)) for k in ("fiftyDayAverageChangePercent", *YEARLY)
+            )
         rows.append(
             {
                 "symbol": m.symbol,
@@ -56,7 +74,7 @@ def build_rows(members: pd.DataFrame, hist: dict[str, pd.DataFrame], quotes: dic
                 "price": clean(q.get("regularMarketPrice", last[m.symbol])),
                 "change_pct": clean(change if change is not None else day_change[m.symbol]),
                 "market_cap": clean(q.get("marketCap")),
-                "pe": clean(q.get("trailingPE")),
+                "pe": clean(market.real_pe(q.get("trailingPE"))),
                 "vs_sma50": clean(vs50[m.symbol]),
                 "vs_sma200": clean(vs200[m.symbol]),
                 "rsi14": clean(rsi14[m.symbol]),
@@ -104,7 +122,7 @@ def build_others(rows: list[dict], quotes: dict[str, dict], listed: pd.DataFrame
                 "price": clean(q["regularMarketPrice"]),
                 "change_pct": clean(q.get("regularMarketChangePercent")) if traded else None,
                 "market_cap": clean(q["marketCap"]),
-                "pe": clean(q.get("trailingPE")),
+                "pe": clean(market.real_pe(q.get("trailingPE"))),
                 "vs_sma50": clean(_percent(q.get("fiftyDayAverageChangePercent"))),
                 "vs_sma200": clean(_percent(q.get("twoHundredDayAverageChangePercent"))),
                 "rsi14": None,
@@ -133,26 +151,104 @@ def add_rsi(rows: list[dict], close: pd.DataFrame, quotes: dict[str, dict]) -> N
         values |= rsi(latest.iloc[:, start : start + 500]).iloc[-1].to_dict()
     for row in rows:
         symbol = row["symbol"]
-        if symbol in close.columns and not _split_since(close[symbol].dropna(), quotes.get(symbol, {})):
+        if symbol not in close.columns or _since_split(close[symbol].dropna(), quotes.get(symbol, {})) != 1:
+            continue
+        if _same_average(latest[symbol], quotes.get(symbol, {})):
             row["rsi14"] = clean(values[symbol])
 
 
-def _split_since(close: pd.Series, quote: dict) -> bool:
-    """Whether the closes are from before a share split, which would look like a crash or a jump."""
+def _since_split(close: pd.Series, quote: dict) -> float:
+    """What saved closes must be multiplied by after a share split since then, which would look like a crash or a jump.
+
+    1 without one. NaN if the closes do not fit the quote for another reason.
+    """
     price, change = quote.get("regularMarketPrice"), quote.get("regularMarketChangePercent")
-    if not price or change is None or not quote.get("regularMarketTime"):
-        return False
-    before = close[close.index.date < market.price_day(quote["regularMarketTime"]).date()]
-    return len(before) > 0 and abs(price / (1 + change / 100) / before.iloc[-1] - 1) > 0.2
+    if not price or change is None or change <= -100 or not quote.get("regularMarketTime"):
+        return 1.0
+    day = market.price_day(quote["regularMarketTime"]).date()
+    before = close[close.index.date < day]
+    if not len(before):
+        return 1.0
+    off = price / (1 + change / 100) / before.iloc[-1]
+    if abs(off - 1) <= 0.2:
+        return 1.0
+    halves = 2 * max(off, 1 / off)  # splits are 3 for 2, 2 for 1, 10 for 1 or the other way around
+    if halves >= 3 and abs(halves / round(halves) - 1) < 0.01 and day - before.index[-1].date() <= WEEKEND:
+        return 2 / round(halves) if off < 1 else round(halves) / 2
+    return math.nan
+
+
+def _same_average(close: pd.Series, quote: dict) -> bool:
+    """Yahoo's daily prices of a few companies miss a split. Its own 50-day average then tells another story."""
+    theirs, days = _percent(quote.get("fiftyDayAverageChangePercent")), close.dropna().iloc[-50:]
+    if theirs is None or len(days) < 50:
+        return True
+    return abs((days.iloc[-1] / days.mean() - 1) * 100 - theirs) < 15
 
 
 def _percent(share: float | None) -> float | None:
     return None if share is None else share * 100
 
 
+KEEP = timedelta(days=7)  # an older table says too little about today to be shown first
+_coming = threading.Lock()
+_last: dict | None = None
+
+
 @ttl_cache(5 * 60)
 def snapshot() -> dict:
     """`rows` are the S&P 500, which comparisons elsewhere rely on. `others` are the rest of the market."""
+    global _last
+    _last = _build()
+    kept = {"version": _version(), "table": _last}
+    try:
+        feeds.keep(_file(), lambda to: to.write_text(json.dumps(kept)))
+    except OSError:
+        log.warning("The market table could not be saved", exc_info=True)
+    return _last
+
+
+def _version() -> str:
+    from . import backup  # which needs this file itself
+
+    return backup.version()
+
+
+def _file() -> Path:
+    return feeds.SAVED / "market.json"
+
+
+def _from_before() -> dict | None:
+    """The last table, also from before MMI was started. Another version may have built it in another way."""
+    global _last
+    if _last is None:
+        try:
+            kept = json.loads(_file().read_text())
+            _last = kept["table"] if kept["version"] == _version() else None
+        except (FileNotFoundError, ValueError, KeyError):
+            return None
+    young = _last and datetime.now(market.NY) - market.price_day(_last["at"]) < KEEP
+    return _last if young else None
+
+
+def _renew() -> None:
+    with _coming:
+        try:
+            snapshot()
+        except Exception:
+            log.warning("New prices for the market did not arrive", exc_info=True)
+
+
+def at_once() -> tuple[dict, bool]:
+    """A table without a wait, and whether a newer one is on its way."""
+    if (now := snapshot.known()) or not (before := _from_before()):
+        return now or snapshot(), False
+    if not _coming.locked():
+        threading.Thread(target=_renew, daemon=True).start()
+    return before, True
+
+
+def _build() -> dict:
     with ThreadPoolExecutor(1) as pool:  # both can wait for the internet
         coming = pool.submit(market.history)
         latest = market.quotes()
@@ -175,6 +271,7 @@ def snapshot() -> dict:
     strength.add(others)
     times = [q["regularMarketTime"] for q in latest.values() if q.get("regularMarketTime")]
     return {
+        "at": max(times),
         "as_of": market.price_day(max(times)).isoformat(),
         "old": market.is_behind(max(times), closes=2),
         "market_open": any(q.get("marketState") == "REGULAR" for q in list(latest.values())[:20]),

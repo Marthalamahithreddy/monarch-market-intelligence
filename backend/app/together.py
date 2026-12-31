@@ -148,7 +148,7 @@ def mine() -> list[str]:
 
 def similar(symbol: str) -> list[dict]:
     """Companies in the same business, the ones closest in size first."""
-    found = screener.snapshot()
+    found = screener.at_once()[0]
     everyone = [*found["rows"], *found["others"]]
     me = next((r for r in everyone if r["symbol"] == symbol), None)
     if not me:

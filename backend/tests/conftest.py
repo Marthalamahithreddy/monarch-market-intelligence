@@ -20,6 +20,7 @@ from app import (
     portfolio,
     practice,
     renamed,
+    screener,
     screens,
     space,
     spun,
@@ -83,6 +84,15 @@ def no_fed(monkeypatch):
 def nothing_known_to_be_gone():
     """What one test takes off the market still trades in the next."""
     portfolio._has_no_prices.clear()
+    watchlist._left.clear()
+
+
+@pytest.fixture(autouse=True)
+def no_prices_from_before(monkeypatch):
+    """Nor does a page get the prices of another test."""
+    monkeypatch.setattr(market, "_now", {})
+    monkeypatch.setattr(market, "_failed_at", -1e9)
+    monkeypatch.setattr(screener, "_last", None)
 
 
 @pytest.fixture(autouse=True)

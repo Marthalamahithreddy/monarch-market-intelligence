@@ -3,7 +3,8 @@ import { SITE, type Events, request, type Watchlist } from "./api";
 import { money, percent } from "./format";
 import { offerUndo } from "./undo";
 
-const EVERY = 5 * 60 * 1000;
+const EVERY = 60 * 1000;
+const HIDDEN = 5; // times as rarely while nobody looks at the page
 const NOTIFY = "mmi-notify";
 const TOLD = "mmi-notified";
 
@@ -92,7 +93,13 @@ export function WatchProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (SITE) return; // the website keeps no list
     reload();
-    const timer = setInterval(reload, EVERY);
+    let since = 0;
+    const timer = setInterval(() => {
+      since += 1;
+      if (document.hidden && since < HIDDEN) return;
+      since = 0;
+      reload();
+    }, EVERY);
     return () => clearInterval(timer);
   }, [reload]);
 

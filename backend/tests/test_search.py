@@ -18,7 +18,7 @@ def listed(monkeypatch):
         ("VAW", "Vanguard Materials Index Fund", True),
     ]
     monkeypatch.setattr(market, "tickers", lambda: pd.DataFrame(rows, columns=["symbol", "name", "fund"]))
-    monkeypatch.setattr(market, "quotes", lambda: {"AAPL": {"marketCap": 4e12}})
+    monkeypatch.setattr(market, "_sizes", lambda: {"AAPL": 4e12})
 
 
 def found(text):

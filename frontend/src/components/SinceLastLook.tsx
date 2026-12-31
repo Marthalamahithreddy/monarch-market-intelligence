@@ -55,7 +55,7 @@ function Line({ item }: { item: NewsItem & { more: number } }) {
 
 /** Everything new since the last visit, in one list. `checked` changes each time the prices are read again. */
 export function SinceLastLook({ checked }: { checked: Watchlist }) {
-  const { data, error, reload } = useApi<News>("/watchlist/news");
+  const { data, error, reload } = useApi<News>("/watchlist/news", true);
   const [all, setAll] = useState(false);
   const [cleared, setCleared] = useState(0);
   const first = useRef(checked);

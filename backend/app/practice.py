@@ -196,9 +196,10 @@ def half_gap(cap: float | None, fund: bool) -> float:
 
 def _gap_of(symbol: str) -> float:
     try:
-        quote = market.quotes().get(symbol)
-        if quote and quote.get("marketCap"):
-            return half_gap(quote["marketCap"], False)
+        quote = market.quote_now(symbol)
+        fund = bool(quote) and quote.get("quoteType", "EQUITY") != "EQUITY"
+        if quote and (fund or quote.get("marketCap")):
+            return half_gap(quote.get("marketCap"), fund)
         profile = market.profile(symbol)
         return half_gap(profile["market_cap"], bool(profile.get("fund")))
     except Exception:

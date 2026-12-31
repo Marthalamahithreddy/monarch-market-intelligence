@@ -294,7 +294,7 @@ export function Portfolio() {
   const [against, setAgainst] = useState(lastAgainst);
   const [real, setReal] = useReal();
   const hidden = useHidden();
-  const { data: fresh, error, reload: again } = useApi<Data>(`/portfolio?in=${encodeURIComponent(scope)}&against=${against}${real ? "&real=true" : ""}`);
+  const { data: fresh, error, reload: again } = useApi<Data>(`/portfolio?in=${encodeURIComponent(scope)}&against=${against}${real ? "&real=true" : ""}`, true);
   // Keep showing the last result while a change is being worked out.
   const [data, setData] = useState<Data>();
   const [problem, setProblem] = useState<string | null>(null);

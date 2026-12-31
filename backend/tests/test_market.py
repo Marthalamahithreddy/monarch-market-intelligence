@@ -596,3 +596,40 @@ def test_a_wrong_closing_is_taken_back(exchange):
 
 def test_the_exchange_opened_on_martin_luther_king_day_until_1997():
     assert market.is_trading_day(date(1997, 1, 20)) and not market.is_trading_day(date(1998, 1, 19))
+
+
+def test_on_the_day_of_a_split_saved_prices_count_in_todays_shares(market_data):
+    """The daily prices of the S&P 500 come once a day, after the close. A split counts from the morning."""
+    members, hist, quotes = market_data
+    quotes["AAA"]["regularMarketChangePercent"] = 100 * (110 / hist["Close"]["AAA"].dropna().iloc[-1] - 1)
+    before = {r["symbol"]: r for r in screener.build_rows(members, market.with_latest_quotes(hist, quotes), quotes)}
+    old = {f: v.copy() for f, v in hist.items()}
+    symbol = hist["Close"].columns[0]
+    for f in ("Close", "High"):
+        old[f][symbol] *= 10  # as they were before ten shares were made of each
+    after = {r["symbol"]: r for r in screener.build_rows(members, market.with_latest_quotes(old, quotes), quotes)}
+    for k in ("vs_sma50", "vs_sma200", "rsi14", "from_high"):
+        assert after[symbol][k] == pytest.approx(before[symbol][k], abs=0.5), k
+
+
+@pytest.mark.parametrize(
+    ("last", "factor"), [(100, 1), (110, 1), (1000, 0.1), (150, 2 / 3), (200, 0.5), (10, 10), (137, None), (4, 25)]
+)
+def test_what_a_split_did_to_the_saved_prices(last, factor):
+    close = pd.Series([last * 1.01, last], index=pd.to_datetime(["2026-12-21", "2026-12-22"]))
+    noon = datetime(2026, 12, 23, 12, tzinfo=market.NY).timestamp()
+    quote = {"regularMarketPrice": 102.0, "regularMarketChangePercent": 2.0, "regularMarketTime": noon}
+    found = screener._since_split(close, quote)
+    assert np.isnan(found) if factor is None else found == pytest.approx(factor)
+
+
+def test_a_price_history_that_misses_a_split_gives_no_rsi():
+    days = pd.bdate_range(end="2026-12-21", periods=60)
+    close = pd.DataFrame({"ODD": [75.0] * 30 + [18.0] * 29 + [9.7]}, index=days)
+    rows = [{"symbol": "ODD", "rsi14": None}]
+    screener.add_rsi(rows, close, {"ODD": other() | {"fiftyDayAverageChangePercent": 0.019}})
+    assert rows[0]["rsi14"] is None
+
+
+def test_a_price_to_earnings_below_one_is_not_shown():
+    assert [market.real_pe(x) for x in (None, "Infinity", 1e-9, 0.4, 1, 27.5)] == [None, None, None, None, 1, 27.5]

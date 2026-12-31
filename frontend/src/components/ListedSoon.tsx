@@ -8,7 +8,7 @@ const FEW = 5;
 
 /** Companies that asked to join the market and are not on it yet. The closest ones come first. */
 export function ListedSoon() {
-  const { data, error, reload } = useApi<Data>("/soon");
+  const { data, error, reload } = useApi<Data>("/soon", true);
   const [all, setAll] = useState(false);
   if (error)
     return (

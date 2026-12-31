@@ -9,7 +9,7 @@ const FEW = 5;
 
 /** Companies that joined the market in the last three months, newest first. */
 export function JustListed() {
-  const { data, error, reload } = useApi<Listings>("/listings");
+  const { data, error, reload } = useApi<Listings>("/listings", true);
   const [all, setAll] = useState(false);
   return (
     <section>

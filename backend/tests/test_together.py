@@ -85,7 +85,7 @@ def test_similar_are_in_the_same_business_and_close_in_size(monkeypatch):
         row("E", "Apps", 9),
     ]
     others = [row("F", "Toys", 100)]
-    monkeypatch.setattr(screener, "snapshot", lambda: {"rows": rows, "others": others})
+    monkeypatch.setattr(screener, "at_once", lambda: ({"rows": rows, "others": others}, False))
     names = lambda s: [r["symbol"] for r in together.similar(s)]  # noqa: E731
     assert names("A") == ["B", "C"]
     assert names("D") == ["A", "B", "E", "C"]  # one other in its business is too few, so the sector

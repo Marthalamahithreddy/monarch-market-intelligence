@@ -919,7 +919,7 @@ main {
   padding: calc(var(--s4) * var(--space)) var(--pad) var(--s7);
 }
 /* Keeps the footer below the screen until the page has arrived, so that it does not jump. */
-main:has(> .waiting) {
+main:has(> .waiting, > .ghost-rows) {
   min-height: 100svh;
 }
 /* The clock lines up with the right edge of the page below it. */
