@@ -266,7 +266,7 @@ def test_fees_and_tax_are_taken_as_a_plain_walk_takes_them(known):
     for _ in range(30):
         months, part = int(rng.integers(1, 300)), float(rng.integers(0, 101))
         have, monthly, fee, tax = rng.uniform(0, 9e4), rng.uniform(0, 900), rng.uniform(0, 3), rng.uniform(0, 45)
-        ends = goals.Plans(part, fee=fee).after_tax(months, have, monthly, tax)
+        ends = goals.Plans(part, fee=fee).after_tax(months, have, monthly, tax)[0]
         start = int(rng.integers(0, len(ends)))
         money = have
         for k in range(start, start + months):

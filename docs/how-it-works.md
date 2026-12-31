@@ -207,6 +207,8 @@ Yahoo gives the day a price drops for a dividend, but the day it is paid only fo
 
 `goals.py` does not assume a return such as 8% a year. It takes the plan through each stretch of real months, with the returns of US stocks and Treasury bills from Kenneth French's data library and the consumer price index of the time. Results are in today's money.
 
+- What you add can rise once a year, counted from the month the plan began. One-time sums are in today's money, so a car costs more dollars if prices rose before you bought it. A start from which there was not enough for one does not count as getting there.
+- A plain month-by-month walk, written separately, gives the same results for random plans with both. A plan with neither gives exactly what it gave before they were added.
 - Fund fees come off every month, and tax only off the gain at the end, counted in plain dollars as a tax office does. Both are zero until you type them in.
 - Ahead means that at least 80% of the past starts got there from here. On track means at least 50%.
 - Nobody gives away a century of bond returns, so `past.py` works them out from the Federal Reserve's interest rates: buy a ten-year government bond, sell it a month later at the new rate. Since 1987 that made 5.0% a year, and Vanguard's total bond fund 4.9% after its fee. With 60% in stocks and 40% in bonds for 20 years, the middle result is 3% above the one with the real fund. With cash in place of bonds, it was 19% below.
@@ -214,7 +216,7 @@ Yahoo gives the day a price drops for a dividend, but the day it is paid only fo
 
 ## Money that has to last
 
-`lasting.py` takes the same amount out at the start of every month, raised with the prices of the time, and lives through each stretch of the past. A plain month-by-month walk gives the same results. With everything in stocks, 4% a year lasted 30 years from 96% of the starts, close to what published studies of the same period found.
+`lasting.py` takes the same amount out at the start of every month, raised with the prices of the time, and lives through each stretch of the past. A plain month-by-month walk gives the same results. With everything in stocks, 4% a year lasted 30 years from 96% of the starts, close to what published studies of the same period found. One-time sums move before that month's payment, and tax counts for those you take out.
 
 The amount it names lasted from 90% of the starts, not 80% as for a goal, because running out is worse than being late. I tested it at past dates with only what was known then, for 10, 20 and 30 years: it ran out later in 2% to 16% of the cases, and in up to 18% with bonds.
 

@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **Your own company page:** press **Arrange this page** to move the sections of a company's page up or down, or to put away those you never read. What you put away waits in a closed list at the end of the page. The order is the same for every company, is part of your backups, and goes back to the usual one with one press.
+- **Goals that change:** what you add each month can now rise by a percentage each year, and money can come in or go out once, such as an inheritance or a car. $500 a month for 20 years is $120,000. Rising by 3% a year, it is about $161,000. If there was not enough for a one-time sum when it was due, that start does not count as getting there. One-time sums work in **Will your money last?** too. Goals you already have give the same results as before.
 - **Fixed: profits shown as losses at PPL.** Its report marks what its three regions earned as a loss, although the page itself prints a profit. MMI now goes by the page.
 - **Fixed: a part of the business without its profit.** At Harley-Davidson, MMI left out the lending business, which earned more than the whole company. At UPS and AT&T, the third part was missing too. The parts now add up to the profit in the report.
 - **Fixed: some short-term loans were not counted.** Domo has $3.8 million due within a year instead of nothing, and Datavault's short-term notes now show.

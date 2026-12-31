@@ -58,6 +58,7 @@ WATCHED = {"symbol": "KO", "name": "Coke", "price": 94.07, "change_pct": 0.51, "
 ALERT = {"at": "2026-12-24T13:07:42-05:00", "text": "In November, your investments gained $4,321.50.", "seen": False}
 GOAL = {
     "name": "House", "amount": 200000.0, "until": "2032-06", "have": 97431.0, "monthly": 500.0, "standing": "behind",
+    "rise": 3.0, "sums": [{"month": "2029-06", "amount": -20000.0, "name": "A car"}],
     "result": {"reached": 40.9, "poor": 110715.8, "middle": 185283.7},
 }  # fmt: skip
 RESULT = {"worth": 1379.0}

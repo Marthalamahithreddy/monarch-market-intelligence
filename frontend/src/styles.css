@@ -4871,6 +4871,15 @@ main:has(.hide-amounts[aria-pressed="true"]) input[type="number"]:not(:focus) {
 .trade-form fieldset {
   display: contents;
 }
+.sum {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
+  gap: var(--s4);
+  align-items: end;
+  padding-top: var(--s4);
+  border-top: var(--line);
+}
 .match {
   max-width: 48rem;
   margin: var(--s4) 0;

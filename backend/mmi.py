@@ -548,7 +548,12 @@ def show_goals(p: Page, d: list) -> None:
         if g["have"] is None:
             p.say("What you have could not be worked out, because a price is missing.", NEW)
             continue
-        p.say(f"{STANDINGS[g['standing']]} You have {p.dollars(g['have'])} and add {p.dollars(g['monthly'])} a month.")
+        rises = f", rising by {g['rise']:g}% a year" if g["monthly"] and g["rise"] else ""
+        adds = f"add {p.dollars(g['monthly'])} a month{rises}"
+        p.say(f"{STANDINGS[g['standing']]} You have {p.dollars(g['have'])} and {adds}.")
+        for x in g["sums"]:
+            way, what = "goes out" if x["amount"] < 0 else "comes in", f" ({x['name']})" if x["name"] else ""
+            p.say(f"In {month(x['month'])}, {p.dollars(abs(x['amount']))} {way}{what}.")
         if r := g["result"]:
             got = f"Of all the starts since 1926, {percent(r['reached'], 0)} got there."
             p.say(f"{got} A poor result is {p.dollars(r['poor'])}, a middle one {p.dollars(r['middle'])}.")

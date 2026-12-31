@@ -11,7 +11,7 @@ from fastapi import FastAPI, HTTPException, Path, Query, Request
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, Field, TypeAdapter, ValidationError, field_validator, model_validator
 
 import icon
 import installed
@@ -477,6 +477,14 @@ class Mix(BaseModel):
     mix: dict[str, Annotated[float, Field(ge=0, le=100, allow_inf_nan=False)]]
 
 
+class Sum(BaseModel):
+    """One amount in one month: more than zero comes in, less than zero is taken out."""
+
+    month: str = Field(pattern=r"^\d{4}-(0[1-9]|1[0-2])$")
+    amount: float = Field(allow_inf_nan=False)
+    name: str = Field("", max_length=40)
+
+
 class Goal(BaseModel):
     name: str = Field(max_length=60)
     amount: float = Field(allow_inf_nan=False)
@@ -488,6 +496,8 @@ class Goal(BaseModel):
     saved: float = Field(0, allow_inf_nan=False)
     fee: float = Field(0, allow_inf_nan=False)
     tax: float = Field(0, allow_inf_nan=False)
+    rise: float = Field(0, allow_inf_nan=False)
+    sums: list[Sum] = Field([], max_length=40)
 
 
 class Asking(BaseModel):
@@ -898,9 +908,14 @@ def will_it_last(
     fee: Annotated[float, Query(allow_inf_nan=False)] = 0,
     tax: Annotated[float, Query(allow_inf_nan=False)] = 0,
     bonds: Annotated[float, Query(allow_inf_nan=False)] = 0,
+    sums: Annotated[str, Query(max_length=8_000)] = "[]",
 ):
-    """How long money would have lasted in the past. Nothing is saved."""
-    return lasting.view(counts, saved, spend, years, stocks, fee, tax, bonds)
+    """How long money would have lasted in the past. Nothing is saved. `sums` is a list as a goal has it."""
+    try:
+        single = [x.model_dump() for x in TypeAdapter(list[Sum]).validate_json(sums)]
+    except ValidationError as wrong:
+        raise portfolio.BadTrade("Each one-time sum needs an amount and a month.") from wrong
+    return lasting.view(counts, saved, spend, years, stocks, fee, tax, bonds, single)
 
 
 @app.get("/api/portfolio/year")

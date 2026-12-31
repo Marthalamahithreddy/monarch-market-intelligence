@@ -1,22 +1,31 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
-import { type Goals, type Lasting as Data, useApi } from "../lib/api";
+import { type Goals, type Lasting as Data, type OneSum, useApi } from "../lib/api";
 import { monthName, number, percent, span } from "../lib/format";
 import { Failed, Loading } from "./Bits";
 import { divided, FEW, parts, starts, whole } from "./GoalCheck";
 import { Help } from "./Help";
 import { LineChart, type Series } from "./LineChart";
 import { dollars } from "./Owned";
+import { added, Sums, sumWords } from "./Sums";
 
 const KEY = "mmi-lasting"; // kept in this browser only
 const YEARS = 40;
-type Typed = { counts: string; saved: string; stocks: string; spend: string; years: string; bonds?: string; fee?: string; tax?: string };
+type Typed = { counts: string; saved: string; stocks: string; spend: string; years: string; bonds?: string; fee?: string; tax?: string; sums?: string };
 
 function last(): Typed | null {
   try {
     return JSON.parse(localStorage.getItem(KEY) ?? "null");
   } catch {
     return null;
+  }
+}
+
+function planned(typed: Typed | null): OneSum[] {
+  try {
+    return JSON.parse(typed?.sums ?? "[]");
+  } catch {
+    return [];
   }
 }
 
@@ -40,8 +49,12 @@ function Outcome({ data }: { data: Data }) {
     ["Left after a poor start", data.poor],
     ["Left after a middle one", data.middle],
     ["Left after a good one", data.good],
-    ["To take out in all", data.taken * 12 * years],
+    ["To take out in all", data.taken * 12 * years + added(data.sums, true) / (1 - data.tax / 100)],
   ];
+  const income = added(data.sums, false);
+  if (income) facts.push(["One-time sums coming in", income]);
+  const large = data.sums.some((s) => s.amount < 0);
+  const ended = large ? "there was not enough" : "the money was gone";
   const gone = (months: number) => (months ? `after ${span(months)}` : "in the first month");
   return (
     <>
@@ -50,15 +63,17 @@ function Outcome({ data }: { data: Data }) {
           {data.lasted ? `It lasted ${span(12 * years)} from ${starts(reached)}.` : `It never lasted ${span(12 * years)}.`}
         </strong>{" "}
         {data.worst.months < 12 * years
-          ? `The hardest start was ${monthName(data.worst.start)}: the money was gone ${gone(data.worst.months)}.`
+          ? `The hardest start was ${monthName(data.worst.start)}: ${ended} ${gone(data.worst.months)}.`
           : `It even lasted from the hardest start, ${monthName(data.worst.start)}.`}
-        {data.poor_months != null && data.poor_months !== data.worst.months && ` From 1 start in 10, it was gone ${gone(data.poor_months)} or sooner.`}
+        {data.poor_months != null && data.poor_months !== data.worst.months && ` From 1 start in 10, ${large ? ended : "it was gone"} ${gone(data.poor_months)} or sooner.`}
       </p>
       <p className="prose">
         MMI took {whole(data.now)}, with {divided(data)}, and {dollars(data.taken)} a month out of it, through the{" "}
         {years === 1 ? "year" : `${years} years`} after each of {number(data.starts, 0)} months since {monthName(data.first)}. That is{" "}
         {percent(data.rate, 1)} of the money in the first year.
         {data.tax > 0 && ` ${dollars(data.spending)} of it is yours after ${data.tax}% tax.`}
+        {sumWords(data.sums)}
+        {data.tax > 0 && large && " The tax on what goes out once comes on top of it."}
         {data.fee > 0 && ` Fund fees took another ${data.fee}% a year.`}
       </p>
       <dl className="facts year-facts">
@@ -76,9 +91,11 @@ function Outcome({ data }: { data: Data }) {
             To last {span(12 * years)} from {safe}% of the starts, one of these would have done it:
           </p>
           <ul className="marks">
-            <li>
-              Take out <strong>{whole(data.spend)}</strong> a month{data.tax > 0 && ", after tax"}.
-            </li>
+            {data.spend > 0 && (
+              <li>
+                Take out <strong>{whole(data.spend)}</strong> a month{data.tax > 0 && ", after tax"}.
+              </li>
+            )}
             <li>
               Begin with <strong>{whole(data.have)}</strong>.
             </li>
@@ -89,7 +106,11 @@ function Outcome({ data }: { data: Data }) {
           Up to <strong>{whole(data.spend)}</strong> a month{data.tax > 0 && ", after tax,"} would have lasted from {safe}% of the starts.
         </p>
       )}
-      <p className="prose">From every start there was, {whole(data.always)} a month lasted.</p>
+      <p className="prose">
+        {data.always > 0
+          ? `From every start there was, ${whole(data.always)} a month lasted.`
+          : "From some starts there was not even enough for the one-time sums."}
+      </p>
       {data.separate < FEW && (
         <p className="notice">
           The past holds only {data.separate} separate {data.separate === 1 ? "stretch" : "stretches"} this long. Take this as a rough guide.
@@ -130,7 +151,7 @@ export function Lasting({ sources }: { sources: Goals["sources"] }) {
         onSubmit={(e) => {
           e.preventDefault();
           const f = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>;
-          const next: Typed = { counts: f.counts, saved: f.saved || "0", stocks: f.stocks, spend: f.spend, years: f.years, bonds: f.bonds || "0", fee: f.fee || "0", tax: f.tax || "0" };
+          const next: Typed = { counts: f.counts, saved: f.saved || "0", stocks: f.stocks, spend: f.spend, years: f.years, bonds: f.bonds || "0", fee: f.fee || "0", tax: f.tax || "0", sums: f.sums };
           setTyped(next);
           try {
             localStorage.setItem(KEY, JSON.stringify(next));
@@ -181,6 +202,7 @@ export function Lasting({ sources }: { sources: Goals["sources"] }) {
           Tax on what you take out, %
           <input name="tax" type="number" min="0" max="60" step="any" placeholder="0" defaultValue={Number(known?.tax) || undefined} />
         </label>
+        <Sums of={planned(known)} />
         <button className="primary">See if it lasts</button>
       </form>
       {path && !data && !error && <Loading>Living through the past.</Loading>}

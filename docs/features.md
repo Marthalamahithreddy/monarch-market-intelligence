@@ -120,11 +120,11 @@ The Portfolio page.
 
 **After inflation.** One switch on Portfolio and Your year takes rising prices off your gains, so you see how much more you can really buy.
 
-**Goals.** Type what you are saving for, by when, and what you add each month. MMI starts that plan in every month since July 1926 and lives through the market and the rising prices that followed. It shows a poor, a middle and a good result, and the worst one. Divide the money between stocks, bonds and cash as you really do. Fund fees and tax count if you type them in. If the plan falls short, it shows what adding more, waiting longer or aiming for less would have changed. One line on the Overview then says whether you are ahead, on track or behind. It describes the past and promises nothing.
+**Goals.** Type what you are saving for, by when, and what you add each month. MMI starts that plan in every month since July 1926 and lives through the market and the rising prices that followed. It shows a poor, a middle and a good result, and the worst one. What you add can rise each year, and one-time sums can come in or go out, such as an inheritance or a car. Divide the money between stocks, bonds and cash as you really do. Fund fees and tax count if you type them in. If the plan falls short, it shows what adding more, waiting longer or aiming for less would have changed. One line on the Overview then says whether you are ahead, on track or behind. It describes the past and promises nothing.
 
 ![An example goal, with how the same plan would have ended from poor, middle and good starts](mmi-goals.png)
 
-**Will your money last?** The other side of a goal: type what you want to live on each month and for how many years, with your part in stocks and bonds, and with fund fees and tax if you like. MMI takes that through the same century of real markets and prices, and shows how often the money lasted, when it ran out from the hardest start, and which amount lasted from 90% of the starts, or from all of them.
+**Will your money last?** The other side of a goal: type what you want to live on each month and for how many years, with your part in stocks and bonds, and with one-time sums, fund fees and tax if you like. MMI takes that through the same century of real markets and prices, and shows how often the money lasted, when it ran out from the hardest start, and which amount lasted from 90% of the starts, or from all of them.
 
 ![How long example savings would have lasted from poor, middle and good starts](mmi-lasting.png)
 

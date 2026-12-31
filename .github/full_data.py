@@ -57,10 +57,11 @@ def rows() -> dict[str, list[dict]]:
         "goals": [
             {"id": 1, "name": long_name, "amount": 150000, "until": "2040-06", "monthly": 400, "stocks": 60,
              "counts": "all", "saved": 0, "noted": day(30), "began": day(200), "first": 12000.5, "fee": 0.1, "tax": 15,
-             "bonds": 40},
+             "bonds": 40, "rise": 2.5,
+             "sums": '[{"month": "2039-05", "amount": -9000, "name": "A car"}]'},
             {"id": 2, "name": "A car", "amount": 20000, "until": "2030-01", "monthly": 0, "stocks": 0,
              "counts": "typed", "saved": 5000, "noted": day(10), "began": day(10), "first": 5000, "fee": 0, "tax": 0,
-             "bonds": 0},
+             "bonds": 0, "rise": 0, "sums": "[]"},
         ],
         "regular": [
             {"id": 1, "symbol": "SPY", "account": 2, "amount": 250, "every": "month", "since": "2024-01-10",

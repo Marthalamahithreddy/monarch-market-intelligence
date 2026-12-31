@@ -3,13 +3,13 @@ import { type Goal, type Goals as Data, request, useApi } from "../lib/api";
 import { day, monthName, number, span } from "../lib/format";
 import { Form } from "./Accounts";
 import { Failed, Loading } from "./Bits";
-import { divided, FEW, parts, Standing, whole } from "./GoalCheck";
+import { divided, FEW, parts, Standing, starts, whole } from "./GoalCheck";
 import { Help } from "./Help";
 import { Lasting } from "./Lasting";
 import { LineChart, type Series } from "./LineChart";
 import { dollars } from "./Owned";
+import { added, MONTHS, Sums, sumWords } from "./Sums";
 
-const MONTHS = Array.from({ length: 12 }, (_, i) => new Date(2000, i, 15).toLocaleDateString("en-US", { month: "long" }));
 const YEARS = 40;
 
 function Fields({ data, of }: { data: Data; of?: Goal }) {
@@ -44,7 +44,11 @@ function Fields({ data, of }: { data: Data; of?: Goal }) {
       </label>
       <label>
         You add each month, $
-        <input name="monthly" type="number" min="0" step="any" placeholder="0" defaultValue={of?.monthly || undefined} />
+        <input name="monthly" type="number" min="0" step="any" placeholder="0" defaultValue={(of && Math.round(of.monthly * 100) / 100) || undefined} />
+      </label>
+      <label>
+        It rises each year by, %
+        <input name="rise" type="number" min="0" max="20" step="any" placeholder="0" defaultValue={of?.rise || undefined} />
       </label>
       <label>
         What counts towards it
@@ -80,6 +84,7 @@ function Fields({ data, of }: { data: Data; of?: Goal }) {
         Tax on the gain at the end, %
         <input name="tax" type="number" min="0" max="60" step="any" placeholder="0" defaultValue={of?.tax || undefined} />
       </label>
+      <Sums of={of?.sums} />
     </>
   );
 }
@@ -96,15 +101,18 @@ const body = (f: Record<string, string>) =>
     saved: Number(f.saved) || 0,
     fee: Number(f.fee) || 0,
     tax: Number(f.tax) || 0,
+    rise: Number(f.rise) || 0,
+    sums: JSON.parse(f.sums),
   });
 
 function Ways({ goal, safe }: { goal: Goal; safe: number }) {
   const r = goal.result!;
+  const rising = goal.rise > 0 ? `, rising by ${goal.rise}% a year,` : "";
   if (r.reached >= safe) {
     return (
       <p className="prose">
         {r.monthly < goal.monthly
-          ? `${r.monthly ? `Adding ${dollars(r.monthly)} a month` : "Adding nothing more"} would have been enough from ${safe}% of the starts.`
+          ? `${r.monthly ? `Adding ${dollars(r.monthly)} a month${rising}` : "Adding nothing more"} would have been enough from ${safe}% of the starts.`
           : `That is at least ${safe}% of the starts.`}
       </p>
     );
@@ -114,7 +122,7 @@ function Ways({ goal, safe }: { goal: Goal; safe: number }) {
       <p className="prose">To get there from {safe}% of the starts, one of these would have done it:</p>
       <ul className="marks">
         <li>
-          Add <strong>{dollars(r.monthly)}</strong> a month{goal.monthly > 0 && ` instead of ${dollars(goal.monthly)}`}.
+          Add <strong>{dollars(r.monthly)}</strong> a month{goal.monthly > 0 ? rising : rising.slice(0, -1)}{goal.monthly > 0 && ` instead of ${dollars(goal.monthly)}`}.
         </li>
         <li>
           {r.later ? (
@@ -125,9 +133,11 @@ function Ways({ goal, safe }: { goal: Goal; safe: number }) {
             `Waiting alone does not do it within ${YEARS} years.`
           )}
         </li>
-        <li>
-          Aim for <strong>{whole(r.count_on)}</strong>.
-        </li>
+        {r.count_on >= 1 && (
+          <li>
+            Aim for <strong>{whole(r.count_on)}</strong>.
+          </li>
+        )}
       </ul>
     </>
   );
@@ -151,6 +161,8 @@ function Outcome({ goal, data }: { goal: Goal; data: Data }) {
     ["Good: 1 in 10 did better", r.good],
     ["You put in", r.put_in],
   ];
+  const out = added(goal.sums, true);
+  if (out) facts.push(["One-time sums taken out", out]);
   return (
     <>
       <p className="prose">
@@ -158,8 +170,11 @@ function Outcome({ goal, data }: { goal: Goal; data: Data }) {
       </p>
       <p className="prose">
         MMI took what you have, {whole(goal.have!)}
-        {goal.monthly > 0 && `, and ${dollars(goal.monthly)} a month`}, with {divided(goal)}, through the {goal.months === 1 ? "month" : goal.months === 12 ? "year" : span(goal.months)} after each of{" "}
+        {goal.monthly > 0 && `, and ${dollars(goal.monthly)} a month`}
+        {goal.monthly > 0 && goal.rise > 0 && `, rising by ${goal.rise}% each ${MONTHS[Number(goal.began!.slice(5, 7)) - 1]}`}, with {divided(goal)}, through the {goal.months === 1 ? "month" : goal.months === 12 ? "year" : span(goal.months)} after each of{" "}
         {number(r.starts, 0)} months since {monthName(data.first)}.
+        {sumWords(goal.sums)}
+        {r.short > 0 && ` From ${starts(r.short)}, there was not enough for that when it was due, so those do not count as getting there.`}
         {goal.fee > 0 && ` Fund fees took ${goal.fee}% a year.`}
         {goal.tax > 0 && ` At the end, ${goal.tax}% of the gain went to tax.`}
         {Math.round(goal.amount) > Math.round(goal.set) &&
@@ -280,7 +295,7 @@ export function Goals() {
           </Form>
           <p className="fine">
             Bonds earn what ten-year US government bonds did, and what is neither stocks nor bonds what short US Treasury bills paid. Gold and
-            crypto count as stocks. All results are in today's money, while the dollars you add each month stay the same. Fund fees
+            crypto count as stocks. All results are in today's money, and so are one-time sums. The dollars you add each month stay the same, unless you let them rise. Fund fees
             and tax count only if you type them in. The figures run from {monthName(data.first)} to {monthName(data.last)}, for the US, which did better than most
             countries.
           </p>

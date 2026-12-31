@@ -37,7 +37,8 @@ function Expected({ goal }: { goal: CheckedGoal }) {
         (same
           ? `You have ${whole(have!)}, about what your plan expected ${when}. `
           : `You have ${whole(have!)}, which is ${whole(Math.abs(off))} ${off > 0 ? "more" : "less"} than your plan expected ${when}. `)}
-      {old && `${expected == null ? `You typed in what you have on ${day(goal.noted)}` : "That figure is old"}, so update it for a fair check. `}
+      {goal.missed && "The month of a one-time sum has come since you typed in what you have, so update it for a fair check. "}
+      {old && !goal.missed && `${expected == null ? `You typed in what you have on ${day(goal.noted)}` : "That figure is old"}, so update it for a fair check. `}
     </>
   );
 }
@@ -54,7 +55,7 @@ export function Standing({ goal, short }: { goal: CheckedGoal; short?: boolean }
         : r && (
             <>
               From here, {starts(r.reached)} got there. <Expected goal={goal} />
-              {!short && goal.standing === "behind" && `Adding ${dollars(r.monthly)} a month${goal.monthly > 0 ? ` instead of ${dollars(goal.monthly)}` : ""} would make it 80%.`}
+              {!short && goal.standing === "behind" && `Adding ${dollars(r.monthly)} a month${goal.monthly > 0 ? ` instead of ${dollars(goal.monthly)}` : ""}${goal.rise > 0 ? `, rising by ${goal.rise}% a year,` : ""} would make it 80%.`}
             </>
           )}
     </>

@@ -441,6 +441,8 @@ export type NewMoney = {
   exact: number | null;
   left_out: number;
 };
+/** In one month, as in 2029-06. More than zero comes in, less than zero goes out. In today's money. */
+export type OneSum = { month: string; amount: number; name: string };
 export type Goal = {
   id: number;
   name: string;
@@ -449,7 +451,13 @@ export type Goal = {
   set: number;
   /** A month, as in 2032-06 */
   until: string;
+  /** What is added each month by now. It rises by `rise` percent a year, counted from the day the plan began */
   monthly: number;
+  rise: number;
+  /** Those still ahead */
+  sums: OneSum[];
+  /** The month of a one-time sum has come since what there is was typed in */
+  missed: boolean;
   /** Percent. What is neither counts as cash */
   stocks: number;
   bonds: number;
@@ -473,6 +481,8 @@ export type Goal = {
   result: {
     /** Percent of past starts from which the plan got there */
     reached: number;
+    /** Percent of past starts from which there was not enough for a one-time sum */
+    short: number;
     worst: number;
     poor: number;
     middle: number;
@@ -511,6 +521,8 @@ export type Lasting = {
   years: number;
   stocks: number;
   bonds: number;
+  /** Those still ahead */
+  sums: OneSum[];
   /** Percent of past starts that `spend` and `have` are for */
   safe: number;
   first: string;
