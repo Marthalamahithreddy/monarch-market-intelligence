@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- **Your own company page:** press **Arrange this page** to move the sections of a company's page up or down, or to put away those you never read. What you put away waits in a closed list at the end of the page. The order is the same for every company, is part of your backups, and goes back to the usual one with one press.
+- **Fixed: profits shown as losses at PPL.** Its report marks what its three regions earned as a loss, although the page itself prints a profit. MMI now goes by the page.
+- **Fixed: a part of the business without its profit.** At Harley-Davidson, MMI left out the lending business, which earned more than the whole company. At UPS and AT&T, the third part was missing too. The parts now add up to the profit in the report.
+- **Fixed: some short-term loans were not counted.** Domo has $3.8 million due within a year instead of nothing, and Datavault's short-term notes now show.
+- **Fixed: older years that a later report had changed.** The look back over ten annual reports now takes each year from its own report, as it says. PPL had $3.24 billion due at the end of 2020, before it sold a business, and not $2.74 billion.
+- **Clearer names:** a part of a business no longer carries the word revenue, as in Domestic revenue at Best Buy, or the number of a footnote.
+- **The first look after you update takes longer:** MMI reads each company's newest annual report once more.
+
 ## v2.6.0
 
 This version looks further back: what was due within a year in the last ten annual reports and whether the cash covered it, three years of sales and profit for each part of a business, and which old reports had a phrase. It also corrects the debt due soon at a number of companies. If you have v2.0.0 or newer, press **Update** in MMI. If you have v1.9 or older, download MMI.zip once more and start the new copy. It finds your trades and notes by itself.

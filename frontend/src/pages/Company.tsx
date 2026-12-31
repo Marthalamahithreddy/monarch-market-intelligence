@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useAlertWords } from "../components/AlertMark";
+import { Arranged, ArrangeButton } from "../components/Arrange";
 import { Change, Failed, PriceAge } from "../components/Bits";
 import { CopyMoved } from "../components/CopyMoved";
 import { type Bars, LineChart, type Series } from "../components/LineChart";
@@ -14,7 +15,7 @@ import { Drivers } from "../components/Drivers";
 import { Holders } from "../components/Holders";
 import { InsiderBuying } from "../components/InsiderBuying";
 import { NoCompany } from "../components/NoCompany";
-import { Numbers } from "../components/Numbers";
+import { useNumbers, whileRead } from "../components/Numbers";
 import { WarningSigns } from "../components/WarningSigns";
 import { Dip, Rank, UsualMove, UsualPrice } from "../components/Normal";
 import { Outlook } from "../components/Outlook";
@@ -23,6 +24,7 @@ import { WhatItDoes } from "../components/WhatItDoes";
 import { Reason } from "../components/Reason";
 import { Ghost, GhostRows, Waiting } from "../components/Skeleton";
 import { type Financials, type Insiders, type Intraday, type Normal, type Price, type Profile, useApi } from "../lib/api";
+import { type Section, useOrder, useOrderReady } from "../lib/arrange";
 import { remember } from "../lib/recent";
 import { useTheme } from "../theme/theme";
 import { called, isShare, isThing } from "../lib/assets";
@@ -259,6 +261,27 @@ function DebtFact({ of }: { of: ReturnType<typeof useApi<Financials>> }) {
   );
 }
 
+function Headlines({ news }: { news: Profile["news"] }) {
+  return (
+    <section>
+      <h2 data-part="Headlines">Headlines</h2>
+      <ul className="plain">
+        {news.map((n) => (
+          <li key={n.url}>
+            <a href={n.url} target="_blank" rel="noreferrer">
+              {n.title}
+            </a>{" "}
+            <span className="fine">
+              {n.publisher}
+              {n.published && `, ${day(n.published)}`}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 export function Company() {
   const symbol = (useParams().symbol ?? "").toUpperCase();
   const { data, error, reload } = useApi<Profile>(`/company/${encodeURIComponent(symbol)}`);
@@ -277,13 +300,16 @@ export function Company() {
   const reports = !!data && !data.fund && !thing;
   const insiders = useApi<Insiders>(reports ? `/company/${symbol}/insiders${longer ? "?longer=true" : ""}` : null);
   const financials = useApi<Financials>(reports ? `/company/${symbol}/financials` : null);
+  const numbers = useNumbers({ symbol, currency: data?.currency ?? null, of: financials });
+  const ready = useOrderReady();
+  const { order } = useOrder();
   useEffect(() => {
     document.title = `${name ?? symbol} | MMI`;
     if (data) remember({ symbol, name: data.name });
   }, [data, symbol]);
   if (error?.startsWith("No company found")) return <NoCompany symbol={symbol} />;
   if (error) return <Failed message={error} retry={reload} />;
-  if (!data) {
+  if (!data || !ready) {
     return (
       <Waiting heading={symbol} note="Loading the company and its price.">
         <PricesWaiting />
@@ -293,6 +319,23 @@ export function Company() {
   }
   /** Alerts and practice trades work with prices in US dollars, whatever money the company reports in. */
   const inDollars = (data.price_currency ?? data.currency) === "USD";
+  const nothing = { financials: null, debt: null, sales: null, valuation: null, quarter: null, words: null, filings: null };
+  const sections: Record<Section, ReactNode> = {
+    price: <Prices symbol={symbol} range={range} onRange={(range) => setPicked({ symbol, range })} buys={insiders.data?.buys} normal={normal} />,
+    signs: reports && <WarningSigns symbol={symbol} />,
+    outlook: !thing && <Outlook key={symbol} symbol={symbol} />,
+    market: <AgainstMarket symbol={symbol} />,
+    ...(reports ? whileRead(numbers, order) : nothing),
+    tryit: <TryIt key={symbol} symbol={symbol} fund={!!data.fund || thing} currency={data.currency} />,
+    drivers: <Drivers symbol={symbol} />,
+    results: !thing && <AfterEarnings symbol={symbol} />,
+    dividends: !thing && <Dividends symbol={symbol} profile={data} />,
+    insiders: reports && <InsiderBuying {...insiders} longer={longer} onLonger={() => setLongerFor(longer ? null : symbol)} />,
+    holders: reports && <Holders symbol={symbol} />,
+    reason: <Reason symbol={symbol} heading={<h2 data-part="Your reason">Your reason to own it <Help id="your-reason" /></h2>} />,
+    headlines: data.news.length > 0 && <Headlines news={data.news} />,
+    about: data.about && <WhatItDoes about={data.about} profile={data} />,
+  };
   return (
     <>
       <header className="page-head company-head">
@@ -343,39 +386,10 @@ export function Company() {
         {reports && <Link to={`/compare?tickers=${symbol}`}>Compare with others</Link>}
         <Link to={`/practice/test?symbol=${symbol}`}>Test a strategy on it</Link>
         {inDollars && <Link to={`/practice?symbol=${symbol}`}>Practice buying it</Link>}
+        <ArrangeButton />
       </p>
       <SectionBar />
-      <Prices symbol={symbol} range={range} onRange={(range) => setPicked({ symbol, range })} buys={insiders.data?.buys} normal={normal} />
-      {reports && <WarningSigns symbol={symbol} />}
-      {!thing && <Outlook key={symbol} symbol={symbol} />}
-      <AgainstMarket symbol={symbol} />
-      {reports && <Numbers symbol={symbol} currency={data.currency} of={financials} />}
-      <TryIt key={`try-${symbol}`} symbol={symbol} fund={!!data.fund || thing} currency={data.currency} />
-      <Drivers symbol={symbol} />
-      {!thing && <AfterEarnings symbol={symbol} />}
-      {!thing && <Dividends symbol={symbol} profile={data} />}
-      {reports && <InsiderBuying {...insiders} longer={longer} onLonger={() => setLongerFor(longer ? null : symbol)} />}
-      {reports && <Holders symbol={symbol} />}
-      <Reason symbol={symbol} heading={<h2 data-part="Your reason">Your reason to own it <Help id="your-reason" /></h2>} />
-      {data.news.length > 0 && (
-        <section>
-          <h2 data-part="Headlines">Headlines</h2>
-          <ul className="plain">
-            {data.news.map((n) => (
-              <li key={n.url}>
-                <a href={n.url} target="_blank" rel="noreferrer">
-                  {n.title}
-                </a>{" "}
-                <span className="fine">
-                  {n.publisher}
-                  {n.published && `, ${day(n.published)}`}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-      {data.about && <WhatItDoes about={data.about} profile={data} />}
+      <Arranged sections={sections} />
     </>
   );
 }

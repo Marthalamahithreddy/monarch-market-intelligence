@@ -24,6 +24,7 @@ SHORT = (*ALL_SHORT, "CommercialPaper", "ShortTermBankLoansAndNotesPayable")
 # Charter's, and Delta has its fuel card under the second. IDEXX has a line of credit.
 CREDIT = ("LinesOfCreditCurrent",)
 ON_TOP = ("OtherShortTermBorrowings", "ShortTermNonBankLoansAndNotesPayable", *CREDIT)
+LOANS = ("ShortTermBorrowings", "ShortTermBankLoansAndNotesPayable", "ShortTermNonBankLoansAndNotesPayable")
 # Loans against what customers owe. The name does not say when they are due: soon at Evergy, in two years at Olin.
 UNSURE = ("TransfersAccountedForAsSecuredBorrowingsAssociatedLiabilitiesCarryingAmount",)
 OFTEN = 5  # days. CREDIT also stands for the size of a credit line. A real balance is in every report
@@ -130,6 +131,28 @@ def _balances(facts, cik: int = 0) -> dict[date, dict[str, object]]:
     return {end: day for end, day in found.items() if day}
 
 
+def _as_first_told(facts, days: dict, cik: int) -> dict[date, dict[str, object]]:
+    """Each day as its own annual report gave it, line by line. Later reports leave out what was sold since.
+
+    A line that the first report lacks, or has as zero, comes from a later one. If the two are a hundred times apart,
+    the first had the wrong unit, as at Vertex. Howmet later gave its debt that was due the same amount under two names,
+    so the two do not add up.
+    """
+    first: dict[date, tuple] = {}
+    for f in facts:
+        if f.concept.rpartition(":")[2] == "Assets" and f.period_end and (f.form_type or "").startswith("10-K"):
+            first[f.period_end] = min(first.get(f.period_end, (date.max, "")), (f.filing_date, f.accession or ""))
+    own = _balances([f for f in facts if f.period_end in first and f.accession == first[f.period_end][1]], cik)
+
+    def holds(tag: str, d: date) -> bool:
+        a, b = abs(own[d][tag].numeric_value), abs(days[d][tag].numeric_value) if tag in days[d] else 0.0
+        if tag in LONG_DUE and b and b == _first(days[d], ALL_SHORT):
+            return False
+        return not b or bool(a) and max(a, b) < 100 * min(a, b)
+
+    return {d: day | {t: f for t, f in own.get(d, {}).items() if holds(t, d)} for d, day in days.items()}
+
+
 def _first(day: dict, tags: tuple[str, ...]) -> float | None:
     return next((float(day[t].numeric_value) for t in tags if t in day), None)
 
@@ -145,9 +168,22 @@ def _loans(day: dict) -> float | None:
     return (some or 0.0) + sum(v for v in on_top if v and not (some and abs(v - some) <= SAME * some))
 
 
+def _all_due(day: dict) -> float | None:
+    """The company's own figure for all that is due, unless its short-term loans alone are more.
+
+    Domo has a zero there and a loan of $3.8 million beside it. Commercial paper is not used to correct it, because NXP
+    gives the size of its programme under that name.
+    """
+    due, long_due = _first(day, ALL_DUE), _first(day, LONG_DUE) or 0.0
+    loans = max((_first(day, (tag,)) or 0.0 for tag in LOANS), default=0.0)
+    if due is None or loans <= due * (1 + SAME):
+        return due
+    return loans + long_due if abs(due - long_due) <= SAME * due else loans
+
+
 def _short_term(day: dict, long_due: float | None) -> float | None:
     """Loans for less than a year, which the table by year leaves out."""
-    short, due = _loans(day), _first(day, ALL_DUE)
+    short, due = _loans(day), _all_due(day)
     if None not in (due, long_due):
         return max(0.0, due - long_due)
     if short is not None and long_due and abs(short - long_due) <= SAME * long_due:
@@ -156,11 +192,15 @@ def _short_term(day: dict, long_due: float | None) -> float | None:
 
 
 def _within_a_year(day: dict) -> float | None:
-    long_due, due = _first(day, LONG_DUE), _first(day, ALL_DUE)
+    long_due, due = _first(day, LONG_DUE), _all_due(day)
     if due is not None:
         return max(due, long_due or 0.0)
     short = _short_term(day, long_due)
-    return None if short is None and long_due is None else (short or 0.0) + (long_due or 0.0)
+    if short is None and long_due is None:
+        return None
+    both = (short or 0.0) + (long_due or 0.0)
+    # Beside a figure for all short-term loans, a larger one for others can only be the sum of all, as at the TVA.
+    return max(both, _first(day, ON_TOP[:1]) or 0.0) if _first(day, ALL_SHORT) else both
 
 
 def _tells_all(quarter: dict, annual: dict, first_year: float | None) -> bool:
@@ -382,15 +422,21 @@ def _newest(days: dict) -> date | None:
 def debt_due(facts, cik: int, year_end: date, spare: float | None, sic: str | int | None = None) -> dict | None:
     """What is due within a year next to the cash, and all of it by year. `spare` is the last year's free cash flow."""
     days = _balances(facts, cik)
-    return _told(days, cik, year_end, spare, sic) or _convertible(days, cik, spare, sic)
+    if found := _told(days, cik, year_end, spare, sic):
+        return found | {"over_years": over_years(_as_first_told(facts, days, cik), cik, year_end, found["lender"])}
+    return _convertible(days, cik, spare, sic)
 
 
 def _convertible(days: dict, cik: int, spare: float | None, sic: str | int | None) -> dict | None:
-    """Convertible notes and a line of credit that are due within a year, at a company that names no other debt."""
+    """Convertible notes and loans that are due within a year, at a company that names no other long-term debt."""
     end = _newest(days)
     day = days.get(end, {})
     notes, lender = _first(day, CONVERTIBLE_DUE), _lends(sic, day)
     credit = _first(day, CREDIT) if _first(day, CREDIT_LATER) else None
+    # Datavault has short-term notes beside its convertible ones. Elsewhere such loans alone are not all that is due.
+    known = any(tag in day for tag in (*CONVERTIBLE_DUE, *CONVERTIBLE_LATER)) and not _first(day, LONG_LATER)
+    if known and not credit and any(tag in day for tag in OWED_SOON):
+        credit = _loans(day)
     due = (notes or 0.0) + (credit or 0.0)
     if not due:
         return None
@@ -479,5 +525,4 @@ def _told(days: dict, cik: int, year_end: date, spare: float | None, sic: str | 
         "lender": lender,
         "currency": _money(annual),
         "notes": False,
-        "over_years": over_years(days, cik, year_end, lender),
     }

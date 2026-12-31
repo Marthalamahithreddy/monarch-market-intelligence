@@ -3302,6 +3302,79 @@ dl.holds > div:first-child {
   gap: var(--s3);
   min-height: 2.5rem;
 }
+/* The order of a company's page, and what is put away at its end */
+.arrange {
+  outline: none;
+}
+/* The page behind it stays in view, so that each move can be seen. */
+.filter-panel:has(.arrange) {
+  max-height: min(36rem, calc(100dvh - 4rem));
+  overflow-y: auto;
+}
+.arrange > p:first-child {
+  margin-top: 0;
+}
+.arrange :is(ol, ul) {
+  margin: var(--s3) 0;
+  padding: 0;
+  list-style: none;
+}
+.arrange li {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+  min-height: 2.5rem;
+  border-bottom: var(--line);
+}
+.arrange li:last-child {
+  border-bottom: 0;
+}
+.arrange li > span {
+  flex: 1;
+  min-width: 0;
+}
+.arrange li > button:not(.link) {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  min-width: 0;
+  min-height: 2rem;
+  padding: 0;
+  border-color: transparent;
+  background: none;
+  color: var(--muted);
+}
+.arrange li > button:not(.link):hover {
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+.arrange li > button[aria-disabled="true"] {
+  opacity: 0.3;
+  pointer-events: none;
+}
+.arrange svg {
+  width: 1.25rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.arrange li > .link {
+  margin-left: var(--s2);
+  font-size: var(--t2);
+}
+.put-away > details {
+  margin-top: 0;
+  border-bottom: var(--line);
+}
+.put-away > details > summary {
+  width: auto;
+}
+.was-away:not(:empty) + .fine {
+  display: none;
+}
+
 /* A bell beside a stock with a price alert */
 .alert-mark {
   display: inline-grid;
@@ -4592,6 +4665,17 @@ a.sure:hover {
     overflow-y: auto;
     padding-bottom: calc(var(--s4) + env(safe-area-inset-bottom));
     border-radius: var(--r4) var(--r4) 0 0;
+  }
+  .filter-panel:has(.arrange) {
+    max-height: 70dvh;
+  }
+  .arrange li,
+  .arrange li > button {
+    min-height: var(--control);
+  }
+  .arrange li > button:not(.link) {
+    width: 2.5rem;
+    min-height: var(--control);
   }
   .filter-panel::backdrop {
     background: rgb(0 0 0 / 0.45);

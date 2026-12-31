@@ -558,6 +558,26 @@ export const CHAPTERS: Chapter[] = [
         words: ["journal", "notes", "thesis", "conditions"],
         covers: ["Your reason"],
       },
+      {
+        id: "arrange-page",
+        title: "Arrange this page",
+        short: "Put the sections of a company's page in the order you like, and put away those you never read.",
+        why: "The page has up to 20 sections. If you always look at the debt first, it should be near the top.",
+        how: [
+          "Press Arrange this page, above the price chart. The arrows move a section up, down or to the top. The page follows at once.",
+          "Put away takes a section off the page. It waits in a closed list at the end, under Put away. Press it there to read it, or bring it back.",
+          "Back to the usual order undoes everything. You can still take that back until you close the panel.",
+        ],
+        read: [
+          "The order is the same for every company. A fund or a coin has fewer sections, so some may be missing there.",
+          "The debt beside the price still leads to the Debt section when that is put away.",
+          "MMI does not load a section that is put away until you open it.",
+          "The order is part of your backups.",
+        ],
+        words: ["arrange", "order", "move", "hide a section", "sections", "customise", "customize", "layout"],
+        covers: ["Put away"],
+        open: { to: "/company/AAPL", label: "Open Apple" },
+      },
     ],
   },
   {

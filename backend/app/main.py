@@ -11,7 +11,7 @@ from fastapi import FastAPI, HTTPException, Path, Query, Request
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 import icon
 import installed
@@ -21,6 +21,7 @@ from . import (
     accounts,
     afterwards,
     alerts,
+    arrange,
     backup,
     blend,
     changes,
@@ -355,6 +356,24 @@ class ReportRules(BaseModel):
     own: bool
 
 
+Section = Annotated[str, Field(pattern=r"^[a-z]{2,20}$")]
+
+
+class PageOrder(BaseModel):
+    """The sections of a company's page in their order, with those that are put away. Empty for the usual page."""
+
+    sections: list[Section] = Field(max_length=40)
+    away: list[Section] = Field(max_length=40)
+
+    @model_validator(mode="after")
+    def each_once(self):
+        if len({*self.sections}) < len(self.sections) or len({*self.away}) < len(self.away):
+            raise ValueError("Each section can be named only once.")
+        if not {*self.away} <= {*self.sections}:
+            raise ValueError("A section that is put away needs a place in the order too.")
+        return self
+
+
 class Reminders(BaseModel):
     remind: bool
     reason: bool
@@ -650,6 +669,16 @@ def join_group(group: int, symbol: Ticker):
 @app.delete("/api/groups/{group}/{symbol}", status_code=204)
 def leave_group(group: int, symbol: Ticker):
     watchlist.leave(group, symbol.upper())
+
+
+@app.get("/api/page-order")
+def get_page_order():
+    return arrange.saved()
+
+
+@app.put("/api/page-order", status_code=204)
+def set_page_order(body: PageOrder):
+    arrange.save(body.sections, body.away)
 
 
 @app.get("/api/reminders")

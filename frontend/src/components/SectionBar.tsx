@@ -18,7 +18,9 @@ export function SectionBar() {
   useEffect(() => {
     const main = document.getElementById("main")!;
     const read = () => {
-      const found = [...main.querySelectorAll<HTMLElement>("[data-part]")].map((heading) => ({
+      // What is put away has no tab of its own, even while it is open.
+      const headings = [...main.querySelectorAll<HTMLElement>("[data-part]")].filter((h) => !h.closest(".was-away"));
+      const found = headings.map((heading) => ({
         label: heading.dataset.part!,
         top: heading.tagName !== "H3",
         heading,

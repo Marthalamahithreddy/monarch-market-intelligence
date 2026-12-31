@@ -164,6 +164,10 @@ def test_products_of_a_tiny_part_do_not_stand_for_all_products():
         ("Consolidated sales and other operating revenues#*", "co:NorthSlopeMember", "", "North Slope"),
         ("Net Aerospace Technologies sales", "co:AerospaceTechnologiesMember", "", "Aerospace Technologies"),
         ("Net product revenue", "us-gaap:ProductMember", "", "Net product revenue"),
+        ("Utility operating revenues", "co:UtilityMember", "", "Utility"),  # Entergy
+        ("EMEA 1", "us-gaap:EMEAMember", "", "EMEA"),  # DuPont's footnote
+        ("Tower 1", "co:Tower1Member", "", "Tower 1"),
+        ("2025", "co:Co_AmericasMember", "", "Americas"),  # Allegion
         (
             "SCS",
             "us-gaap:CorporateNonSegmentMember",
@@ -304,3 +308,32 @@ def test_options_and_the_cost_of_a_loan_do_not_explain_a_debt_year(beside):
     until, start = breakdown.date(2026, 12, 28), breakdown.date(2024, 12, 31)
     done = "In May 2025, we redeemed $500 million of our notes due December 1, 2026."
     assert loans.explain([beside, done], until, False, start) == [done]
+
+
+def test_products_keep_the_word_sales_and_parts_do_not():
+    lines = [("Gas revenues", {PRODUCT: "co:GasMember"}, 60, 50), ("Other", {PRODUCT: "co:RestMember"}, 40, 30)]
+    parts = [("Pipes revenues", {PART: "co:PipesMember"}, 60, 45), ("Shops", {PART: "co:ShopsMember"}, 40, 35)]
+    out = read(TOTAL, *lines, *parts)["splits"]
+    assert out["products"][0]["name"] == "Gas revenues" and out["parts"][0]["name"] == "Pipes"
+
+
+def test_the_split_without_sales_between_the_parts_goes_first():
+    # DaVita gives both: 65 and 47 with 12 taken off again, and 60 and 40.
+    between = {WITHIN: "us-gaap:IntersegmentEliminationMember"}
+    out = read(
+        TOTAL,
+        ("Clinics", {PART: "co:ClinicsMember"}, 60, 48),
+        ("Labs", {PART: "co:LabsMember"}, 40, 32),
+        ("Clinics with the rest", {PART: "co:ClinicsWithOthersMember"}, 65, 52),
+        ("Labs with the rest", {PART: "co:LabsWithOthersMember"}, 47, 38),
+        ("Between them", {PART: "co:ClinicsMember", **between}, -5, -4),
+        ("Between them", {PART: "co:LabsMember", **between}, -7, -6),
+    )
+    assert rows(out["splits"]["parts"]) == [("Clinics", 60, 48), ("Labs", 40, 32)]
+
+
+def test_the_words_above_a_column_say_more_than_the_mark():
+    row = {"heads": ["Cruise Support", "Cruise Support"]}
+    assert breakdown._head_with_more(row, "Cruise") == "Cruise Support"  # Carnival
+    for heads, name in ((["Europe Total Sales"], "Europe"), (["Cruise Support", "2025"], "Cruise"), ([], "Cruise")):
+        assert breakdown._head_with_more({"heads": heads}, name) is None

@@ -21,6 +21,7 @@ SALES = re.compile(
     r"^(?:Revenues|RevenuesNetOfInterestExpense|RevenuesExcludingInterestAndDividends|SalesRevenueNet"
     r"|RegulatedAndUnregulatedOperatingRevenue|RevenueFromContractWithCustomer(?:Ex|In)cludingAssessedTax)$"
 )
+NO_PART = "Other"
 APART = "RevenueNotFromContractWithCustomer"  # such as gains on currency hedges, which belong to no part at Google
 AXES = {
     "parts": "StatementBusinessSegmentsAxis",
@@ -34,6 +35,7 @@ CORRECTION = re.compile(r"Elimination|Reconciling")
 # Netflix marks its regions as "streaming" too, and Qualcomm marks its own as a risk. That does not change the amounts.
 ALSO = {*AXES.values(), WITHIN, "ConcentrationRiskByTypeAxis", "ConcentrationRiskByBenchmarkAxis"}
 MOST_ROWS = 24  # more than this cannot be tried in all combinations
+LEAST_APART = 0.05  # of all sales. A larger row that belongs to no part may hide one whose profit is missing.
 LEAST_INSIDE = 0.1  # of all sales. TKO splits only its head office, 2%, by product, which would look like the whole.
 FINEST = 10  # rows. A finer split is harder to read than the one above it.
 SAME_SALES = 0.03  # Chevron leaves out what it earns on trading with others, 2%
@@ -57,14 +59,17 @@ PLAIN = {
 ENDING = re.compile(
     r"\s+(?:segment (?:net )?sales|(?:reportable |operating |business )?segment|member|total)[s.]*$", re.I
 )
+# Entergy calls its part "Utility operating revenues" in the table with the sales. A product keeps such words.
+PART_SALES = re.compile(r"(?:\s+(?:net|operating|total|segment))*\s+(?:sales|revenues?)$", re.I)
 NOTE_MARK = re.compile(r"\s*(?:\(\w{1,2}\)|\[\w{1,2}\]|\*+|[¹²³⁴⁵⁶⁷⁸⁹†‡])+$")
 BEFORE_NAME = re.compile(r"^(?:(?:total )?(?:net )?(?:sales|revenues?)\s*[:\u2013\u2014-]\s*|total\s+)", re.I)
 SAYS_LITTLE = re.compile(
-    r"\b(?:total|eliminat\w*|reconcil\w*|adjust\w*|20\d\d|years?|ended)\b"
+    r"\b(?:total|eliminat\w*|reconcil\w*|adjust\w*|topic \d+|20\d\d|years?|ended)\b"
     r"|^(?:(?:consolidated|net|operating) )*(?:sales|revenues?)"
     r"(?: and (?:other )?(?:operating )?(?:sales|revenues?))?\W*$",
     re.I,
 )
+NOTE_NUMBER = re.compile(r"(?<=[A-Za-z]) \d$")  # "EMEA 1" at DuPont
 SOLD_BY = re.compile(r"^Net ([A-Z].*?) (?:sales|revenues?)$")  # "Net Aerospace Technologies sales" at Honeywell
 OFTEN = {"and", "of", "the", "other", "products", "product", "services", "sales", "revenue", "revenues"}
 SHORT = re.compile(r"^[A-Z]{3,5}$")
@@ -79,6 +84,13 @@ def _amount(fact) -> float | None:
         return None
     value *= 10.0 ** int(fact.get("scale") or 0)
     return -value if fact.get("sign") == "-" else value
+
+
+def _printed(fact) -> int:
+    """-1 for an amount that stands in the report in brackets or with a minus, whatever its mark says."""
+    cell = next(fact.iterancestors("td", "th"), None)
+    text = "".join((fact if cell is None else cell).itertext()).strip(" $\u00a0\n")
+    return -1 if text[:1] in ("(", "-", "\u2212", "\u2013") else 1
 
 
 def _combinations(rows: list[tuple[float, float]]) -> list[tuple[float, float, int]]:
@@ -114,7 +126,7 @@ def _year_before_that(split: list[dict], total: float | None, unit: float) -> bo
 
 def _rank(split: list[dict]) -> tuple:
     """The finest split that is still easy to read comes first, if possible without sales that are taken off again."""
-    corrections = sum(bool(CORRECTION.search(r["member"])) for r in split)
+    corrections = sum(map(_is_correction, split))
     return (len(split) > FINEST, corrections, len(split) if len(split) > FINEST else -len(split))
 
 
@@ -158,8 +170,16 @@ def _split(rows: list[dict], now: float, before: float, unit: float) -> list[dic
     return best
 
 
-def _splits(given: dict[str, list[dict]], apart: dict, now: float, before: float, unit: float) -> dict[str, list[dict]]:
-    others = [apart] if apart["now"] or apart["before"] else []
+def _of_one_part(apart: dict, parts: list[dict]) -> dict:
+    """What Harley-Davidson lends its customers for: sales without a contract, but all of one part, which it names."""
+    same = [r["member"] for r in parts if not r["also"] and (r["now"], r["before"]) == (apart["now"], apart["before"])]
+    return apart | {"member": same[0]} if len(same) == 1 else apart
+
+
+def _splits(
+    given: dict[str, list[dict]], apart: dict, of_part: dict, now: float, before: float, unit: float
+) -> dict[str, list[dict]]:
+    some = apart["now"] or apart["before"]
     # Google gives products only inside one of its parts, so the other parts complete the list.
     inside = [r | {"also": {}} for r in given["products"] if set(r["also"]) == {AXES["parts"]}]
     whole = [r for r in given["parts"] if set(r["also"]) <= {WITHIN}]
@@ -170,6 +190,7 @@ def _splits(given: dict[str, list[dict]], apart: dict, now: float, before: float
     }
     found = {}
     for kind, lists in tries.items():
+        others = [apart if kind == "regions" else of_part] if some else []
         for rows in lists:
             split = _split(rows, now, before, unit) or (others and _split(rows + others, now, before, unit))
             if split and rows is tries["products"][1]:
@@ -211,10 +232,11 @@ def _called(row: dict, words) -> str:
     """The name of a row as the company writes it: beside the amount in its table, or else somewhere in its text."""
     official = row["member"].rpartition(":")[2].removesuffix("Member")
     if row["concept"] == APART:
-        return next(map(_tidy, row["labels"]), "Other")
+        return next((x for x in map(_tidy, row["labels"]) if not SAYS_LITTLE.search(x)), "Other")
     if official.endswith(("Elimination", "Eliminations")) and official in PLAIN and (row["now"] or 0) > 0:
         return "Other and adjustments"  # Enbridge adds sales here that belong to none of its parts
-    labels = sorted(map(_tidy, row["labels"]), key=str.isupper)  # Rivian writes "AUTOMOTIVE" in one table only
+    given = row["labels"] if re.search(r"\d", official) else [NOTE_NUMBER.sub("", x) for x in row["labels"]]
+    labels = sorted(map(_tidy, given), key=str.isupper)  # Rivian writes "AUTOMOTIVE" in one table only
     if official.endswith("ReconcilingItems") and (row["now"] or 0) > 0:  # GE has its "Corporate & Other" there
         return next((x for x in labels if not SAYS_LITTLE.search(x)), PLAIN.get(official, "Other"))
     if official == "CorporateNonSegment" and (row["now"] or 0) < 0:  # what is taken off again at UnitedHealth
@@ -226,6 +248,8 @@ def _called(row: dict, words) -> str:
     if official in PLAIN:
         return PLAIN[official]
     name = ENDING.sub("", spoken(row["member"]))
+    if (longer := _head_with_more(row, name)) is not None:
+        return longer
     known = set(name.lower().split()) - OFTEN
     for label in labels:
         said = _letters(label)
@@ -242,6 +266,14 @@ def _called(row: dict, words) -> str:
         return _tidy(SMALL_WORDS.sub(lambda m: m[0].lower(), name))
     # A name is capitalised in some places and not in others.
     return _tidy(max(counted, key=lambda m: (sum(w[0].isupper() for w in m.split()), counted[m])))
+
+
+def _head_with_more(row: dict, name: str) -> str | None:
+    """Carnival marks its "Cruise Support" as "Cruise", which it is not. The words above the column are the name."""
+    heads = {_tidy(h) for h in row.get("heads", ())}
+    head = heads.pop() if len(heads) == 1 else ""
+    more = head[len(name) :].split() if head.lower().startswith(f"{name.lower()} ") else []
+    return head if len(more) == 1 and more[0].isalpha() and more[0].lower() not in OFTEN else None
 
 
 def _in_full(short: str, words) -> str:
@@ -271,7 +303,8 @@ def _country(row: dict, name: str) -> str | None:
 
 
 def _is_correction(row: dict) -> bool:
-    return bool(CORRECTION.search(row["member"])) or row["concept"] == APART or (row["now"] or 0) < 0
+    apart = row["concept"] == APART and row["member"] == NO_PART
+    return bool(CORRECTION.search(row["member"])) or apart or (row["now"] or 0) < 0
 
 
 def _label(fact) -> str:
@@ -321,6 +354,10 @@ def _names(split: list[dict], words) -> list[str]:
     Broadridge marks Europe as GB, so the code can be wrong too.
     """
     names = [_name(r, words) for r in split]
+    # Best Buy's products are followed by its other part, "International revenue".
+    of_parts = [r.get("kind") == "parts" and not name.startswith("Net ") for r, name in zip(split, names, strict=True)]
+    short = [PART_SALES.sub("", name) if part else name for name, part in zip(names, of_parts, strict=True)]
+    names = short if len(set(short)) == len(short) else names
     out = [
         _tidy(Counter(r["heads"]).most_common(1)[0][0])
         if len(name) == 2 and r["member"].startswith("country:") and r["heads"]
@@ -339,6 +376,9 @@ def _profits(report, contexts: dict, last: date, split: list[dict] | None, words
     """What each part of the business earned, from the same report."""
     if not split:
         return None
+    # UPS has its Supply Chain Solutions, a business of its own, where others have their head office.
+    big = LEAST_INSIDE * sum(r["now"] or 0.0 for r in split)
+    beside = {r["member"] for r in split if not r["also"] and (r["now"] or 0.0) >= big and not _is_correction(r)}
     facts = []
     for fact in report.iter("ix:nonfraction"):
         concept = (fact.get("name") or "").rpartition(":")[2]
@@ -349,7 +389,10 @@ def _profits(report, contexts: dict, last: date, split: list[dict] | None, words
         (start, until), about = context["days"], context["about"]
         when = _year((last - until).days)
         if when and 340 <= (until - start).days <= 380 and set(about) <= {profits.PARTS, WITHIN}:
-            where = {"part": about.get(profits.PARTS, ""), "within": about.get(WITHIN, ""), "when": when}
+            part, within = about.get(profits.PARTS, ""), about.get(WITHIN, "")
+            if not part and within in beside:
+                part, within = within, ""
+            where = {"part": part, "within": within, "when": when, "printed": _printed(fact)}
             shown = {"tables": [*fact.iterancestors("table")][-1:], "label": _label(fact)}
             facts.append({"concept": concept, "sales": sold, "amount": value} | where | shown)
     parts = {f["part"] for f in facts if f["part"]}
@@ -357,7 +400,9 @@ def _profits(report, contexts: dict, last: date, split: list[dict] | None, words
         r | {"name": name, "part": r["member"] in parts and not _is_correction(r)}
         for r, name in zip(split, _names(split, words), strict=True)
     ]
-    return profits.of_parts(facts, rows, unit)
+    found = profits.of_parts(facts, rows, unit)
+    hidden = sum(r["now"] or 0.0 for r in split if r["concept"] == APART and r["member"] == NO_PART)
+    return None if found and not found["checked"] and hidden >= big / LEAST_INSIDE * LEAST_APART else found
 
 
 def from_page(page: str, sales: dict[str, float]) -> dict:
@@ -383,7 +428,8 @@ def read(report, words, sales: dict[str, float] | None = None) -> dict | None:
         return None
     totals: dict[str, dict[str, float]] = {}
     rows: dict[str, dict[tuple, dict]] = {kind: {} for kind in AXES}
-    apart = {"member": "Other", "concept": APART, "also": {}, "tables": [], "labels": []}
+    lent: dict[str, dict] = {}  # what each part has without a contract
+    apart = {"member": NO_PART, "concept": APART, "also": {}, "tables": [], "labels": []}
     apart |= {"now": None, "before": None, "earlier": None}
     unit = 0.0
     for fact in report.iter("ix:nonfraction"):
@@ -400,6 +446,9 @@ def read(report, words, sales: dict[str, float] | None = None) -> dict | None:
             if not about:
                 apart[when] = value
                 apart["labels"] += [label] if (label := _label(fact)) else []
+            elif set(about) == {AXES["parts"]}:
+                part = about[AXES["parts"]]
+                lent.setdefault(part, {"member": part, "also": {}, "now": None, "before": None})[when] = value
             continue
         if not about:
             totals.setdefault(concept, {}).setdefault(when, value)
@@ -417,7 +466,7 @@ def read(report, words, sales: dict[str, float] | None = None) -> dict | None:
             row = rows[kind].setdefault(
                 (member, concept, tuple(sorted(also.items()))),
                 {"member": member, "concept": concept, "also": also, "tables": [], "labels": [], "heads": []}
-                | {"now": None, "before": None, "earlier": None},
+                | {"kind": kind, "now": None, "before": None, "earlier": None},
             )
             if row[when] is None:
                 row[when] = value
@@ -430,8 +479,9 @@ def read(report, words, sales: dict[str, float] | None = None) -> dict | None:
         same_year = [s for d, s in sales.items() if abs((date.fromisoformat(d) - period[1]).days) <= 10]
         known = [t for t in known if any(abs(t["now"] - s) <= SAME_SALES * s for s in same_year)]
     given = {kind: list(r.values()) for kind, r in rows.items()}
+    of_part = _of_one_part(apart, [*lent.values()])
     for total in sorted(known, key=lambda t: -t["now"]):
-        splits = _splits(given, apart, total["now"], total["before"], unit)
+        splits = _splits(given, apart, of_part, total["now"], total["before"], unit)
         if splits:
             third = {kind for kind, split in splits.items() if _year_before_that(split, total["earlier"], unit)}
             earned = _profits(report, contexts, period[1], splits.get("parts"), words, unit)

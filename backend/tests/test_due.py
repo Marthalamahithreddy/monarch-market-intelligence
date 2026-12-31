@@ -378,3 +378,57 @@ def test_the_next_annual_report_is_not_called_a_quarterly_one():
     newer = [fact(t, v, date(2026, 12, 31), date(2027, 2, 1)) for t, v in {"Assets": 1000, "DebtCurrent": 7}.items()]
     found = told(annual(DebtCurrent=5) + newer)["now"]
     assert (found["due"], found["quarterly"]) == (7, False)
+
+
+def test_short_term_loans_count_beside_a_zero_for_all_debt():
+    assert told(annual(DebtCurrent=0, ShortTermBankLoansAndNotesPayable=4))["now"]["due"] == 4  # Domo
+    # NXP gives the size of its programme as commercial paper, so that does not count.
+    assert told(annual(DebtCurrent=50, CommercialPaper=200))["now"]["due"] == 50
+
+
+def test_a_larger_figure_for_other_loans_is_the_sum_of_all():
+    # The Tennessee Valley Authority: 1,022 of bonds and 73 of notes make the 1,095 under the other name.
+    lines = {"LongTermDebtCurrent": 1022, "ShortTermBorrowings": 73, "OtherShortTermBorrowings": 1095}
+    assert told(annual(**lines, Assets=60000))["now"]["due"] == 1095
+
+
+def test_short_term_notes_count_beside_convertible_ones():
+    # Datavault
+    lines = {"ConvertibleNotesPayableCurrent": 0, "ShortTermBorrowings": 1.5, "LiabilitiesCurrent": 40}
+    assert told(annual(**lines))["now"]["due"] == 1.5
+
+
+def yearly(changed=None):
+    """Five annual reports. Each also gives the year before, where `changed` can say something else."""
+    facts = []
+    for year in range(2021, 2026):
+        own = {"Assets": 1000, "LongTermDebtCurrent": year - 2000, "CashAndCashEquivalentsAtCarryingValue": 50}
+        again = own | {"LongTermDebtCurrent": year - 2001} | (changed or {}).get(year - 1, {})
+        for end, lines in ((year, own | (changed or {}).get(("first", year), {})), (year - 1, again)):
+            own_name = {"accession": f"0000000001-{year - 1999}-000001"}
+            facts += [fact(t, v, date(end, 12, 31), date(year + 1, 2, 1), **own_name) for t, v in lines.items()]
+    return facts
+
+
+def back(changed):
+    return {r["date"][:4]: (r["due"], r["cash"]) for r in told(yearly(changed))["over_years"]["reports"]}
+
+
+def test_a_year_is_told_as_its_own_report_gave_it():
+    # PPL sold a business in 2021, and its next report left the debt of that business out for the year before.
+    sold = back({2022: {"LongTermDebtCurrent": 9, "CashAndCashEquivalentsAtCarryingValue": 30}})
+    assert sold["2022"] == (22, 50) and sold["2024"] == (24, 50)
+
+
+def test_a_mistake_in_a_first_report_is_not_kept():
+    unit = back({("first", 2022): {"LongTermDebtCurrent": 22000}})
+    assert unit["2022"] == (22, 50)  # Vertex had it in another unit
+    zero = back({("first", 2022): {"LongTermDebtCurrent": 0}, 2022: {"LongTermDebtCurrent": 22}})
+    assert zero["2022"] == (22, 50)  # Morgan Stanley filled it in a year later
+
+
+def test_debt_that_a_later_report_has_under_two_names_is_not_added_up():
+    # Howmet
+    first, later = {"LongTermDebtCurrent": 1003}, {"LongTermDebtCurrent": 1034}
+    both = {"ShortTermBorrowings": 1034}
+    assert back({("first", 2022): first | both, 2022: later | both})["2022"] == (1034, 50)

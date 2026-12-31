@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 
 from app import (
     alerts,
+    arrange,
     backup,
     config,
     journal,
@@ -81,13 +82,16 @@ def test_a_restore_puts_back_every_kind_of_data_and_can_be_undone():
     with closing(watchlist._connect()) as con, con:
         con.execute("INSERT INTO stocks VALUES ('AAPL')")
     screens.save("Cheap", {}, [])
+    arrange.save(["debt", "price"], ["price"])
     name = backup.make("manual", "Made by you")
+    arrange.save([], [])
     portfolio.delete_all()
     buy("MSFT", 3)
     watchlist.remove("AAPL")
     practice.DB.unlink()
     backup.restore(backup.content(name))
     assert portfolio.symbols() == ["KO"] and watchlist.saved()[0] == ["AAPL"] and practice.account()["cash"] == 5000
+    assert arrange.saved() == {"sections": ["debt", "price"], "away": ["price"]}
     with closing(journal._connect()) as con:
         assert con.execute("SELECT text FROM notes").fetchall() == [("People drink it",)]
     with closing(screens._connect()) as con:
@@ -281,6 +285,7 @@ def test_the_list_of_tables_matches_what_the_app_writes():
         notices._connect,
         monthly._connect,
         newreports._connect,
+        arrange._connect,
     ):
         connect().close()
     with closing(sqlite3.connect(":memory:")) as shape:

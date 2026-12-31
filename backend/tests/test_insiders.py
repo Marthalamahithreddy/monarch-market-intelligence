@@ -1,3 +1,4 @@
+from datetime import date
 from types import SimpleNamespace
 
 import pandas as pd
@@ -204,7 +205,8 @@ def test_looking_back_further_asks_for_the_older_filings_too(monkeypatch):
     insiders.insiders.clear()
     client = TestClient(main.app)
     year, longer = (client.get(f"/api/company/ZZZ/insiders{q}").json() for q in ("", "?longer=true"))
-    assert asked == [False, True] and longer["since"][:4] == str(int(year["since"][:4]) - 2)
+    apart = date.fromisoformat(year["since"]) - date.fromisoformat(longer["since"])
+    assert asked == [False, True] and apart.days == 2 * 365
     insiders.insiders.clear()
 
 

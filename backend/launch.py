@@ -85,9 +85,29 @@ def open_when_ready(url: str, again: bool) -> None:
 
 def read_everything() -> None:
     """Read what the user saved, table by table. A price alert or a practice rule would ask Yahoo on its own page."""
-    from app import accounts, goals, journal, newreports, practice, pricealerts, regular, rules, screens, watchlist
+    from app import (
+        accounts,
+        arrange,
+        goals,
+        journal,
+        newreports,
+        practice,
+        pricealerts,
+        regular,
+        rules,
+        screens,
+        watchlist,
+    )
 
-    for read in (accounts.saved, goals.saved, journal.saved, practice.account, practice.orders, regular.saved):
+    for read in (
+        accounts.saved,
+        arrange.saved,
+        goals.saved,
+        journal.saved,
+        practice.account,
+        practice.orders,
+        regular.saved,
+    ):
         read()
     for read in (newreports.rules, pricealerts.waiting, rules.saved, screens.saved, watchlist.saved):
         read()

@@ -78,6 +78,23 @@ def _year(found: dict, members: list[str], optional: set[str], unit: float) -> d
     return {m: None for m in members} | dict(zip(named, choices[0], strict=True))
 
 
+def _as_printed(given: list[dict]) -> list[dict]:
+    """PPL marks what its parts earn as a loss, and what its head office costs as a gain. The page has it right.
+
+    Only if every figure of a part has the wrong sign: a company can also write "Loss" and give it without a minus.
+    """
+    parts = [f for f in given if f["part"] and f["amount"]]
+    wrong = [f for f in parts if (f["amount"] < 0) != (f["printed"] < 0)]
+    plain = [f for f in wrong if f["printed"] > 0]
+    if (
+        not plain
+        or len(wrong) < len(parts)
+        or any(re.search(r"loss", OR_LOSS.sub("", f["label"]), re.I) for f in plain)
+    ):
+        return given
+    return [f | {"amount": -f["amount"]} if f["part"] else f for f in given]
+
+
 def _called(labels: list[str], names: list[str], concept: str) -> str:
     """The company's name for this figure, unless its table has the names of the parts there."""
     parts = {re.sub(r"\W", "", n.lower()) for n in names}
@@ -87,7 +104,7 @@ def _called(labels: list[str], names: list[str], concept: str) -> str:
     for label in labels:
         tidy = " ".join(OR_LOSS.sub(" ", SHORT_FORM.sub("", label)).split()).strip(" :,")
         letters = re.sub(r"\W", "", tidy.lower())
-        if not SAYS_WHAT.search(tidy) or tidy.lower().startswith("total") or tidy.lower().split()[0] in first:
+        if not SAYS_WHAT.search(tidy) or tidy.lower().split()[0] in first | {"total", "other"}:
             continue
         if not any(p in letters for p in parts):
             return tidy
@@ -111,6 +128,7 @@ def of_parts(facts: list[dict], split: list[dict], unit: float) -> dict | None:
     for f in facts:
         if kind_of(f["concept"]):
             by_name.setdefault(f["concept"], []).append(f)
+    by_name = {concept: _as_printed(given) for concept, given in by_name.items()}
     order = list(KINDS)
     for concept in sorted(by_name, key=lambda c: order.index(kind_of(c))):
         years, checked = {}, True

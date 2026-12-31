@@ -49,7 +49,7 @@ There is no account to create and no key to buy. Your trades and notes stay on y
 
 **Look at the market.** About 4,000 US-listed companies in one table and on a map. Filter them by size, price, trend, sales growth, profit and debt, or start from a ready-made list.
 
-**Understand one company.** Up to 20 years of its accounts, each number linked to its SEC filing. How much it sells with each product and in each region, over three years, and what each part of the business earns. Whether today's price is high for it, how often waiting paid off, what insiders bought, and five serious warning signs.
+**Understand one company.** Up to 20 years of its accounts, each number linked to its SEC filing. How much it sells with each product and in each region, over three years, and what each part of the business earns. Whether today's price is high for it, how often waiting paid off, what insiders bought, and five serious warning signs. Put the sections of the page in your own order, and put away those you never read.
 
 ![Apple's page, with its price, its value and the debt due within a year side by side](docs/mmi-company.png)
 

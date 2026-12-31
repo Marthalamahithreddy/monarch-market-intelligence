@@ -16,7 +16,7 @@ from .financials import filing_url, financials
 
 log = logging.getLogger(__name__)
 SAVED = DATA / "changes"  # beside what else is read from reports
-VERSION = 14  # raise this when the reading changes, so saved results are worked out again
+VERSION = 15  # raise this when the reading changes, so saved results are worked out again
 
 
 def _newest(company):

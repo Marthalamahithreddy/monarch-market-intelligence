@@ -170,3 +170,55 @@ def test_a_side_line_and_nothing_but_zeros_are_no_profit():
 def test_the_profit_has_a_name_that_can_be_read(concept, label, called):
     given = [(label, concept, CHIPS, 30, 20, 15), (label, concept, APPS, 5, 6, 7), (label, concept, {}, 35, 26, 22)]
     assert read(given)["called"] == called
+
+
+def test_figures_with_the_wrong_sign_are_shown_as_the_page_has_them():
+    # PPL marks its profits as losses and its head office's costs as a gain. The page itself has them right.
+    office = ("Corporate net loss", "NetIncomeLoss", {PART: "us-gaap:CorporateMember"}, 5, 4, 3)
+    marked = [*lines((-30, -20, -10), (-11, -8, -6), "NetIncomeLoss", "Net income"), office]
+    seen = page(SALES, [*marked, ("Net income", "NetIncomeLoss", {}, 36, 24, 13)])
+    before, _, costs = seen.partition("<td>Corporate net loss</td>")
+    found = breakdown.from_page(
+        before + "<td>Corporate net loss</td>" + costs.replace("<td><ix", "<td>(<ix", 3), {"2025-12-31": 100e6}
+    )["profits"]
+    assert earned(found) == [("Chips", 30), ("Apps", 11)] and found["whole"] == 36e6
+
+
+def test_a_loss_without_a_minus_stays_a_loss():
+    found = read(lines((-30, -20, -10), (-10, -8, -6), label="Operating loss"))
+    assert earned(found) == [("Chips", -30), ("Apps", -10)]
+
+
+LOANS = {PART: "co:LoansMember"}
+THIRD = [
+    ("Total", "Revenues", {}, 100, 80, 70),
+    ("Chips", "RevenueFromContractWithCustomerExcludingAssessedTax", CHIPS, 50, 45, 40),
+    ("Apps", "RevenueFromContractWithCustomerExcludingAssessedTax", APPS, 30, 20, 18),
+    ("Lending", "RevenueNotFromContractWithCustomer", {}, 20, 15, 12),
+]
+
+
+def test_sales_without_a_contract_belong_to_the_part_that_has_all_of_them():
+    # Harley-Davidson's lending: 19% of its sales, and more than all of its profit.
+    own = ("Lending", "RevenueNotFromContractWithCustomer", LOANS, 20, 15, 12)
+    earns = [*lines((-3, 4, 5), (-7, -10, -9)), ("Operating income", "OperatingIncomeLoss", LOANS, 49, 25, 20)]
+    seen = page([*THIRD, own], [*earns, ("Operating income", "OperatingIncomeLoss", {}, 39, 19, 16)])
+    found = breakdown.from_page(seen, {"2025-12-31": 100e6})
+    assert earned(found["profits"]) == [("Chips", -3), ("Apps", -7), ("Lending", 49)]
+    assert found["profits"]["whole"] is None and not any("correction" in r for r in found["splits"]["parts"])
+
+
+def test_a_large_part_without_a_profit_means_that_an_unconfirmed_one_is_not_shown():
+    gross = lines((9, 8, 7), (-4, -5, -6), "GrossProfit", "Gross profit")
+    assert breakdown.from_page(page(THIRD, gross), {"2025-12-31": 100e6})["profits"] is None
+
+
+def test_a_business_marked_as_a_head_office_is_a_part():
+    # UPS
+    office = {WITHIN: "us-gaap:CorporateNonSegmentMember"}
+    sales = [*SALES[:2], ("Apps", "Revenues", APPS, 25, 20, 18), ("SCS", "Revenues", office, 15, 10, 7)]
+    earns = [*lines((30, 20, 15), (10, 9, 8)), ("Other profit", "OperatingIncomeLoss", office, 5, 4, 3)]
+    seen = page(sales, [*earns, ("Operating profit", "OperatingIncomeLoss", {}, 45, 33, 26)])
+    found = breakdown.from_page(seen, {"2025-12-31": 100e6})["profits"]
+    assert earned(found) == [("Chips", 30), ("Apps", 10), ("Corporate", 5)]
+    assert (found["called"], found["whole"]) == ("Operating income", None)
