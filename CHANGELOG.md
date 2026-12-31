@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## v2.7.0
+
+This version lets you make MMI your own: put a company's page in your order, plan goals that change over the years, save comparisons, and share your set-up as a file. It shows what your practice trades teach you and which companies may join the market soon. Pages open much faster, prices are newer, and many wrong or missing figures are corrected. If you have v2.0.0 or newer, press **Update** in MMI. If you have v1.9 or older, download MMI.zip once more and start the new copy. It finds your trades and notes by itself.
 
 - **Your own company page:** press **Arrange this page** to move the sections of a company's page up or down, or to put away those you never read. What you put away waits in a closed list at the end of the page. The order is the same for every company, is part of your backups, and goes back to the usual one with one press.
 - **Goals that change:** what you add each month can now rise by a percentage each year, and money can come in or go out once, such as an inheritance or a car. $500 a month for 20 years is $120,000. Rising by 3% a year, it is about $161,000. If there was not enough for a one-time sum when it was due, that start does not count as getting there. One-time sums work in **Will your money last?** too. Goals you already have give the same results as before.

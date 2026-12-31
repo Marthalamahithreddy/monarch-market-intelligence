@@ -26,6 +26,8 @@ The Market and Compare pages.
 
 **Listed soon.** Companies that asked to join a US stock exchange and are not on it yet, with a link to each filing. MMI shows which of them have registered with the exchange, the last step, and gives the exchange, the ticker and the price they expect, where their document says so. Funds, shell companies and companies that were already traded are left out.
 
+![Companies that asked to join a US exchange, with the price they expect and their newest document](mmi-soon.png)
+
 ## One company
 
 What you see after you press a name.
@@ -35,6 +37,10 @@ What you see after you press a name.
 ![Apple's page, with its price, its value and the debt due within a year side by side](mmi-company.png)
 
 ![Nvidia's financials, each number linked to its SEC filing](mmi-financials.png)
+
+**Your own order.** Press Arrange this page to move its sections up or down, or to put away those you never read. They wait in a closed list at the end of the page. Every company's page then follows your order, and one press brings back the usual one.
+
+![The list to arrange Apple's page, with arrows to move each section and a button to put it away](mmi-arrange.png)
 
 **Debt.** What is due within a year stands beside the price, and leads to all of it. What the company must pay back within a year, next to its cash and a year of free cash flow, from its newest report. One sentence says whether that covers it. Bars show its long-term debt by year, and what the report gives no year for has a row of its own. Thin bars show what the report a year before gave for the same years. If a year moved a lot, MMI points it out and quotes the company's own sentence about it, if its debt footnote has one. Some companies, many banks among them, do not give this in a form that MMI can read. Then the page shows their debt in one figure, or everything they owe, and for a bank, broker or insurer how much of its own money stands behind it. Over the years looks back on up to ten annual reports: what was due within a year in each, next to the cash of that day, and any year whose debt kept rising from report to report. Below that is what is new in the footnotes about debt, in the newest quarterly and annual report: new loans, promises to lenders, and sentences in which only an amount or a due date moved, such as a credit line that shrank.
 
@@ -124,7 +130,7 @@ The Portfolio page.
 
 **Goals.** Type what you are saving for, by when, and what you add each month. MMI starts that plan in every month since July 1926 and lives through the market and the rising prices that followed. It shows a poor, a middle and a good result, and the worst one. What you add can rise each year, and one-time sums can come in or go out, such as an inheritance or a car. Divide the money between stocks, bonds and cash as you really do. Fund fees and tax count if you type them in. If the plan falls short, it shows what adding more, waiting longer or aiming for less would have changed. One line on the Overview then says whether you are ahead, on track or behind. It describes the past and promises nothing.
 
-![An example goal, with how the same plan would have ended from poor, middle and good starts](mmi-goals.png)
+![An example goal with an amount that rises each year and one-time sums, and how the same plan would have ended from poor, middle and good starts](mmi-goals.png)
 
 **Will your money last?** The other side of a goal: type what you want to live on each month and for how many years, with your part in stocks and bonds, and with one-time sums, fund fees and tax if you like. MMI takes that through the same century of real markets and prices, and shows how often the money lasted, when it ran out from the hardest start, and which amount lasted from 90% of the starts, or from all of them.
 
@@ -195,6 +201,8 @@ The Practice page.
 ![A practice account next to the same money in an S&P 500 fund, with a purchase, its stop loss and its target ready to place](mmi-practice.png)
 
 **What your trades teach you.** Say why you buy, if you like. After three purchases, MMI shows each one next to the same money in an S&P 500 fund, how each of your reasons did, and whether you sell what rose too soon. It also says when there are too few purchases to tell skill from luck.
+
+![Example practice trades, each next to the same money in an S&P 500 fund, and how each reason to buy did](mmi-lessons.png)
 
 **Test an idea.** On the same page, see how a simple rule would have done over the past years: buying for the same amount every month, or waiting for a fall of a size you choose. Three rules that trade in and out are tested against holding the stock, after fees. The answer comes first, as one sentence, and the tables are under Details, with every single year. One stock can be luck, so a button tries the same rule on 30 companies from every sector, or on what you own or watch. Money outside the market earns what US Treasury bills paid.
 

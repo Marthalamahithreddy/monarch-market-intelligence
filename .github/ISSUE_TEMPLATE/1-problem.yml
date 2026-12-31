@@ -24,7 +24,7 @@ body:
     attributes:
       label: Version of MMI
       description: In Settings, under Updates.
-      placeholder: 2.6.0
+      placeholder: 2.7.0
   - type: textarea
     id: doctor
     attributes:
