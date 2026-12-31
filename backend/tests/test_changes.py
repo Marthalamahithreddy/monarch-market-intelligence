@@ -405,6 +405,21 @@ def test_several_debt_footnotes_are_one_text_without_repeats():
     assert debt_in(page("<p>We have no debt.</p>")) is None
 
 
+@pytest.mark.parametrize(
+    "said, number",
+    [
+        ("are discussed in Note 12A.", "12"),  # Pfizer
+        ("see note 10 to the unaudited statements", "10"),  # UPS
+        ("Refer to note Q, Contingencies", "Q"),  # IBM
+        ("see Notes 8 and 9", "8"),
+        ("NOTES TO THE STATEMENTS", None),
+    ],
+)
+def test_the_number_of_the_note_a_section_points_to(said, number):
+    found = reading.POINTS_TO.search(said)
+    assert (found and found[1]) == number
+
+
 def test_a_footnote_that_points_to_itself_ends():
     part = f'<ix:continuation id="p2" continuedAt="p2"><p>{BONDS}</p></ix:continuation>'
     assert debt_in(page(note(MAIN, f"<p>{LOAN}</p>", ' continuedAt="p2"'), part)) == f"{LOAN}\n\n{BONDS}"

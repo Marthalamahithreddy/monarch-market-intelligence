@@ -29,6 +29,7 @@ SECTIONS = {
 }
 LIVES = "lives"  # how long things are used, by kind, beside the texts
 CUSTOMERS = "customers"  # the share of sales of the biggest ones
+POINTS_TO = re.compile(r"\b[Nn]otes?\s(\d{1,2}(?=[A-Za-z]?\b)|[A-Z]\b)")  # Note 12, Note 12A or Note A
 LEGAL_NOTE = re.compile(r"litigat|contingenc|legal", re.I)
 NEEDED = ("cik", "company", "form", "filing_date", "accession_no")  # what the helper is told about a filing
 LONGEST = 180  # seconds for one report
@@ -126,7 +127,7 @@ def read(filings: list) -> tuple[list[dict], bool]:
     """
     texts = [_apart("sections", f) for f in filings]
     legal = texts[0][LEGAL] or ""
-    if points_to := re.search(r"\b[Nn]otes?\s(\d{1,2}|[A-Z])\b", legal):
+    if points_to := POINTS_TO.search(legal):
         note = _apart("note", filings[0], points_to[1])
         if note and len(note) > 3 * len(legal):
             notes = [note, *[_apart("note", f, points_to[1]) for f in filings[1:]]]
