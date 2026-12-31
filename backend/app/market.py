@@ -79,7 +79,7 @@ def members() -> pd.DataFrame:
     """Current S&P 500 companies. Falls back to the last saved copy if the source is down."""
     path = DATA / "sp500.parquet"
     if is_recent(path):
-        return pd.read_parquet(path)
+        return feeds.table(path)
     try:
         html = requests.get(MEMBERS_URL, headers={"User-Agent": "monarch-market-intelligence/1.2"}, timeout=20)
         html.raise_for_status()
@@ -95,14 +95,14 @@ def members() -> pd.DataFrame:
         )
         if len(df) < 480:
             raise DataUnavailable(f"member list has only {len(df)} rows")
-        df.to_parquet(path)
+        feeds.keep(path, df.to_parquet)
         feeds.worked("Wikipedia: S&P 500 members")
         return df
     except Exception as exc:
         feeds.failed("Wikipedia: S&P 500 members", exc)
         if path.exists():
             log.warning("Using the saved S&P 500 list", exc_info=True)
-            return pd.read_parquet(path)
+            return feeds.table(path)
         raise
 
 
@@ -253,7 +253,7 @@ def history() -> dict[str, pd.DataFrame]:
         if all(p.exists() for p in paths.values()):
             saved = datetime.fromtimestamp(min(p.stat().st_mtime for p in paths.values()), NY)
             if saved > last_close_time(datetime.now(NY)):
-                return {f: pd.read_parquet(p) for f, p in paths.items()}
+                return {f: feeds.table(p) for f, p in paths.items()}
         try:
             raw = yf.download(members()["symbol"].tolist(), period="2y", auto_adjust=False, progress=False, threads=8)
             if raw.empty or raw["Close"].iloc[-5:].isna().all().mean() > 0.2:
@@ -263,10 +263,10 @@ def history() -> dict[str, pd.DataFrame]:
             if not all(p.exists() for p in paths.values()):
                 raise
             log.warning("Using the price history saved earlier", exc_info=True)
-            return {f: pd.read_parquet(p) for f, p in paths.items()}
+            return {f: feeds.table(p) for f, p in paths.items()}
         feeds.worked(f"{YAHOO}: price history")
         for f, p in paths.items():
-            raw[f].to_parquet(p)
+            feeds.keep(p, raw[f].to_parquet)
         return {f: raw[f] for f in FIELDS}
 
 
@@ -275,7 +275,7 @@ def closes(symbols: list[str]) -> pd.DataFrame:
     path = DATA / "closes.parquet"
     with _closes_lock:
         if path.exists() and datetime.fromtimestamp(path.stat().st_mtime, NY) > last_close_time(datetime.now(NY)):
-            return pd.read_parquet(path)
+            return feeds.table(path)
         try:
             out = _fetch_closes(symbols)
         except Exception as exc:
@@ -283,9 +283,9 @@ def closes(symbols: list[str]) -> pd.DataFrame:
             if not path.exists():
                 raise
             log.warning("Using the closes saved earlier", exc_info=True)
-            return pd.read_parquet(path)
+            return feeds.table(path)
         feeds.worked(f"{YAHOO}: smaller companies' history")
-        out.to_parquet(path)
+        feeds.keep(path, out.to_parquet)
         return out
 
 
@@ -353,7 +353,7 @@ def daily(symbol: str, years: int, adjusted: bool) -> pd.DataFrame:
     """Daily OHLCV for one stock. `adjusted` also folds in dividends; splits are always applied."""
     path = daily_path(symbol, years, adjusted)
     if US_SYMBOL.fullmatch(symbol) and is_quiet_since(path):
-        saved = pd.read_parquet(path)
+        saved = feeds.table(path)
         if len(saved) and saved.index[-1].date() == last_session(datetime.now(NY)):
             return saved
     try:
@@ -365,14 +365,13 @@ def daily(symbol: str, years: int, adjusted: bool) -> pd.DataFrame:
         if path.exists():
             feeds.failed(f"{YAHOO}: price history", exc)
             log.warning("Using the history saved earlier for %s", symbol, exc_info=True)
-            return pd.read_parquet(path)
+            return feeds.table(path)
         if not isinstance(exc, DataUnavailable):
             feeds.failed(f"{YAHOO}: price history", exc)
         raise
     df.index = df.index.tz_localize(None).normalize()
     feeds.worked(f"{YAHOO}: price history")
-    path.parent.mkdir(parents=True, exist_ok=True)
-    df.to_parquet(path)
+    feeds.keep(path, df.to_parquet)
     return df
 
 
@@ -657,7 +656,7 @@ KNOWN_FUNDS = (
 def directory() -> pd.DataFrame:
     """Every US-listed company and exchange-traded fund in FinanceDatabase, for the search box."""
     path = DATA / "directory.parquet"
-    saved = pd.read_parquet(path) if path.exists() else None
+    saved = feeds.table(path) if path.exists() else None
     if saved is not None and "sector" in saved:  # older copies have no sectors
         return saved
     try:
@@ -667,7 +666,7 @@ def directory() -> pd.DataFrame:
             raise
         log.warning("Using the older list of companies", exc_info=True)
         return saved.assign(sector=None, industry=None)
-    out.to_parquet(path)
+    feeds.keep(path, out.to_parquet)
     return out
 
 
@@ -701,8 +700,7 @@ def _ask_sorts(symbols: list[str], path: Path) -> None:
         with ThreadPoolExecutor(3) as pool:
             found = dict(filter(None, pool.map(one, symbols)))
         known = json.loads(path.read_text()) if path.exists() else {}
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(known | found))
+        feeds.keep(path, lambda to: to.write_text(json.dumps(known | found)))
     except Exception:
         log.warning("Sectors of new companies could not be saved", exc_info=True)
     finally:
@@ -766,15 +764,15 @@ def tickers() -> pd.DataFrame:
     path = DATA / "listed.parquet"
     try:
         if is_recent(path):
-            new = pd.read_parquet(path)
+            new = feeds.table(path)
         else:
             new = _fetch_listed()
-            new.to_parquet(path)
+            feeds.keep(path, new.to_parquet)
             feeds.worked("Newly listed companies (Nasdaq)")
     except Exception as exc:
         feeds.failed("Newly listed companies (Nasdaq)", exc)
         log.warning("The list of new companies did not load", exc_info=True)
-        new = pd.read_parquet(path) if path.exists() else None
+        new = feeds.table(path) if path.exists() else None
     known = directory()[["symbol", "name", "fund"]]
     return known if new is None else pd.concat([known, new]).drop_duplicates("symbol").reset_index(drop=True)
 

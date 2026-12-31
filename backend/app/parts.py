@@ -42,7 +42,7 @@ def _read(filing, symbol: str) -> dict:
     result["checked"] = bool(ended and any(abs((date.fromisoformat(d) - ended).days) <= 10 for d in sales))
     if result["checked"]:
         SAVED.mkdir(exist_ok=True)
-        path.write_text(json.dumps(result))
+        feeds.keep(path, lambda to: to.write_text(json.dumps(result)))
     return result
 
 

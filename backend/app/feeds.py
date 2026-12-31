@@ -1,12 +1,18 @@
 """Keeps the app useful when a data source fails: a record of each source's health, and saved copies."""
 
+import io
 import json
 import logging
+import os
 import re
 import sqlite3
+import threading
 from collections.abc import Callable
 from contextlib import closing
 from datetime import UTC, datetime
+from pathlib import Path
+
+import pandas as pd
 
 from .config import DATA
 
@@ -65,6 +71,30 @@ def status() -> list[dict]:
     ]
 
 
+def keep(path: Path, write: Callable[[Path], object]) -> None:
+    """Saves a file whole, so that nobody reads half of one and a crash cannot leave one.
+
+    `write` gets a name of its own, because two pages can fetch the same thing at once.
+    """
+    path.parent.mkdir(parents=True, exist_ok=True)
+    partial = path.with_name(f"{path.name}.{os.getpid()}-{threading.get_ident()}.partial")
+    try:
+        write(partial)
+        partial.replace(path)
+    except PermissionError:
+        # Windows does not replace a file while someone reads it. The older one stays until next time.
+        if not path.exists():
+            raise
+        log.warning("Could not replace %s", path.name)
+    finally:
+        partial.unlink(missing_ok=True)
+
+
+def table(path: Path) -> pd.DataFrame:
+    """A saved table, read in one go. By its name it would be opened twice, with a newer one put there in between."""
+    return pd.read_parquet(io.BytesIO(path.read_bytes()))
+
+
 def with_copy(feed: str, key: str, fetch: Callable[[], dict], unknown: tuple = ()) -> dict:
     """Fetch and save a copy. If the source fails, return the last copy instead.
 
@@ -83,8 +113,5 @@ def with_copy(feed: str, key: str, fetch: Callable[[], dict], unknown: tuple = (
         log.warning("%s failed; using the copy saved earlier for %s", feed, key, exc_info=True)
         return json.loads(path.read_text())
     worked(feed)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    partial = path.with_suffix(".partial")
-    partial.write_text(json.dumps(value))
-    partial.replace(path)  # so a crash cannot leave half a file
+    keep(path, lambda to: to.write_text(json.dumps(value)))
     return value

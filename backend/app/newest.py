@@ -4,7 +4,7 @@ import json
 import logging
 from datetime import date
 
-from . import reading
+from . import feeds, reading
 from .config import DATA
 from .pagefacts import as_facts
 
@@ -23,7 +23,7 @@ def read(filing) -> dict:
     found = reading.figures(filing)
     if found["facts"]:
         SAVED.mkdir(exist_ok=True)
-        path.write_text(json.dumps(found))
+        feeds.keep(path, lambda to: to.write_text(json.dumps(found)))
     return found
 
 

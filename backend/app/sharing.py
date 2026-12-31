@@ -43,6 +43,12 @@ def _free(name: str, taken: Iterable[str], most: int) -> str:
     return found
 
 
+def _known(name: str, what: str, value: object, own: list[dict]) -> str | None:
+    """The user's name for the same thing. It can have a number, from when this file was added before."""
+    same = re.compile(rf"{re.escape(name)}( \(\d+\))?", re.IGNORECASE)
+    return next((o["name"] for o in own if o[what] == value and same.fullmatch(o["name"])), None)
+
+
 def _filters(of: dict) -> dict:
     """In one form, because older screens lack the scope."""
     ranges = {k: {"min": r.get("min"), "max": r.get("max")} for k, r in (of.get("ranges") or {}).items()}
@@ -68,18 +74,16 @@ def look(file: dict) -> dict:
     taken = [s["name"] for s in screens.saved()]
     for s in file["screens"]:
         name, filters = plain(s["name"]) or "Shared screen", _filters(s["filters"])
-        have = any(o["filters"] == filters and o["name"].casefold() == name.casefold() for o in own["screens"])
-        name = name if have else _free(name, taken, 60)
-        taken.append(name)
-        out["screens"].append({"name": name, "filters": filters, "have": have})
+        have = _known(name, "filters", filters, own["screens"])
+        taken.append(have or _free(name, taken, 60))
+        out["screens"].append({"name": taken[-1], "filters": filters, "have": have is not None})
     taken = [g["name"] for g in watchlist.groups()]
     for g in file["groups"]:
         name = plain(g["name"]) or "Shared group"
-        symbols = sorted({s.upper() for s in g["symbols"]})
-        have = any(o["symbols"] == symbols and o["name"].casefold() == name.casefold() for o in own["groups"])
-        name = name if have else _free(name, taken, 40)
-        taken.append(name)
-        out["groups"].append({"name": name, "symbols": symbols, "have": have})
+        symbols = sorted({s.upper().replace(".", "-") for s in g["symbols"]})
+        have = _known(name, "symbols", symbols, own["groups"])
+        taken.append(have or _free(name, taken, 40))
+        out["groups"].append({"name": taken[-1], "symbols": symbols, "have": have is not None})
     for part in ("rules", "page"):
         if file[part] and file[part].get("sections", True):  # an empty order is the usual page
             out[part] = {**file[part], "have": file[part] == own[part]}

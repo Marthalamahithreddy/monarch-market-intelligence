@@ -1,3 +1,5 @@
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 
 import pandas as pd
@@ -141,3 +143,38 @@ def test_saved_price_history_is_used_when_yahoo_fails(monkeypatch):
     market.daily.clear()
     monkeypatch.setattr(market.yf, "Ticker", lambda _: type("T", (), {"history": fail})())
     pd.testing.assert_frame_equal(market.daily("ACME", 5, False), first, check_freq=False)
+
+
+def test_a_file_is_whole_whenever_someone_reads_it(tmp_path):
+    """Two pages that fetch the same prices write the file at once, and a third reads it meanwhile."""
+    path, sizes, stop = tmp_path / "deeper" / "prices.parquet", set(), threading.Event()
+    frames = [pd.DataFrame({"Close": range(n)}) for n in (200_000, 300_000)]
+    feeds.keep(path, frames[0].to_parquet)
+
+    def read():
+        while not stop.is_set():
+            sizes.add(len(feeds.table(path)))
+        return True
+
+    with ThreadPoolExecutor(3) as pool:
+        reader = pool.submit(read)
+        for job in [pool.submit(feeds.keep, path, frames[i % 2].to_parquet) for i in range(40)]:
+            job.result()
+        stop.set()
+        assert reader.result()
+    assert sizes <= {200_000, 300_000} and [p.name for p in path.parent.iterdir()] == ["prices.parquet"]
+
+
+def test_writing_that_fails_leaves_the_older_file(tmp_path, monkeypatch):
+    path = tmp_path / "a.json"
+    feeds.keep(path, lambda to: to.write_text("old"))
+
+    def breaks(to):
+        to.write_text("ne")
+        raise OSError("the disk is full")
+
+    with pytest.raises(OSError):
+        feeds.keep(path, breaks)
+    monkeypatch.setattr(type(path), "replace", lambda *_: (_ for _ in ()).throw(PermissionError("in use")))
+    feeds.keep(path, lambda to: to.write_text("new"))  # Windows, while someone reads it
+    assert path.read_text() == "old" and len(list(tmp_path.glob("*"))) == len(list(tmp_path.glob("a.json")))

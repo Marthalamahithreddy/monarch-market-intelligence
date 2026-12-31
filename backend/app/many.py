@@ -6,7 +6,7 @@ seventeenth or so is taken. All of them are still in the index, so companies tha
 
 import pandas as pd
 
-from . import market, past, portfolio, saving, strategy, watchlist
+from . import feeds, market, past, portfolio, saving, strategy, watchlist
 from .screener import clean
 
 MOST = 30
@@ -31,7 +31,7 @@ def prices(symbol: str, adjusted: bool) -> pd.DataFrame:
     """A day old is good enough here. They are read again each time, so that 30 stocks do not stay in memory."""
     path = market.daily_path(symbol, market.ALL_YEARS, adjusted)
     if market.is_recent(path, 24):
-        return pd.read_parquet(path)
+        return feeds.table(path)
     return market.daily.__wrapped__(symbol, market.ALL_YEARS, adjusted)
 
 

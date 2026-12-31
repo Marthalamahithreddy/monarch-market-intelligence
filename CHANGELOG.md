@@ -9,6 +9,7 @@
 - **Fixed: a part of the business without its profit.** At Harley-Davidson, MMI left out the lending business, which earned more than the whole company. At UPS and AT&T, the third part was missing too. The parts now add up to the profit in the report.
 - **Fixed: some short-term loans were not counted.** Domo has $3.8 million due within a year instead of nothing, and Datavault's short-term notes now show.
 - **Fixed: older years that a later report had changed.** The look back over ten annual reports now takes each year from its own report, as it says. PPL had $3.24 billion due at the end of 2020, before it sold a business, and not $2.74 billion.
+- **Fixed: a page that failed once and worked the next time.** If two parts of a page asked for the same prices at the same moment, one could read a file that the other was still writing. Files are now always whole.
 - **Clearer names:** a part of a business no longer carries the word revenue, as in Domestic revenue at Best Buy, or the number of a footnote.
 - **The first look after you update takes longer:** MMI reads each company's newest annual report once more.
 

@@ -439,7 +439,7 @@ def _compare(company, form: str, now, before, extra: list) -> dict:
         "sections": sections,
     }
     SAVED.mkdir(exist_ok=True)
-    path.write_text(json.dumps(result))
+    feeds.keep(path, lambda to: to.write_text(json.dumps(result)))
     return result
 
 

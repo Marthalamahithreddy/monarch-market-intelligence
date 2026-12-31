@@ -93,6 +93,10 @@ def test_what_the_user_has_is_never_replaced():
     assert after[3:] == before[3:] and before[0][0] in after[0] and before[1][0] in after[1]
     assert [s["name"] for s in after[0]] == ["Cheap energy", "Cheap energy (2)"]
     assert after[2][0] == ["AAA", "BBB", "SPY"]
+    # The same file once more: both are known, although they got a number.
+    again = send(FILE).json()
+    assert again["screens"][0]["have"] and again["groups"][0]["have"]
+    assert send(FILE, save=True).json()["groups"] == 0 and everything() == after
 
 
 def test_messages_that_are_on_stay_as_they_are():
