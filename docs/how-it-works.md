@@ -317,6 +317,14 @@ The Fed's calendar calls each date tentative until the meeting before it, so `fe
 
 The top of `styles.css` holds one small scale: eight spaces, four corners, three lines, eight sizes of text, three weights, and two heights for everything you can press or type in. The closer two things stand, the more they belong together. A line stands between two things and never after the last, and an outline means that something can be pressed or typed in. A test reads the styles and fails if a new page brings a distance or a text size of its own, or if two parts of the app share a name and could change each other.
 
+## A file from someone else
+
+`sharing.py` makes one small file from the few fields it names: saved screens, watchlist groups, report rules and the order of a company's page. A test fills in trades, a goal and a note, and checks that none of them reach the file.
+
+- A file that comes in is not trusted. Its size and every field are checked, names lose links and characters that cannot be seen, and fields it does not know are not read.
+- It only adds. A list with a name you already use gets a number, and your own report rules and page order stay. Rules from a file never turn messages on.
+- Everything is checked before the first change, and a backup is made first.
+
 ## A terminal command that cannot do harm
 
 `mmi.py` asks the app that is already running, over the same addresses as its pages, and its answers have no way to send anything but a question. A test runs each of them against a stand-in for the app and fails if one does more than read. `mmi start` and `mmi stop` start and stop MMI, and touch nothing you saved. It uses only Python's own library, so an answer takes about a tenth of a second once the app has the data. Company names and news come from elsewhere, so characters that could steer a terminal are taken out. After an update, the same command runs the new version, and files that happen to lie in the folder where you type it are never loaded. `mmi doctor` opens your data for reading only, and never opens the file with your keys.

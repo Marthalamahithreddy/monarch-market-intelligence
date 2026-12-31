@@ -7,7 +7,8 @@ import { Failed } from "./Bits";
 import { Help } from "./Help";
 import { Segments } from "./Segments";
 
-type Rules = { tell: boolean; debt: number | null; figures: number | null; claims: boolean; own: boolean };
+export type Matters = { debt: number | null; figures: number | null; claims: boolean; own: boolean };
+type Rules = Matters & { tell: boolean };
 type Saved = Rules & { symbols: string[]; channels: string[] };
 type Tried = { symbol: string; reports: { form: "10-K" | "10-Q"; filed: string; text: string | null }[] };
 
@@ -75,7 +76,7 @@ function TryIt({ symbols, rules }: { symbols: string[]; rules: string }) {
 }
 
 /** "Debt from 25%, figures from 25%, claims that are gone" */
-function inWords(r: Rules): string {
+export function inWords(r: Matters): string {
   const said = [r.debt && `debt from ${r.debt}%`, r.figures && `figures from ${r.figures}%`, r.claims && "claims that are gone", r.own && "own figures that count something else"];
   const text = said.filter(Boolean).join(", ");
   return text ? `${text[0].toUpperCase()}${text.slice(1)}.` : "Nothing is chosen, so no report will bring a message.";

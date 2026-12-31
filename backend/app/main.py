@@ -3,6 +3,7 @@
 import asyncio
 import contextlib
 import datetime as dt
+import json
 import logging
 from concurrent.futures import ThreadPoolExecutor
 from typing import Annotated, Literal
@@ -68,6 +69,7 @@ from . import (
     screener,
     screens,
     selling,
+    sharing,
     signs,
     space,
     spinoffs,
@@ -257,8 +259,9 @@ async def cannot_set_up(_: Request, exc: shortcut.Cannot):
     return JSONResponse({"detail": str(exc)}, status_code=409)
 
 
+@app.exception_handler(sharing.BadSetup)
 @app.exception_handler(backup.BadBackup)
-async def bad_backup(_: Request, exc: backup.BadBackup):
+async def bad_backup(_: Request, exc: Exception):
     return JSONResponse({"detail": str(exc)}, status_code=422)
 
 
@@ -346,14 +349,17 @@ class Shown(BaseModel):
     last: int = Field(ge=0)
 
 
-class ReportRules(BaseModel):
+class Matters(BaseModel):
     """Which changes in a new report are worth a message. A size is in percent, and null means never."""
 
-    tell: bool
     debt: float | None = Field(ge=1, le=1000)
     figures: float | None = Field(ge=1, le=1000)
     claims: bool
     own: bool
+
+
+class ReportRules(Matters):
+    tell: bool
 
 
 Section = Annotated[str, Field(pattern=r"^[a-z]{2,20}$")]
@@ -372,6 +378,36 @@ class PageOrder(BaseModel):
         if not {*self.away} <= {*self.sections}:
             raise ValueError("A section that is put away needs a place in the order too.")
         return self
+
+
+class SharedRange(BaseModel):
+    min: float | None = Field(None, allow_inf_nan=False)
+    max: float | None = Field(None, allow_inf_nan=False)
+
+
+class SharedFilters(Filters):
+    sectors: list[Annotated[str, Field(pattern=r"^[A-Za-z][A-Za-z &,-]{0,39}$")]] = Field([], max_length=20)
+    ranges: dict[str, SharedRange] = {}
+
+
+class SharedScreen(BaseModel):
+    name: str = Field(max_length=60)
+    filters: SharedFilters
+
+
+class SharedGroup(BaseModel):
+    name: str = Field(max_length=40)
+    symbols: list[Annotated[str, Field(pattern=TICKER)]] = Field(min_length=1, max_length=sharing.MOST_STOCKS)
+
+
+class SetUp(BaseModel):
+    """A file with someone's set-up. Only what is named here is read, whatever else it holds."""
+
+    mmi_setup: int = Field(ge=1)
+    screens: list[SharedScreen] = Field([], max_length=sharing.MOST_SCREENS)
+    groups: list[SharedGroup] = Field([], max_length=watchlist.GROUPS)
+    rules: Matters | None = None
+    page: PageOrder | None = None
 
 
 class Reminders(BaseModel):
@@ -1426,6 +1462,26 @@ async def backup_from_file(request: Request, save: bool = False):
     """A copy kept elsewhere, such as on a USB drive. Without `save` it is only looked at."""
     data = await _body(request, backup.BIGGEST, "That file is too large to be an MMI backup.")
     return await asyncio.to_thread(backup.restore if save else backup.look, data)
+
+
+@app.get("/api/setup")
+def my_setup():
+    """What can go into a file to share. The page takes out what the user leaves out, and saves it."""
+    return sharing.mine()
+
+
+@app.put("/api/setup")
+async def setup_from_file(request: Request, save: bool = False):
+    """A set-up from a file. Without `save` it is only looked at."""
+    data = await _body(request, sharing.BIGGEST, "That file is too large to be a set-up from MMI.")
+    try:
+        made_for = json.loads(data).get("mmi_setup")
+        if type(made_for) is int and made_for > sharing.FORMAT:
+            raise sharing.BadSetup("That file was made by a newer MMI. Update MMI first. Nothing was changed.")
+        file = SetUp.model_validate_json(data).model_dump()
+    except (ValueError, AttributeError, RecursionError) as wrong:
+        raise sharing.BadSetup("That file is not a set-up from MMI, or it is damaged. Nothing was changed.") from wrong
+    return await asyncio.to_thread(sharing.add if save else sharing.look, file)
 
 
 @app.put("/api/contact", status_code=204)

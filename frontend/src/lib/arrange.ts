@@ -43,6 +43,13 @@ function complete({ sections, away }: Saved): Order {
   return { sections: order, away: away.filter(known) };
 }
 
+/** Both lists in words, for an order that comes from a file. */
+export function orderWords(saved: Saved): string {
+  const { sections, away } = complete(saved);
+  const names = (of: Section[]) => of.map((id) => SECTIONS[id]).join(", ");
+  return `${names(sections.filter((id) => !away.includes(id)))}.${away.length ? ` Put away: ${names(away)}.` : ""}`;
+}
+
 const isUsual = (o: Order) => !o.away.length && o.sections.every((id, i) => id === USUAL[i]);
 
 type State = { order: Order; ready: boolean; problem: string | null };

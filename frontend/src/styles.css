@@ -3302,6 +3302,15 @@ dl.holds > div:first-child {
   gap: var(--s3);
   min-height: 2.5rem;
 }
+.set-up {
+  max-width: 48rem;
+  margin-top: var(--s4);
+}
+.set-up label {
+  align-items: start;
+  padding-block: var(--s2);
+  overflow-wrap: anywhere;
+}
 /* The order of a company's page, and what is put away at its end */
 .arrange {
   outline: none;

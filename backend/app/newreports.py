@@ -16,6 +16,7 @@ from .financials import financials
 log = logging.getLogger(__name__)
 KINDS = {"10-K": "annual report", "10-Q": "quarterly report"}
 FIELDS = ("tell", "debt", "figures", "claims", "own")
+USUAL = {"tell": False, "debt": 25, "figures": 25, "claims": True, "own": True}
 WAIT = timedelta(days=1)  # the SEC publishes a report's figures as data a little later than the report
 MOST = 3  # of each kind are quoted in a message. The page has them all.
 NUMBERS = ("No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine")
@@ -27,7 +28,7 @@ def _connect() -> sqlite3.Connection:
         """CREATE TABLE IF NOT EXISTS report_rules (id INTEGER PRIMARY KEY CHECK (id = 1), tell INTEGER NOT NULL,
            debt REAL, figures REAL, claims INTEGER NOT NULL, own INTEGER NOT NULL)"""
     )
-    con.execute("INSERT OR IGNORE INTO report_rules VALUES (1, 0, 25, 25, 1, 1)")
+    con.execute("INSERT OR IGNORE INTO report_rules VALUES (1, ?, ?, ?, ?, ?)", [USUAL[k] for k in FIELDS])
     return con
 
 

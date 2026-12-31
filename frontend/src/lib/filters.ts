@@ -325,6 +325,13 @@ export function describe(field: Field, range: Range): string {
   return `${show(range.min)} to ${show(range.max)}`;
 }
 
+/** A whole set of filters, as in "All US companies, Energy, P/E: 15 or less". */
+export function inWords(filters: Filters): string {
+  const where = { sp500: "S&P 500", all: "All US companies", every: "All US companies of any size" }[filters.scope ?? "sp500"];
+  const set = FIELDS.map((f) => [f, rangeOf(f, filters)] as const).filter(([, r]) => !isEmpty(r));
+  return [where, ...filters.sectors, ...set.map(([f, r]) => `${f.label}: ${describe(f, r)}`)].join(", ");
+}
+
 /** Kept in the address as 10..50, 10.. or ..50, so a filtered page can be bookmarked. */
 export function toParams(filters: Filters): URLSearchParams {
   const params = new URLSearchParams(filters.sectors.map((s) => ["sector", s]));

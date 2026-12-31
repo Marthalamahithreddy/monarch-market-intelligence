@@ -89,6 +89,15 @@ def add_group(name: str) -> int:
         return con.execute("INSERT INTO groups (name) VALUES (?)", (name,)).lastrowid
 
 
+def add_groups(new: list[dict]) -> None:
+    """Several at once, with stocks that are known to exist. All of them, or none if something goes wrong."""
+    with closing(_connect()) as con, con:
+        for group in new:
+            made = con.execute("INSERT INTO groups (name) VALUES (?)", (group["name"],)).lastrowid
+            con.executemany("INSERT OR IGNORE INTO stocks VALUES (?)", [(s,) for s in group["symbols"]])
+            con.executemany("INSERT INTO members VALUES (?, ?)", [(made, s) for s in group["symbols"]])
+
+
 def rename_group(group: int, name: str) -> bool:
     name = _name(name, group)
     with closing(_connect()) as con, con:

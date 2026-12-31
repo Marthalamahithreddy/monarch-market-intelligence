@@ -20,6 +20,7 @@ const SETTINGS: [part: string, words: string, site: boolean][] = [
   ["Reminders", "monthly message results", false],
   ["SEC filings", "name email contact", false],
   ["Backups", "restore copy", false],
+  ["Share your set-up", "export import friend file lists groups send", false],
   ["Disk space", "storage clear cache", false],
   ["Updates", "new version", false],
   ["Terminal", "command line mmi", false],

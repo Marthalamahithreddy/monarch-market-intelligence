@@ -1508,6 +1508,26 @@ export const CHAPTERS: Chapter[] = [
         open: { to: "/settings", label: "Open Settings" },
       },
       {
+        id: "sharing",
+        title: "Share your set-up",
+        short: "Save how you set up MMI as one small file, for a friend or your other computer. It never holds anything about your money.",
+        why: "A good screen or list takes time to make. This way it can be passed on without your trades.",
+        how: [
+          "Open Settings, then Share your set-up. Press Choose what goes in, untick what you want to keep to yourself, and save the file.",
+          "Whoever gets it presses Choose a file in the same place, sees what is in it, and adds what they like.",
+        ],
+        read: [
+          "It can hold your saved screens, your watchlist groups, what matters to you in a new report, and the order of a company's page.",
+          "It never holds trades, amounts, goals, notes, price alerts, keys or your contact details. But a group can show which stocks you own, so look before you send it.",
+          "Adding a file replaces nothing. If you have a list with the same name, the new one gets a number. If you chose your own report rules or page order, yours stay.",
+          "MMI makes a backup first, so you can go back.",
+          "MMI treats a file from someone else with care: it reads only the parts it knows, and takes links out of names. Report rules from a file never turn messages on.",
+        ],
+        words: ["share", "export", "import", "send to a friend", "settings file", "screens", "groups", "new computer"],
+        covers: ["Share your set-up"],
+        open: { to: "/settings", label: "Open Settings" },
+      },
+      {
         id: "disk-space",
         title: "Disk space",
         short: "MMI keeps copies of the SEC files it has read, so that pages open faster. They take 300 MB at most.",

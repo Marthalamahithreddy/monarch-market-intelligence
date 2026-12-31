@@ -180,6 +180,8 @@ Under Portfolio, then Trades.
 
 **Backups.** Your trades stay in a file on your computer. MMI copies it every day it runs, and before anything is imported or deleted, so a mistake can be undone. Right after you delete a trade, one press on Undo brings it back.
 
+**Share your set-up.** Save your screens, watchlist groups, report rules and the order of a company's page as one small file, for a friend or your other computer. You choose what goes in, and it never holds anything about your money. Whoever opens it sees what is in it first, and it replaces nothing.
+
 ## Trying ideas with pretend money
 
 The Practice page.
