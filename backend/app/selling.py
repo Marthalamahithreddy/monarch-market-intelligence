@@ -55,7 +55,7 @@ def steps(symbol: str, every: list[dict], until: str = "9999") -> list[dict]:
     mine = [t for t in every if t["symbol"] == symbol and t["day"] < until]
     if not mine:
         return []
-    splits = portfolio._history(symbol, date.fromisoformat(mine[0]["day"]))["splits"]
+    splits = portfolio.own_history(symbol, date.fromisoformat(mine[0]["day"]))["splits"]
     parts: dict[str, float] = {}
     for t in portfolio.given_away(symbol, every):
         if t["day"] < until:
@@ -130,7 +130,7 @@ def _held(symbol: str, scope: str) -> tuple[list[dict], dict]:
     trades = [t for t in portfolio.saved() if t["symbol"] == symbol]
     if not trades:
         raise market.DataUnavailable(f"You have no trades in {portfolio.called(symbol)}.")
-    history = portfolio._history(symbol, date.fromisoformat(trades[0]["day"]))
+    history = portfolio.own_history(symbol, date.fromisoformat(trades[0]["day"]))
     out = []
     for a in accounts.holding(symbol, scope):
         left = lots(steps(symbol, a["every"]), portfolio.dust(symbol))
@@ -157,7 +157,9 @@ def check(symbol: str, shares: float | None, scope: str = "all") -> dict:
     if shares is not None and not 0 < shares <= owned + least:
         where = f" in {seller['name']}" if len(portfolio.names()) > 1 else ""
         raise portfolio.BadTrade(f"You own {_count(owned, symbol)}{where}.")
-    quote, kind = watchlist.latest_quote(symbol), portfolio.kind(symbol)
+    mine = [portfolio.in_todays_shares(t, history["splits"]) for t in portfolio.saved() if t["symbol"] == symbol]
+    history, quote, left = portfolio._priced(symbol, mine, history, watchlist.latest_quote)
+    kind = portfolio.kind(symbol)
     today = datetime.now(market.NY).date()
     spun = [d.date() for d in history["spun"].index if d.date() > held[0]["day"]]
     result = sale(held, owned if shares is None else min(shares, owned), quote["price"], today, least)
@@ -178,5 +180,5 @@ def check(symbol: str, shares: float | None, scope: str = "all") -> dict:
         "spun_off": spun[-1].isoformat() if spun else None,
         "divided": any(t.get("source") and symbol in (t["source"], t["symbol"]) for t in portfolio.saved()),
         "reason": next(iter(journal.view(symbol)), None),
-        "coming": _coming(symbol, today) if kind == "share" else [],
+        "coming": _coming(symbol, today) if kind == "share" and not left else [],
     }

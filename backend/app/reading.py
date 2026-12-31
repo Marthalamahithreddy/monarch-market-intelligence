@@ -15,7 +15,7 @@ from pathlib import Path
 
 from . import boasts, breakdown, footnotes, loans, pagefacts
 from .config import sec_identity
-from .filed import page_of
+from .filed import joined, with_accounts
 
 log = logging.getLogger(__name__)
 RISKS, LEGAL, DEBT = "Risk factors", "Legal proceedings", "Debt"
@@ -44,10 +44,13 @@ def _section(report, key: str) -> str | None:
 def _sections(filing) -> dict:
     """The sections of one report. It is opened once for all of them, on a copy that goes away with it."""
     filing = copy.copy(filing)
-    page = page_of(filing)
-    filing.html = lambda: page
+    main, exhibit = with_accounts(filing)
+    page = joined(main, exhibit)
+    filing.html = lambda: main
     report = filing.obj()
     found = {name: _section(report, key) for key, name in SECTIONS[filing.form].items()}
+    if exhibit:
+        found[RESULTS] = footnotes.discussion(exhibit) or found[RESULTS]
     try:
         notes = footnotes.read(page)
     except Exception:  # the other sections are still worth reading
@@ -89,7 +92,7 @@ def _legal_note(filing, number: str) -> str | None:
 
 
 def _sales_parts(filing, sales: str) -> dict:
-    page = page_of(filing)
+    page = joined(*with_accounts(filing))
     try:
         said = loans.done(footnotes.read(page)["debt"])
     except Exception:  # the split is still worth showing
@@ -107,7 +110,7 @@ def sales_parts(filing, sales: dict[str, float]) -> dict:
 
 
 def _figures(filing) -> dict:
-    return pagefacts.read(page_of(filing))
+    return pagefacts.read(joined(*with_accounts(filing)))
 
 
 def figures(filing) -> dict:
@@ -123,7 +126,7 @@ def read(filings: list) -> tuple[list[dict], bool]:
     """
     texts = [_apart("sections", f) for f in filings]
     legal = texts[0][LEGAL] or ""
-    if points_to := re.search(r"\bNotes?\s(\d{1,2})", legal):
+    if points_to := re.search(r"\b[Nn]otes?\s(\d{1,2}|[A-Z])\b", legal):
         note = _apart("note", filings[0], points_to[1])
         if note and len(note) > 3 * len(legal):
             notes = [note, *[_apart("note", f, points_to[1]) for f in filings[1:]]]

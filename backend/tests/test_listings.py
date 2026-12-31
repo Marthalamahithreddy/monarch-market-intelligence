@@ -102,9 +102,12 @@ def test_a_list_that_cannot_be_read_is_asked_for_the_other_way(monkeypatch, answ
             return 1
 
     monkeypatch.setattr(edgar, "get_filings", lambda **_: Found())
+    listings._quarter.clear()
     assert listings._quarter(2026, 4) is table
     monkeypatch.setattr(edgar, "get_filings", lambda **_: None)
+    listings._quarter.clear()
     assert listings._quarter(2026, 4).empty
+    listings._quarter.clear()
 
 
 @pytest.mark.parametrize(
@@ -165,7 +168,7 @@ def sec(monkeypatch):
         return {**c, "kind": kinds[c["id"]], "symbol": c["id"] * 3, **rest}
 
     monkeypatch.setattr(listings, "sec_identity", lambda: "a@b.c")
-    monkeypatch.setattr(listings, "_filings", lambda *_: None)
+    monkeypatch.setattr(listings, "filings", lambda *_: None)
     monkeypatch.setattr(listings, "candidates", lambda *_: [{"id": i, "name": f"CO {i}", "filed": day} for i in kinds])
     monkeypatch.setattr(listings, "_judge", judge)
     monkeypatch.setattr(listings, "_prices", lambda _: None)
@@ -196,7 +199,7 @@ def test_when_the_sec_fails_the_saved_list_stays(sec, monkeypatch):
     def down(*_):
         raise OSError("no network")
 
-    monkeypatch.setattr(listings, "_filings", down)
+    monkeypatch.setattr(listings, "filings", down)
     assert len(listings.view()["items"]) == 1
     assert not next(f for f in feeds.status() if f["name"] == listings.FEED)["working"]
 

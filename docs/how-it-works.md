@@ -171,9 +171,15 @@ Then I read what the website would show for its 48 large companies. All splits a
 
 **Version 2.6 again, on 37 new companies.** After the release I tested its last corrections on 11 more companies, with the rules left alone. Four have the kind of loans that had gone wrong, and seven were drawn at random. The debt due was right at nine. Domo's loan of $3.8 million and Datavault's notes of $1.5 million were missing. Two of the histories had wrong years, at PPL and the Tennessee Valley Authority. The profit by part was wrong at two of the four that had one: PPL, whose report marks its profits as losses, and Harley-Davidson, where the lending business was missing. I also looked up the two official names behind the last corrections in the SEC's data of all companies, about 40 of which use them, and found no wrong hint.
 
-I corrected these and drew 14 more, reading only the newest annual report. Every profit by part matched. Two names were wrong, and the split at DaVita was harder to read than it had to be. With those corrected, 12 more had no wrong sales or profits, and three clumsy names. Those three corrections have not been tried on a new company, and none of the 26 had a report with wrong signs like PPL's. I also compared old and new results for the 332 companies I had data for: what is due now changed only at Domo and Datavault, and the histories of 32 follow each year's own report more closely.
+I corrected these and drew 14 more, reading only the newest annual report. Every profit by part matched. Two names were wrong, and the split at DaVita was harder to read than it had to be. With those corrected, 12 more had no wrong sales or profits, and three clumsy names. None of the 26 had a report with wrong signs like PPL's. I also compared old and new results for the 332 companies I had data for: what is due now changed only at Domo and Datavault, and the histories of 32 follow each year's own report more closely.
 
-**When the SEC's data is behind.** The SEC publishes the figures of each report as data, but sometimes a report is missing there. Evergy's stopped in March 2026, two reports behind. `pagefacts.py` reads the same marked figures from the report's page. I compared it with the SEC's data on 64 reports: 35,731 figures were the same, and none differed. It lacks some that the page writes as a word, and IBM's yearly accounts, which are in a file of their own.
+**Eight more, for those three corrections.** I tried them on Fortive, Verisk, Fifth Third, Hartford, Cencora, Air Products, Wells Fargo and Jabil, with the rules left alone. The three held. Other things went wrong at three companies: Fortive's profits were missing, Wells Fargo's accounts were in a separate file, and Cencora's smallest part had a clumsy name. With those corrected, all names, sales and profits by part match the reports. Fifth Third shows no split, because its report gives no single total for the sales of its parts.
+
+**Accounts in a file of their own.** IBM and Wells Fargo put the yearly accounts in a separate file, exhibit 13, and leave only pointers in the report. `filed.py` now finds that file and reads both as one report. It does this only if the report itself has marked figures but no balance sheet.
+
+**A loan under a new name.** Oracle's debt due soon was from its yearly report, because its quarterly reports use another official name for the same loans. `due.py` now takes the new name if the quarterly report repeats the year-end balance under it, to the dollar. On 414 companies I had data for, this changed only Oracle, Estée Lauder, American States Water and Biogen. I checked all four in their reports.
+
+**When the SEC's data is behind.** The SEC publishes the figures of each report as data, but sometimes a report is missing there. Evergy's stopped in March 2026, two reports behind. `pagefacts.py` reads the same marked figures from the report's page. I compared it with the SEC's data on 64 reports: 35,731 figures were the same, and none differed. It lacks some that the page writes as a word.
 
 **New report alerts.** `newreports.py` looks for a report filed in the last four days by a company you follow or own, takes the comparison above, and leaves only what your rules let through. It reads one company after the other, after all other alerts have gone out, because a new report can take a minute. The SEC publishes the debt figures as data a little later than the report, so a message can wait for them, for up to a day. Each report brings one message at most.
 
@@ -198,6 +204,16 @@ A quarterly report gives cash flow only from the start of the year, so `financia
 Yahoo gives the day a price drops for a dividend, but the day it is paid only for the latest one. `regular.py` uses that gap for all of a stock's dividends. I compared it with the real payment days of nine stocks and funds over ten years: the shares bought came out within 2% for all nine, and within 0.5% for seven.
 
 `match.py` tests each reason for a difference on its own, and says that one fits only if it explains the whole of it: to the last digit the broker shows, or within 5% for reinvested dividends. If those fit, MMI adjusts their prices so that the shares add up to the broker's number. The dividends themselves stay as they were paid.
+
+## Companies that left the market
+
+When a company is bought, Yahoo deletes it together with all its past prices, and an exchange soon gives its ticker to another one. ANSS was Ansys until 2025, and is a small fund today. `departed.py` notices both without a list made by hand. Something has left if it is missing from Nasdaq's daily list of everything on a US exchange and Yahoo has no price from the last seven days, while it does have one for a large index fund. A ticker has a new owner if its prices begin more than 30 days after your trade.
+
+Your portfolio then counts such shares by the prices of your own trades, and Practice pays them out at the last price it knows. If Yahoo or Nasdaq cannot be reached, nothing is decided.
+
+## What stays up to date by itself
+
+New reports, new figures and new listings need no new version of MMI. Reports are saved under the number the SEC gives each filing, so a new one is read the next time you look. New companies come from the lists of Nasdaq and the SEC. Three things are kept by hand: the large spin-offs of the past, ten well-known investors, and a few nicknames for the search. If the market closes on a day that is not in its calendar, MMI does not know it.
 
 ## Shares you received in a spin-off
 
@@ -305,6 +321,8 @@ The ten were picked because people know them and their reports were up to date. 
 
 `listings.py` looks for two filings from the same company: a final prospectus and a registration with an exchange. A company that published an annual or quarterly report before them was already traded, so it is left out. Shell companies carry an SEC industry code of their own. The first price is only shown when the prospectus states it and its price table agrees. Later splits are taken into account. A company that joins in another way, such as a spin-off, is not found.
 
+`soon.py` looks for companies on their way there: they filed to sell shares and have no final prospectus yet. I checked how much such a filing says before I built it. Of 50 companies that registered with an exchange from July 20 to November 30, 2026, 43 followed with their final prospectus, 35 of them within 14 days, and half within 3. Of 23 that had only filed by the middle of October, 6 had sold shares by December 30. An expected price range told little, so the list puts companies that registered with an exchange first.
+
 ## What the Fed decided
 
 The Fed's calendar calls each date tentative until the meeting before it, so `fed.py` marks a date Confirmed only once that meeting's statement is out. It reads a decision only when the statement says it in the usual words. If it cannot, it says so and links the statement, and never shows an older decision as the latest. All 48 regular decisions from January 2021 to December 2026 were read this way.
@@ -319,7 +337,7 @@ The top of `styles.css` holds one small scale: eight spaces, four corners, three
 
 ## A file from someone else
 
-`sharing.py` makes one small file from the few fields it names: saved screens, watchlist groups, report rules and the order of a company's page. A test fills in trades, a goal and a note, and checks that none of them reach the file.
+`sharing.py` makes one small file from the few fields it names: saved screens, watchlist groups, saved comparisons, themes, report rules and the order of a company's page. A test fills in trades, a goal and a note, and checks that none of them reach the file.
 
 - A file that comes in is not trusted. Its size and every field are checked, names lose links and characters that cannot be seen, and fields it does not know are not read.
 - It only adds. A list with a name you already use gets a number, and your own report rules and page order stay. Rules from a file never turn messages on.

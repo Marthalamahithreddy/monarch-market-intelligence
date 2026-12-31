@@ -166,7 +166,7 @@ export function Watchlist() {
                       <Change value={s.change_pct} />
                     </td>
                     <td>
-                      {s.price == null ? "No quote" : s.big && <strong className="big">Big move</strong>} <AlertMark symbol={s.symbol} always />
+                      {s.price == null ? (s.gone ? "No longer trades" : "No quote") : s.big && <strong className="big">Big move</strong>} <AlertMark symbol={s.symbol} always />
                     </td>
                     <td className="with-spark">
                       <Spark prices={s.month} />

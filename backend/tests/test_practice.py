@@ -356,6 +356,9 @@ def test_a_spin_off_is_paid_in_cash(world):
     assert out["cash"] == pytest.approx(10_000 - 1281 + 281)
     assert out["total"]["gain"] == pytest.approx(0)
     assert "$281.00 in cash" in out["notes"][0]
+    world.now = at("2026-07-20 12:00")
+    out = practice.view()
+    assert out["notes"] == [] and out["total"]["gain"] == pytest.approx(0, abs=5)  # told long enough
 
 
 def test_the_fund_starts_with_the_same_money_at_the_same_moment(world):

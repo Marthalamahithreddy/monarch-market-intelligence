@@ -506,6 +506,8 @@ def two_companies(sales_before, sales_after):
 def test_the_years_of_another_company_under_the_same_number_are_left_out():
     kept = fin.of_one_company(two_companies(480, 1470))
     assert {f.filing_date.year for f in kept} == {2026}
+    assert fin.taken_over(two_companies(480, 1470)) == date(2026, 3, 19)
+    assert fin.taken_over(two_companies(480, 480)) is None
 
 
 def test_a_company_that_corrected_its_assets_keeps_its_years():

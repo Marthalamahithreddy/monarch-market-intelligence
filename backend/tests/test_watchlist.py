@@ -4,7 +4,7 @@ import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
 
-from app import feeds, main, market, watchlist
+from app import departed, feeds, main, market, watchlist
 
 DAYS = pd.bdate_range(end="2026-06-12", periods=60)
 TODAY = pd.Timestamp("2026-06-15")
@@ -33,6 +33,14 @@ def client(monkeypatch, tmp_path):
     monkeypatch.setattr(market, "profile", missing)
     monkeypatch.setattr(market, "daily", lambda *_: bars)
     return TestClient(main.app)  # without `with`, so the background refresh does not start
+
+
+def test_a_company_that_left_the_market_is_told_apart_from_a_missing_quote(client, monkeypatch):
+    monkeypatch.setattr(departed, "gone", lambda s: s == "OLD")
+    monkeypatch.setattr(market, "live", market.profile)  # nothing answers for them
+    with watchlist._connect() as con:  # followed since before it left
+        con.executemany("INSERT INTO stocks VALUES (?)", [("OLD",), ("WAIT",)])
+    assert {s["symbol"]: s["gone"] for s in watchlist.view()["stocks"]} == {"OLD": True, "WAIT": False}
 
 
 def test_only_moves_at_or_over_the_threshold_count():

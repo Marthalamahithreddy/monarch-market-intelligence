@@ -21,6 +21,7 @@ from app import (
     portfolio,
     practice,
     pricealerts,
+    rivals,
     screens,
     upcoming,
     watchlist,
@@ -286,6 +287,7 @@ def test_the_list_of_tables_matches_what_the_app_writes():
         monthly._connect,
         newreports._connect,
         arrange._connect,
+        rivals._connect,
     ):
         connect().close()
     with closing(sqlite3.connect(":memory:")) as shape:

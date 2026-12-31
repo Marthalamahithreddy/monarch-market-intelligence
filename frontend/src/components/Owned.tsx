@@ -181,15 +181,19 @@ export function Holdings({
           <tbody>
             {rows.map((h) => (
               <tr key={h.symbol}>
-                <th scope="row">
-                  {isShare(h.symbol) ? (
+                <th scope="row" className={h.left ? "full-name" : undefined}>
+                  {h.left ? (
+                    <>
+                      <strong>{h.symbol}</strong> No longer trades
+                    </>
+                  ) : isShare(h.symbol) ? (
                     <Link to={`/company/${h.symbol}`}>
                       <strong>{h.symbol}</strong> {h.name}
                     </Link>
                   ) : (
                     <strong>{h.name}</strong>
                   )}
-                  {!sold && <AlertMark symbol={h.symbol} />}
+                  {!sold && !h.left && <AlertMark symbol={h.symbol} />}
                 </th>
                 {trade && (
                   <td className="deals">
@@ -224,7 +228,7 @@ export function Holdings({
                     <td>{percent(h.weight, 0)}</td>
                     <td>{count(h.shares)}</td>
                     <td>{money(h.average_cost)}</td>
-                    <td title={`${moment(h.price_time)}, ${h.price_source}`}>
+                    <td title={h.price_source ? `${moment(h.price_time)}, ${h.price_source}` : moment(h.price_time)}>
                       {money(h.price)}
                       {h.old && <strong className="error"> old</strong>}
                     </td>

@@ -367,7 +367,7 @@ def test_a_trade_before_a_split_is_checked_in_the_shares_of_its_day(world):
 
 
 def test_a_day_without_prices_raises_no_doubt(world):
-    assert portfolio.on_day(trade(day="2020-01-15")) == {"day": None, "why": None}
+    assert portfolio.on_day(trade(day="2023-12-15")) == {"day": None, "why": None}
 
 
 def test_a_deleted_trade_can_be_put_back_as_it_was(world):

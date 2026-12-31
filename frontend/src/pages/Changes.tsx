@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { Failed, Loading } from "../components/Bits";
+import { Failed, Loading, OwnSince } from "../components/Bits";
 import { CopyMoved } from "../components/CopyMoved";
 import { SectionBar } from "../components/SectionBar";
 import { Search } from "../components/Search";
@@ -212,6 +212,11 @@ function Compared({ symbol }: { symbol: string }) {
         </p>
       </header>
       <SectionBar />
+      {data.own_since && (
+        <p className="fine">
+          <OwnSince since={data.own_since} />
+        </p>
+      )}
       {data.reports.map((r) => (
         <section key={r.now.url}>
           <h2 data-part={r.now.form === "10-K" ? "Annual report" : "Quarterly report"}>In the latest {FORM[r.now.form]}</h2>

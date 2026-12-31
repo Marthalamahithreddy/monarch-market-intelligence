@@ -222,3 +222,53 @@ def test_a_business_marked_as_a_head_office_is_a_part():
     found = breakdown.from_page(seen, {"2025-12-31": 100e6})["profits"]
     assert earned(found) == [("Chips", 30), ("Apps", 10), ("Corporate", 5)]
     assert (found["called"], found["whole"]) == ("Operating income", None)
+
+
+HEAD = {WITHIN: "us-gaap:CorporateNonSegmentMember", PART: "us-gaap:CorporateAndOtherMember"}
+
+
+def test_a_head_office_that_is_marked_as_a_part_belongs_to_the_costs():
+    # Fortive's gross profit would be shown instead, because its operating profit seemed not to add up.
+    own = lines((30, 20, 15), (10, 9, 8), **OWN)
+    gross = lines((50, 40, 35), (20, 19, 18), "GrossProfit", "Gross profit", **OWN)
+    head = ("Corporate", "OperatingIncomeLoss", HEAD, -9, -8, -7)
+    found = read([*own, head, ("Total", "OperatingIncomeLoss", {}, 31, 21, 16)], [*gross])
+    assert (found["kind"], found["together"], found["whole"], found["checked"]) == ("operating", 40e6, 31e6, True)
+
+
+def test_a_head_office_that_is_marked_as_a_gain_by_mistake():
+    # AMD: 7,701 for its parts, 4,007 for all the rest, and 3,694 in total.
+    rest = ("All other", "OperatingIncomeLoss", {WITHIN: "us-gaap:MaterialReconcilingItemsMember"}, 9, 8, 7)
+    found = read([*lines((30, 20, 15), (10, 9, 8), **OWN), rest, ("Total", "OperatingIncomeLoss", {}, 31, 21, 16)])
+    assert earned(found) == [("Chips", 30), ("Apps", 10)] and found["whole"] == 31e6
+
+
+def test_an_adjusted_gross_margin_is_a_gross_profit_and_a_percentage_is_not():
+    axon = lines((30, 20, 15), (10, 9, 8), "AdjustedGrossMargins", "Adjusted gross margin")
+    found = read(axon)
+    assert (found["kind"], found["called"], found["checked"]) == ("gross", "Adjusted gross margin", False)
+    in_percent = page(SALES, axon).replace('AdjustedGrossMargins" scale="6"', 'AdjustedGrossMargins" scale="-2"')
+    assert breakdown.from_page(in_percent, {"2025-12-31": 100e6})["profits"] is None
+
+
+ALL_ELSE = {PART: "us-gaap:AllOtherSegmentsMember"}
+ONE_LARGE = [("Total", "Revenues", {}, 100, 80), ("Dialysis", "Revenues", {PART: "co:DialysisMember"}, 86, 70)]
+
+
+def one_large(total, rest=(9, 8), name=ALL_ELSE):
+    tables = [
+        [*ONE_LARGE, ("Other", "Revenues", name, 14, 10)],
+        [
+            ("Dialysis", "OperatingIncomeLoss", {PART: "co:DialysisMember"} | OWN, 20, 21),
+            ("Other", "OperatingIncomeLoss", name | OWN, *rest),
+            *([("Total segment margin", "OperatingIncomeLoss", OWN, *total)] if total else []),
+        ],
+    ]
+    return breakdown.from_page(page(*tables), {"2025-12-31": 100e6})["profits"]
+
+
+def test_one_large_part_and_the_rest_need_a_total_that_confirms_them():
+    assert earned(one_large((29, 29))) == [("Dialysis", 20), ("Other", 9)]  # DaVita
+    assert one_large(None) is None and one_large((40, 40)) is None
+    assert one_large((20, 21), rest=()) is None
+    assert one_large((29, 29), name={PART: "us-gaap:CorporateMember"}) is None  # a head office is no business

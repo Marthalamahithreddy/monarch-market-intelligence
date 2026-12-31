@@ -120,6 +120,7 @@ def rows() -> dict[str, list[dict]]:
         "page_order": [
             {"id": 1, "sections": json.dumps(["debt", "price", "outlook"]), "away": json.dumps(["outlook"])},
         ],
+        "rivals": [{"id": 1, "name": "Coke or Pepsi", "symbols": json.dumps(["KO", "PEP"])}],
         "price_alerts": [
             {"id": 1, "symbol": "KO", "price": 1.5, "rises": 0, "made": ago(9), "checked": ago(1)},
             {"id": 3, "symbol": "AAPL", "price": 1.25, "rises": 0, "made": ago(8), "checked": ago(1),

@@ -64,6 +64,7 @@ from . import (
     progress,
     regular,
     replay,
+    rivals,
     rules,
     saving,
     screener,
@@ -71,6 +72,7 @@ from . import (
     selling,
     sharing,
     signs,
+    soon,
     space,
     spinoffs,
     stopping,
@@ -272,6 +274,7 @@ async def unavailable(_: Request, exc: market.DataUnavailable):
 
 @app.exception_handler(portfolio.BadTrade)
 @app.exception_handler(watchlist.WatchlistFull)
+@app.exception_handler(rivals.BadRivals)
 @app.exception_handler(watchlist.BadGroup)
 @app.exception_handler(tables.BadFile)
 async def bad_trade(_: Request, exc: Exception):
@@ -400,12 +403,28 @@ class SharedGroup(BaseModel):
     symbols: list[Annotated[str, Field(pattern=TICKER)]] = Field(min_length=1, max_length=sharing.MOST_STOCKS)
 
 
+class SharedRivals(BaseModel):
+    name: str = Field(max_length=40)
+    symbols: list[Annotated[str, Field(pattern=TICKER)]] = Field(min_length=2, max_length=rivals.MOST)
+
+
+class SharedTheme(BaseModel):
+    """Three choices from fixed lists. A colour can only be a colour, because it goes into the page."""
+
+    name: str = Field(max_length=30)
+    accent: str | None = Field(None, pattern=r"^#[0-9a-fA-F]{6}$")
+    surface: Literal["sky", "neutral", "paper", "accent"]
+    rail: Literal["dark", "accent", "page"]
+
+
 class SetUp(BaseModel):
     """A file with someone's set-up. Only what is named here is read, whatever else it holds."""
 
     mmi_setup: int = Field(ge=1)
     screens: list[SharedScreen] = Field([], max_length=sharing.MOST_SCREENS)
     groups: list[SharedGroup] = Field([], max_length=watchlist.GROUPS)
+    rivals: list[SharedRivals] = Field([], max_length=rivals.LIMIT)
+    themes: list[SharedTheme] = Field([], max_length=8)
     rules: Matters | None = None
     page: PageOrder | None = None
 
@@ -611,6 +630,24 @@ def save_screen(screen: NewScreen):
 def delete_screen(screen_id: int):
     if not screens.delete(screen_id):
         raise HTTPException(404, "That screen no longer exists.")
+
+
+@app.get("/api/rivals")
+def list_rivals():
+    """Companies saved to be compared again."""
+    return rivals.saved()
+
+
+@app.post("/api/rivals", status_code=201)
+def save_rivals(body: SharedRivals):
+    rivals.save(body.name, body.symbols)
+    return rivals.saved()
+
+
+@app.delete("/api/rivals/{which}", status_code=204)
+def delete_rivals(which: int):
+    if not rivals.delete(which):
+        raise HTTPException(404, "These companies are no longer saved.")
 
 
 @app.get("/api/watchlist")
@@ -965,7 +1002,8 @@ def portfolio_year(
 
 
 def _held(scope: str) -> list[dict]:
-    return portfolio.view(accounts.trades(scope))["holdings"]
+    """What the user owns and MMI can look into. A company that left the market can share its ticker with a new one."""
+    return [h for h in portfolio.view(accounts.trades(scope))["holdings"] if not h["left"]]
 
 
 @app.get("/api/portfolio/sell/{symbol}")
@@ -1278,6 +1316,11 @@ def company_phrase_sentence(
 @app.get("/api/listings")
 def get_listings():
     return listings.view()
+
+
+@app.get("/api/soon")
+def get_soon():
+    return soon.view()
 
 
 @app.get("/api/investors")

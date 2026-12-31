@@ -7,7 +7,20 @@ import pytest
 from fastapi.testclient import TestClient
 from test_portfolio import trade, world  # noqa: F401
 
-from app import arrange, backup, goals, journal, market, newreports, portfolio, screener, screens, sharing, watchlist
+from app import (
+    arrange,
+    backup,
+    goals,
+    journal,
+    market,
+    newreports,
+    portfolio,
+    rivals,
+    screener,
+    screens,
+    sharing,
+    watchlist,
+)
 from app.main import app
 
 client = TestClient(app)
@@ -18,10 +31,13 @@ FILE = {
     "mmi_setup": 1,
     "screens": [{"name": "Cheap energy", "filters": CHEAP}],
     "groups": [{"name": "Chips", "symbols": ["AAA", "BBB"]}],
+    "rivals": [{"name": "Coke or Pepsi", "symbols": ["PEP", "KO"]}],
+    "themes": [],
     "rules": RULES,
     "page": PAGE,
 }
-NOTHING = {"mmi_setup": 1, "screens": [], "groups": [], "rules": None, "page": None}
+NOTHING = {"mmi_setup": 1, "screens": [], "groups": [], "rivals": [], "themes": [], "rules": None, "page": None}
+DUSK = {"name": "Dusk", "accent": "#6A5ACD", "surface": "accent", "rail": "dark"}
 
 
 @pytest.fixture(autouse=True)
@@ -35,7 +51,7 @@ def send(file, save=False):
 
 
 def everything() -> tuple:
-    return screens.saved(), watchlist.groups(), watchlist.saved(), newreports.rules(), arrange.saved()
+    return screens.saved(), watchlist.groups(), watchlist.saved(), newreports.rules(), arrange.saved(), rivals.saved()
 
 
 def test_a_set_up_goes_to_another_computer_and_back(tmp_path, monkeypatch):
@@ -47,7 +63,7 @@ def test_a_set_up_goes_to_another_computer_and_back(tmp_path, monkeypatch):
     assert client.get("/api/setup").json() == NOTHING and not watchlist.saved()[0]  # it was only looked at
 
     done = send(FILE, save=True).json()
-    assert done == {"screens": 1, "groups": 1, "stocks": 2, "rules": True, "page": True, "missing": []}
+    assert done == {"screens": 1, "groups": 1, "stocks": 2, "rivals": 1, "rules": True, "page": True, "missing": []}
     assert client.get("/api/setup").json() == FILE
     assert watchlist.saved()[0] == ["AAA", "BBB"] and newreports.rules() == RULES | {"tell": False}
 
@@ -57,7 +73,7 @@ def test_a_set_up_goes_to_another_computer_and_back(tmp_path, monkeypatch):
         again["screens"][0]["have"] and again["groups"][0]["have"] and again["rules"]["have"] and again["page"]["have"]
     )
     assert send(FILE, save=True).json() == {
-        "screens": 0, "groups": 0, "stocks": 0, "rules": False, "page": False, "missing": [],
+        "screens": 0, "groups": 0, "stocks": 0, "rivals": 0, "rules": False, "page": False, "missing": [],
     }  # fmt: skip
     assert everything() == before
 
@@ -90,13 +106,38 @@ def test_what_the_user_has_is_never_replaced():
     done = send(FILE, save=True).json()
     assert (done["screens"], done["groups"], done["rules"], done["page"]) == (1, 1, False, False)
     after = everything()
-    assert after[3:] == before[3:] and before[0][0] in after[0] and before[1][0] in after[1]
+    assert after[3:5] == before[3:5] and before[0][0] in after[0] and before[1][0] in after[1]
     assert [s["name"] for s in after[0]] == ["Cheap energy", "Cheap energy (2)"]
     assert after[2][0] == ["AAA", "BBB", "SPY"]
     # The same file once more: both are known, although they got a number.
     again = send(FILE).json()
     assert again["screens"][0]["have"] and again["groups"][0]["have"]
     assert send(FILE, save=True).json()["groups"] == 0 and everything() == after
+
+
+def test_companies_to_compare_keep_their_order_and_their_owner():
+    rivals.save("coke or pepsi", ["KO", "BRK-B"])
+    shown = send(FILE).json()["rivals"]
+    assert shown == [{"name": "Coke or Pepsi (2)", "symbols": ["PEP", "KO"], "have": False}]
+    twice = NOTHING | {"rivals": [{"name": "Same", "symbols": ["KO", "ko"]}, {"name": "B", "symbols": ["BRK.B", "KO"]}]}
+    assert [r["symbols"] for r in send(twice).json()["rivals"]] == [["BRK-B", "KO"]]
+    assert send(FILE, save=True).json()["rivals"] == 1 and send(FILE).json()["rivals"][0]["have"]
+    assert rivals.saved()[0]["symbols"] == ["KO", "BRK-B"]
+
+
+def test_too_many_companies_to_compare_change_nothing(monkeypatch):
+    monkeypatch.setattr(rivals, "LIMIT", 0)
+    before = everything()
+    answer = send(FILE, save=True)
+    assert answer.status_code == 422 and "to compare" in answer.json()["detail"] and everything() == before
+
+
+def test_themes_are_checked_here_and_added_by_the_page():
+    before = everything()
+    file = NOTHING | {"themes": [DUSK | {"name": "See evil.com"}, DUSK | {"accent": None}]}
+    shown = send(file).json()["themes"]
+    assert shown == [DUSK | {"name": "See evil com"}, DUSK | {"accent": None}]
+    assert send(file, save=True).status_code == 200 and everything() == before and not backup.copies()
 
 
 def test_messages_that_are_on_stay_as_they_are():
@@ -194,6 +235,12 @@ def changed(**new) -> dict:
         changed(groups=[{"name": "A", "symbols": ["../../x"]}]),
         changed(groups=[{"name": "A", "symbols": ["AAA"] * 51}]),
         changed(groups=[{"name": "A", "symbols": []}]),
+        changed(rivals=[{"name": "A", "symbols": ["KO"]}]),
+        changed(rivals=[{"name": "A", "symbols": ["KO", "javascript:x"]}]),
+        changed(themes=[DUSK | {"accent": "red;}body{display:none"}]),
+        changed(themes=[DUSK | {"accent": "url(https://evil.com)"}]),
+        changed(themes=[DUSK | {"rail": "pink"}]),
+        changed(themes=[DUSK] * 9),
         changed(rules=RULES | {"debt": -5}),
         changed(page={"sections": ["<script>"], "away": []}),
     ],

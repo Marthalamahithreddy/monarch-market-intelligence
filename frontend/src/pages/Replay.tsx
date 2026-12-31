@@ -90,11 +90,11 @@ function Known({ round: r }: { round: ReplayRound }) {
               <dd>{percent(b.growth, 0)}</dd>
             </div>
             <div>
-              <dt>Profit from each $100 of sales</dt>
-              <dd>{b.margin === null ? "Not known" : `$${number(b.margin, 0)}`}</dd>
+              <dt>Profit from each $100 of sales in that report</dt>
+              <dd>{b.margin === null ? "Not known" : `${b.margin <= -0.5 ? "\u2212" : ""}$${number(Math.abs(b.margin), 0)}`}</dd>
             </div>
             <div>
-              <dt>Price to earnings</dt>
+              <dt>Price to earnings of its last four quarters</dt>
               <dd>{b.pe === null ? (b.loss ? "It made a loss" : "Not known") : number(b.pe, 0)}</dd>
             </div>
           </>

@@ -175,6 +175,8 @@ def test_products_of_a_tiny_part_do_not_stand_for_all_products():
             "Supply Chain Solutions",
         ),  # UPS
         ("SCS", "us-gaap:CorporateNonSegmentMember", "", "Corporate"),
+        ("Total Other", "us-gaap:CorporateNonSegmentMember", "", "Other"),  # Cencora
+        ("Services", "us-gaap:TechnologyServiceMember", "Technology and service", "Services"),  # IBM
     ],
 )
 def test_a_part_is_called_what_the_company_calls_it(label, member, words, name):

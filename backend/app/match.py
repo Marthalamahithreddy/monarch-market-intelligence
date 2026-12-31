@@ -223,7 +223,7 @@ def _one(of: _Account, symbol: str, typed: str) -> dict:
     out = {"symbol": symbol, "shown": shown, "ours": None, "state": "unknown", "why": []}
     first = date.fromisoformat(trades[0]["day"]) if trades else date.today() - timedelta(days=30)
     try:
-        splits = portfolio._history(symbol, first)["splits"]
+        splits = portfolio.own_history(symbol, first)["splits"]
     except Exception:
         log.warning("%s could not be compared", symbol, exc_info=True)
         say = f"MMI finds no prices for {portfolio.called(symbol)}, so it cannot compare it. Check the ticker."
@@ -245,7 +245,7 @@ def holds(account: int) -> list[dict]:
     for symbol in dict.fromkeys(t["symbol"] for t in of.every if t["account"] == account):
         trades = of.trades(symbol)
         try:
-            shares = _held(trades, portfolio._history(symbol, date.fromisoformat(trades[0]["day"]))["splits"])
+            shares = _held(trades, portfolio.own_history(symbol, date.fromisoformat(trades[0]["day"]))["splits"])
         except Exception:
             log.warning("The shares of %s could not be counted", symbol, exc_info=True)
             shares = None
@@ -278,7 +278,7 @@ def as_they_were(ids: list[int]) -> None:
     trades = [t for t in portfolio.saved() if t["id"] in set(ids)]
     if len(trades) != len(set(ids)) or len({t["symbol"] for t in trades}) != 1:
         raise BadTrade("These trades have changed. Check again.")
-    history = portfolio._history(trades[0]["symbol"], min(date.fromisoformat(t["day"]) for t in trades))
+    history = portfolio.own_history(trades[0]["symbol"], min(date.fromisoformat(t["day"]) for t in trades))
     new = {}
     for t in trades:
         day = pd.Timestamp(t["day"])

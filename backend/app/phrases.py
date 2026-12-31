@@ -103,6 +103,7 @@ def _hits(phrase: str, cik: int) -> tuple[dict[str, dict], bool]:
             if not of.get("period_ending") or not FILE.fullmatch(name):
                 continue
             report = out.setdefault(of["adsh"], {"period_end": of["period_ending"], "files": [], "main": None})
+            report["filed"] = of.get("file_date") or ""
             report["files"].insert(0 if main else len(report["files"]), name)
             if main:
                 report["main"] = name
@@ -167,21 +168,24 @@ def _company(symbol: str) -> int:
 
 
 @ttl_cache(seconds=6 * 3600)
-def _look(symbol: str, phrase: str) -> tuple[int, dict[str, dict], list[dict]]:
+def _look(symbol: str, phrase: str) -> tuple[int, dict[str, dict], list[dict], str | None]:
     cik = _company(symbol)
     held = _held(cik)
     found, whole = _hits(phrase, cik)
     try:
-        ends = [y["period_end"] for y in financials(symbol)["annual"]]
+        accounts = financials(symbol)
+        ends, since = [y["period_end"] for y in accounts["annual"]], accounts.get("own_since")
     except Exception:
         log.warning("No accounts to compare the reports of %s with", symbol, exc_info=True)
-        ends = []
-    return cik, found, years(held, found, whole, ends, cik)
+        ends, since = [], None
+    if since:  # the reports before are another company's, which had this number at the SEC
+        held, found = ({n: r for n, r in reports.items() if r["filed"] >= since} for reports in (held, found))
+    return cik, found, years(held, found, whole, ends, cik), since
 
 
 def look(symbol: str, phrase: str) -> dict:
     asked = searched(phrase)
-    reports = _look(symbol, asked)[2]
+    _, _, reports, since = _look(symbol, asked)
     if not reports:
         raise market.DataUnavailable(f"The SEC's search holds no annual report of {symbol}.")
     typed = " ".join(re.sub(r"[\"“”]", " ", phrase).split()).strip(" ,;:.()")
@@ -190,6 +194,7 @@ def look(symbol: str, phrase: str) -> dict:
         "phrase": asked,
         "shorter": asked != typed,
         "signs": bool(SIGNS.search(asked)),
+        "own_since": since,
         "reports": reports,
     }
 
@@ -230,7 +235,7 @@ def quoted(page: str, phrase: str) -> dict | None:
 
 @ttl_cache(seconds=6 * 3600)
 def _sentence(symbol: str, phrase: str, accession: str) -> dict:
-    cik, found, _ = _look(symbol, phrase)
+    cik, found, *_ = _look(symbol, phrase)
     held = _held(cik)
     if accession in found:
         files = found[accession]["files"]

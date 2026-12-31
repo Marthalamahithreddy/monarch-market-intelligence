@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { type PhraseSentence, type PhraseYears, useApi } from "../lib/api";
 import { day, number } from "../lib/format";
-import { Failed, Loading } from "./Bits";
+import { Failed, Loading, OwnSince } from "./Bits";
 
 const month = (end: string) => day(end, "month");
 
@@ -93,6 +93,7 @@ function Years({ symbol, data }: { symbol: string; data: PhraseYears }) {
       {fixed.length > 0 && <p className="fine">The SEC's search had missed it in {fixed.length === 1 ? "one report" : `${fixed.length} reports`}. MMI put that right.</p>}
       {shown && <OneYear key={shown.accession} symbol={symbol} phrase={data.phrase} report={shown} found={found} />}
       <p className="fine">
+        <OwnSince since={data.own_since} />
         {data.shorter && "MMI left out the word with an apostrophe, because the SEC's search often misses those. "}
         {data.signs && "The search ignores signs such as + and $. "}
         {unknown > 0 && "Where MMI cannot tell, the SEC's search does not hold the report. "}

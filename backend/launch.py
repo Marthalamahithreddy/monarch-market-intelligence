@@ -94,6 +94,7 @@ def read_everything() -> None:
         practice,
         pricealerts,
         regular,
+        rivals,
         rules,
         screens,
         watchlist,
@@ -107,6 +108,7 @@ def read_everything() -> None:
         practice.account,
         practice.orders,
         regular.saved,
+        rivals.saved,
     ):
         read()
     for read in (newreports.rules, pricealerts.waiting, rules.saved, screens.saved, watchlist.saved):

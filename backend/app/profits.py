@@ -12,8 +12,10 @@ from .customers import spoken
 
 PARTS, WITHIN = "StatementBusinessSegmentsAxis", "ConsolidationItemsAxis"
 OF_PARTS = {"", "OperatingSegmentsMember"}  # how a part's own figure is marked, apart from the part
+HEAD_OFFICE = {"CorporateNonSegmentMember"}
 SEVERAL = re.compile(r"Aggregation|^Total|^ReportableSegments?Member$")
 OTHERS = re.compile(r"^(?:AllOther|Other|Corporate)", re.I)  # may lack a figure, because it is no business of its own
+REST = re.compile(r"^(?:AllOther|Other)", re.I)  # the same without a head office
 NO_PROFIT = re.compile(
     r"PerShare|Percent|^Other|^Noninterest|Tax(?:es)?(?:Expense|Benefit|Portion)|^IncomeLossFromEquityMethod|Nonoperating|Discontinued"
     r"|AttributableTo\w*NoncontrollingInterest|ComprehensiveIncome"
@@ -28,7 +30,7 @@ KINDS = {
         r"|Contribution(?:Margin|Profit)|(?:Income|Earnings|Profit)\w*Before\w*Interest|^\w*EBIT\b"
     ),
     "net": re.compile(r"^(?:NetIncomeLoss|ProfitLoss|IncomeLossFromContinuingOperations$)"),
-    "gross": re.compile(r"^GrossProfit$"),
+    "gross": re.compile(r"^GrossProfit$|Adjusted\w*Gross(?:Margins?|Profit)$"),  # the second is Axon's
 }
 SAYS_WHAT = re.compile(r"income|profit|earnings|EBIT|contribution|margin|loss", re.I)
 SHORT_FORM = re.compile(r"\s*(?:\(\w{1,2}\)|\[\w{1,2}\]|\*+|[\u00b9\u00b2\u00b3\u2070-\u2079]+|(?<=[a-z)]) ?\d)+$")
@@ -48,7 +50,8 @@ def kind_of(concept: str) -> str | None:
 
 def _fits(values: list[float], others: list[float], totals: list[float], loose: float) -> bool:
     """Whether the parts are a total that the report gives, alone or with what belongs to no part."""
-    sums = [sum(values), sum(values) + sum(others)]
+    # AMD marks what its head office cost as a gain, beside the right total.
+    sums = [sum(values), sum(values) + sum(others), sum(values) - sum(others)]
     return any(abs(s - t) <= loose for s in sums for t in totals)
 
 
@@ -122,7 +125,9 @@ def of_parts(facts: list[dict], split: list[dict], unit: float) -> dict | None:
     rows = [r for r in split if r["part"]]
     members = [r["member"] for r in rows]
     optional = {m for m in members if OTHERS.search(m.rpartition(":")[2])}
-    if len(set(members) - optional) < LEAST:
+    # DaVita has one large part, and calls all the rest "Other". Its own total then has to confirm both.
+    alone = len(set(members) - optional) < LEAST
+    if alone and (len(set(members)) < LEAST or optional != {m for m in members if REST.search(m.rpartition(":")[2])}):
         return None
     by_name: dict[str, list[dict]] = {}
     for f in facts:
@@ -144,12 +149,14 @@ def of_parts(facts: list[dict], split: list[dict], unit: float) -> dict | None:
                     found["totals"].append(f["amount"])
                     if within and within not in OF_PARTS and f["amount"] not in found["others"]:
                         found["others"].append(f["amount"])
-                elif within in OF_PARTS and OTHERS.search(f["part"].rpartition(":")[2]):
+                elif within in OF_PARTS | HEAD_OFFICE and OTHERS.search(f["part"].rpartition(":")[2]):
                     if f["amount"] not in found["others"]:  # LyondellBasell marks its head office as a part
                         found["others"].append(f["amount"])
             years[when] = _year(found, members, optional, unit)
             checked = checked and (bool(found["totals"]) or when == "earlier")
         if not years["now"] or not years["before"] or not any(years["now"].values()):
+            continue
+        if alone and (not checked or None in (*years["now"].values(), *years["before"].values())):
             continue
         mine = [f for f in by_name[concept] if f["part"] in members]
         whole = {f["when"]: f["amount"] for f in by_name[concept] if not f["part"] and not f["within"]}

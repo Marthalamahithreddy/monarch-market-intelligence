@@ -744,8 +744,8 @@ def recent_filings(company, limit: int = 6) -> list[dict]:
     ]
 
 
-def of_one_company(facts: list) -> list:
-    """Without what another company filed under the same number.
+def taken_over(facts: list) -> date | None:
+    """When a company filed its first annual report under a number that was another company's before, or None.
 
     Republic Airways took over Mesa's number at the SEC in 2025. Its first report gives other total assets for the end
     of 2024 than Mesa's own did, 2.8 billion instead of 0.4. So all that was filed before is about Mesa. A company that
@@ -765,7 +765,7 @@ def of_one_company(facts: list) -> list:
             begins = min(day for day, value in given if abs(value - last) <= 0.05 * last)
             since = max(since or begins, begins)
     if not since:
-        return facts
+        return None
     earned: dict[tuple, tuple[set, set]] = {}
     for f in facts:
         if _concept(f) in EARNED and f.numeric_value and f.period_start and not f.dimensions and f.filing_date:
@@ -774,8 +774,14 @@ def of_one_company(facts: list) -> list:
                 given = earned.setdefault((_concept(f), f.period_start, f.period_end), (set(), set()))
                 given[f.filing_date >= since].add(float(f.numeric_value))
     if any(abs(a - b) <= 0.1 * abs(b) for old, new in earned.values() for a in old for b in new):
-        return facts
-    return [f for f in facts if f.filing_date and f.filing_date >= since]
+        return None
+    return since
+
+
+def of_one_company(facts: list) -> list:
+    """Without what another company filed under the same number."""
+    since = taken_over(facts)
+    return [f for f in facts if f.filing_date and f.filing_date >= since] if since else facts
 
 
 @ttl_cache(6 * 3600)
@@ -785,7 +791,8 @@ def _sec(symbol: str) -> dict:
     edgar.set_identity(sec_identity())
     company = edgar.Company(symbol)
     facts = list(company.get_facts() or [])
-    facts = of_one_company(facts + newest.missing(company, facts))
+    facts += newest.missing(company, facts)
+    since, facts = taken_over(facts), of_one_company(facts)
     splits = yf.Ticker(symbol).splits
     if len(splits):
         splits = divide(symbol, splits)[0]  # a spin-off does not change anyone's number of shares
@@ -821,6 +828,7 @@ def _sec(symbol: str) -> dict:
         "debt_known": None if due else otherwise(facts, company.cik, company.sic),
         "filings": filings,
         "trailing": trailing_eps(facts, splits),
+        "own_since": since and since.isoformat(),
     }
 
 

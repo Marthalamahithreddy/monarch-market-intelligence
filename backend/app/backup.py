@@ -16,7 +16,20 @@ from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path
 
-from . import alerts, arrange, journal, monthly, notices, portfolio, practice, pricealerts, screens, upcoming, watchlist
+from . import (
+    alerts,
+    arrange,
+    journal,
+    monthly,
+    notices,
+    portfolio,
+    practice,
+    pricealerts,
+    rivals,
+    screens,
+    upcoming,
+    watchlist,
+)
 from .cache import clear_all
 from .config import DATA, ROOT
 
@@ -42,6 +55,7 @@ TABLES = {
         "groups",
         "members",
         "page_order",
+        "rivals",
     },
     "screens.db": {"screens"},
 }
@@ -278,6 +292,7 @@ CREATE TABLE monthly (id, tell, send, since);
 CREATE TABLE report_rules (id, tell, debt, figures, claims, own);
 CREATE TABLE notices (id, at, kind, symbol, title, text, seen);
 CREATE TABLE page_order (id, sections, away);
+CREATE TABLE rivals (id, name, symbols);
 CREATE TABLE screens (id, name, filters, matches, entered, departed, changed_at);
 """
 
@@ -311,7 +326,7 @@ def restore(data: bytes) -> dict:
             # An alert that already went out must not go out again.
             with closing(alerts._connect()) as con, con:
                 con.executemany("INSERT OR IGNORE INTO sent VALUES (?, ?, ?)", sent)
-            parts = (portfolio, journal, practice, upcoming, screens, pricealerts, notices, monthly, arrange)
+            parts = (portfolio, journal, practice, upcoming, screens, pricealerts, notices, monthly, arrange, rivals)
             for part in parts:
                 (portfolio.connect if part is portfolio else part._connect)().close()
         except (OSError, sqlite3.Error) as exc:

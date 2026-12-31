@@ -618,6 +618,27 @@ export type Signs = {
   /** False when the latest annual report could not be read. */
   complete: boolean;
 };
+/** Companies saved under a name, to compare them again. */
+export type Rivals = { id: number; name: string; symbols: string[] };
+/** Companies that asked to join the market. `registered` is when they registered with the exchange, the last step. */
+export type ListedSoon = {
+  items: {
+    name: string;
+    industry: string | null;
+    exchange: string;
+    /** The ticker it wants, if it said so. */
+    symbol: string | null;
+    low: number | null;
+    high: number | null;
+    first: string;
+    newest: string;
+    registered: string | null;
+    url: string;
+  }[];
+  near: number;
+  days: number;
+  unread: number;
+};
 export type Listings = {
   items: {
     symbol: string;
@@ -753,6 +774,8 @@ export type Watchlist = {
     price: number | null;
     change_pct: number | null;
     month_pct: number | null;
+    /** Nothing with this ticker trades any more. */
+    gone: boolean;
     /** Daily closes over the past month, ending with the latest price. */
     month: number[];
     market_cap: number | null;
@@ -836,6 +859,7 @@ export type PhraseYears = {
   phrase: string;
   shorter: boolean;
   signs: boolean;
+  own_since?: string | null;
   reports: { period_end: string; url: string | null; accession: string | null; there: boolean | null }[];
 };
 /** The sentence with the phrase: what is before it, the phrase, and what is after it. */
@@ -873,7 +897,8 @@ export type Report = {
   measures?: OwnFigure[];
   boasts?: Boast[];
 };
-export type Changes = { symbol: string; reports: Report[] };
+/** `own_since` is the day of its first report, if its number at the SEC was another company's before. */
+export type Changes = { symbol: string; own_since?: string | null; reports: Report[] };
 export type Trade = {
   id: number;
   symbol: string;
@@ -909,8 +934,11 @@ export type Holding = {
   average_cost: number | null;
   price: number;
   price_time: number;
-  price_source: string;
+  /** null if there is only the user's own trade to go by */
+  price_source: string | null;
   old: boolean;
+  /** No longer trades, or its ticker is another company's now. It counts at the last price there is. */
+  left: "gone" | "other" | null;
   change_pct: number | null;
   value: number;
   dividends: number;

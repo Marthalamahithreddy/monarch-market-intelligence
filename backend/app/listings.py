@@ -99,11 +99,12 @@ def read_index(packed: bytes, forms: tuple[str, ...]) -> pd.DataFrame:
     return pd.DataFrame(rows, columns=["form", "company", "cik", "filing_date", "accession_number"])
 
 
+@ttl_cache(3600)
 def _quarter(year: int, quarter: int) -> pd.DataFrame:
     import edgar
     from edgar.httprequests import get_with_retry, inspect_response
 
-    forms = (*PROSPECTUS, "8-A12B")
+    forms = (*PROSPECTUS, "8-A12B", "424B3", "S-1", "S-1/A", "F-1", "F-1/A", "RW", *REPORTS)  # the rest is for soon.py
     try:
         answer = get_with_retry(f"https://www.sec.gov/Archives/edgar/full-index/{year}/QTR{quarter}/form.gz")
         inspect_response(answer)
@@ -113,11 +114,11 @@ def _quarter(year: int, quarter: int) -> pd.DataFrame:
     except Exception:
         log.warning("The SEC's list for %s Q%s could not be read directly", year, quarter, exc_info=True)
     # edgartools takes far more memory, but knows what to do when a quarter has just begun or its list is empty.
-    filings = edgar.get_filings(year=year, quarter=quarter, form=list(forms), amendments=False)
+    filings = edgar.get_filings(year=year, quarter=quarter, form=list(forms))
     return filings.data.to_pandas() if filings is not None and len(filings) else read_index(gzip.compress(b""), forms)
 
 
-def _filings(since: date, until: date) -> pd.DataFrame:
+def filings(since: date, until: date) -> pd.DataFrame:
     parts = [p for q in pd.period_range(since, until, freq="Q") if len(p := _quarter(q.year, q.quarter))]
     if not parts:
         raise market.DataUnavailable("the SEC's list of filings is empty")
@@ -149,7 +150,7 @@ def _fetch(known: dict) -> dict:
     edgar.set_identity(sec_identity())
     today = date.today()
     since = today - timedelta(days=DAYS)
-    found = candidates(_filings(since - timedelta(days=AHEAD), today), since)
+    found = candidates(filings(since - timedelta(days=AHEAD), today), since)
 
     def look(c: dict) -> dict | None:
         old = known.get(c["id"])
@@ -220,6 +221,11 @@ def _prices(symbols: tuple[str, ...]) -> pd.DataFrame | None:
     return found
 
 
+def title(name: str) -> str:
+    """The SEC writes many names in capitals only."""
+    return name.title() if name.isupper() else name
+
+
 def joined(c: dict, started: str | None) -> str:
     """Trading begins just before or on the day the prospectus is filed. Without a sale of shares it can be later."""
     if not started:
@@ -250,7 +256,7 @@ def view() -> dict:
     items = []
     for c in shown:
         since = none if prices is None else follow(prices, c["symbol"], c["price"], c["filed"])
-        name = names.get(c["symbol"]) or (c["name"].title() if c["name"].isupper() else c["name"])
+        name = names.get(c["symbol"]) or title(c["name"])
         item = {k: c[k] for k in ("symbol", "industry", "price", "raised", "url")}
         item |= {"name": name, "joined": joined(c, since["started"]), "now": since["now"], "change": since["change"]}
         items.append(item)

@@ -4,6 +4,7 @@ import { BigInvestors } from "../components/BigInvestors";
 import { Change, Failed } from "../components/Bits";
 import { FilterBar } from "../components/FilterBar";
 import { JustListed } from "../components/JustListed";
+import { ListedSoon } from "../components/ListedSoon";
 import { MarketMap, type Plan } from "../components/MarketMap";
 import { NoMatch } from "../components/NoMatch";
 import { Ghost, GhostRows } from "../components/Skeleton";
@@ -334,6 +335,7 @@ export function Market() {
       {/* Someone who filters wants the table, so nothing stands before it. */}
       {data && !filtering && <BigInvestors />}
       {data && !filtering && <JustListed />}
+      {data && !filtering && <ListedSoon />}
       {!data ? (
         <GhostRows count={12} />
       ) : rows.length ? (

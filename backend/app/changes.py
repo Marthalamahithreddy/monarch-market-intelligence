@@ -21,7 +21,7 @@ from .sentences import sentences
 
 log = logging.getLogger(__name__)
 SAVED = DATA / "changes"
-VERSION = 17  # raise this when the comparison changes, so saved results are worked out again
+VERSION = 18  # raise this when the comparison changes, so saved results are worked out again
 
 SAME_SENTENCE = 0.6  # share of words two sentences have in common to count as one reworded
 CONTAINED = 0.85  # or the share of the new sentence found in a single old one
@@ -509,6 +509,15 @@ def changes(symbol: str) -> dict:
         feeds.failed("SEC: filings", exc)
         log.warning("Reports unavailable for %s", symbol, exc_info=True)
         raise market.DataUnavailable(f"The SEC's reports for {symbol} could not be loaded.") from exc
+    try:
+        figures = financials(symbol)
+    except Exception:
+        log.warning("No figures for %s", symbol, exc_info=True)
+        figures = {"annual": [], "quarters": []}  # the text is still worth reading
+    # Republic Airways has the number that was Mesa's, so the reports before its own first one are about Mesa.
+    since = figures.get("own_since")
+    if since:
+        annual, quarterly = ([f for f in found if str(f.filing_date) >= since] for found in (annual, quarterly))
     reports = []
     if quarterly and (not annual or quarterly[0].filing_date > annual[0].filing_date):
         before = quarterly[1] if len(quarterly) > 1 else None
@@ -516,14 +525,11 @@ def changes(symbol: str) -> dict:
     if len(annual) > 1:
         reports.append(_compare(company, "10-K", annual[0], annual[1], []))
     if not reports:
-        raise market.DataUnavailable(f"{symbol} has no two US annual reports to compare.")
-    try:
-        figures = financials(symbol)
-    except Exception:
-        log.warning("No figures for %s", symbol, exc_info=True)
-        figures = {"annual": [], "quarters": []}  # the text is still worth reading
+        raise market.DataUnavailable(
+            f"{symbol} has no two US annual reports {'of its own ' if since else ''}to compare."
+        )
     for r in reports:
         for b in r.get("boasts") or []:
             b["phrase"] = boasts.core(b["before"])
         _add_numbers(r, figures["annual" if r["now"]["form"] == "10-K" else "quarters"], figures.get("currency"))
-    return {"symbol": symbol, "reports": reports}
+    return {"symbol": symbol, "own_since": since, "reports": reports}

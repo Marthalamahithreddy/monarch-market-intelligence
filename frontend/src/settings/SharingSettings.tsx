@@ -6,6 +6,8 @@ import { type Filters, request } from "../lib/api";
 import { orderWords } from "../lib/arrange";
 import { inWords } from "../lib/filters";
 import { useWatchlist } from "../lib/watch";
+import { lookAtThemes, type SavedTheme } from "../theme/preferences";
+import { update, useTheme } from "../theme/theme";
 import { Setting } from "./Setting";
 
 type Named = { name: string; have?: boolean };
@@ -14,19 +16,32 @@ type Page = { sections: string[]; away: string[] };
 type SetUp = {
   screens: (Named & { filters: Filters })[];
   groups: (Named & { symbols: string[] })[];
+  rivals: (Named & { symbols: string[] })[];
+  /** Kept in the browser, so MMI only checks them. */
+  themes: (SavedTheme & { have?: boolean; kept?: boolean })[];
   rules: (Matters & { have?: boolean; kept?: boolean }) | null;
   page: (Page & { have?: boolean; kept?: boolean }) | null;
 };
-type Added = { screens: number; groups: number; stocks: number; rules: boolean; page: boolean; missing: string[] };
+type Added = { screens: number; groups: number; rivals: number; stocks: number; rules: boolean; page: boolean; missing: string[] };
 type Row = { id: string; title: string; text: string; have?: boolean; kept?: boolean };
 
 const FORMAT = 1; // as in sharing.py
 const FILE = "mmi-setup.json";
 const count = (n: number, one: string) => (n ? `${n} ${one}${n === 1 ? "" : "s"}` : null);
 
+const SIDEBAR = { dark: "dark", accent: "accent", page: "light" };
+
 const rowsOf = (s: SetUp): Row[] => [
   ...s.screens.map((x, i) => ({ id: `screen ${i}`, title: `Saved screen: ${x.name}`, text: inWords(x.filters), have: x.have })),
   ...s.groups.map((x, i) => ({ id: `group ${i}`, title: `Watchlist group: ${x.name}`, text: x.symbols.join(", "), have: x.have })),
+  ...s.rivals.map((x, i) => ({ id: `rivals ${i}`, title: `To compare: ${x.name}`, text: x.symbols.join(", "), have: x.have })),
+  ...s.themes.map((x, i) => ({
+    id: `theme ${i}`,
+    title: `Theme: ${x.name}`,
+    text: x.kept ? "There is no room, because you have 8 themes of your own." : `${x.accent ?? "MMI's own accent"}, ${x.surface === "accent" ? "tinted" : x.surface} background, ${SIDEBAR[x.rail]} sidebar`,
+    have: x.have,
+    kept: x.kept,
+  })),
   ...(s.rules ? [{ ...s.rules, id: "rules", title: "What matters in a new report", text: rulesInWords(s.rules) }] : []),
   ...(s.page ? [{ ...s.page, id: "page", title: "Order of a company's page", text: orderWords(s.page) }] : []),
 ];
@@ -38,6 +53,8 @@ const chosen = (s: SetUp, off: string[]) =>
       mmi_setup: FORMAT,
       screens: s.screens.filter((_, i) => !off.includes(`screen ${i}`)).map(({ name, filters }) => ({ name, filters })),
       groups: s.groups.filter((_, i) => !off.includes(`group ${i}`)).map(({ name, symbols }) => ({ name, symbols })),
+      rivals: s.rivals.filter((_, i) => !off.includes(`rivals ${i}`)).map(({ name, symbols }) => ({ name, symbols })),
+      themes: s.themes.filter((_, i) => !off.includes(`theme ${i}`)).map(({ name, accent, surface, rail }) => ({ name, accent, surface, rail })),
       rules: s.rules && !off.includes("rules") ? s.rules : null,
       page: s.page && !off.includes("page") ? s.page : null,
     },
@@ -62,7 +79,7 @@ function Choose({ rows, off, setOff }: { rows: Row[]; off: string[]; setOff: (of
             <span>
               {r.title}
               {r.have && " (you have this)"}
-              {r.kept && " (yours stays as it is)"}
+              {r.kept && !r.id.startsWith("theme") && " (yours stays as it is)"}
               <br />
               <span className="fine">{r.text}</span>
             </span>
@@ -82,6 +99,7 @@ export function SharingSettings() {
   const [busy, setBusy] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
   const { reload } = useWatchlist();
+  const { themes } = useTheme().preferences;
   async function run(work: () => Promise<string | null>) {
     setBusy(true);
     setProblem(null);
@@ -96,10 +114,11 @@ export function SharingSettings() {
   const show = (from: "mine" | "file", ask: () => Promise<SetUp>) =>
     run(async () => {
       setOpen(null);
-      const setup = await ask();
+      const asked = await ask();
+      const setup = { ...asked, themes: from === "mine" ? themes : lookAtThemes(asked.themes, themes) };
       if (!rowsOf(setup).length)
         return from === "mine"
-          ? "There is nothing to share yet. Save a screen, make a watchlist group or arrange a company's page first."
+          ? "There is nothing to share yet. Save a screen, a theme or companies to compare, make a watchlist group, or arrange a company's page first."
           : "There is nothing in that file.";
       setOff([]);
       setOpen({ from, setup });
@@ -116,12 +135,16 @@ export function SharingSettings() {
   }
   const add = (setup: SetUp) =>
     run(async () => {
+      const looks = setup.themes.filter((t, i) => !t.have && !t.kept && !off.includes(`theme ${i}`));
       const a = await request<Added>("/setup?save=true", { method: "PUT", body: chosen(setup, off) });
+      if (looks.length) update({ themes: [...themes, ...looks.map(({ name, accent, surface, rail }) => ({ name, accent, surface, rail }))] });
       setOpen(null);
       reload();
       const parts = [
         count(a.screens, "saved screen"),
         count(a.groups, "watchlist group"),
+        a.rivals && `${a.rivals} ${a.rivals === 1 ? "group" : "groups"} of companies to compare`,
+        count(looks.length, "theme"),
         a.rules && "what matters in a new report",
         a.page && "the order of a company's page",
       ].filter((p) => typeof p === "string");
@@ -129,6 +152,7 @@ export function SharingSettings() {
         parts.length ? `Added: ${new Intl.ListFormat("en-US").format(parts)}.` : "Nothing was added.",
         a.stocks && `Your watchlist has ${count(a.stocks, "new stock")}.`,
         a.missing.length && `Left out, because no price was found: ${a.missing.join(", ")}.`,
+        looks.length && "You find a new theme under Appearance.",
         a.rules && "To get messages about new reports, turn them on under Alerts.",
       ]
         .filter(Boolean)
@@ -143,7 +167,7 @@ export function SharingSettings() {
       </h2>
       <Setting
         title="Save yours as a file"
-        hint="Your saved screens, watchlist groups, what matters to you in a new report, and the order of a company's page. Never trades, amounts, goals, notes or keys."
+        hint="Your saved screens, watchlist groups, companies to compare, themes, what matters to you in a new report, and the order of a company's page. Never trades, amounts, goals, notes or keys."
       >
         <button type="button" onClick={() => show("mine", () => request<SetUp>("/setup"))} disabled={busy}>
           Choose what goes in

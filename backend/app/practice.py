@@ -24,7 +24,7 @@ from time import monotonic
 
 import pandas as pd
 
-from . import market, past, portfolio, watchlist
+from . import departed, market, past, portfolio, watchlist
 from .config import DATA
 from .financials import split_factor, undo_spin_offs
 from .portfolio import BadTrade
@@ -48,6 +48,8 @@ FIELDS += ("reason", *NEWER)
 # How a waiting sale with a stop loss is saved. MMI up to v2.1 does not know what a stop loss is, and would sell at once
 # if it were put back and found such an order waiting.
 GUARDING = "guarding"
+LEFT = "It no longer trades, so you were paid its last price."
+RECENT = timedelta(days=30)  # for how long the page tells about something that happened by itself
 _no_rates = 0.0  # until when the interest rates are not asked for
 _seen: datetime | None = None  # when `messages` last looked at the orders
 
@@ -335,6 +337,8 @@ def settle(now: datetime | None = None, rule: int | None = None) -> None:
 
         def one(order: dict) -> dict | None:
             try:
+                if now - datetime.fromisoformat(order["placed"]) > departed.STALE and departed.gone(order["symbol"]):
+                    return {"status": "ended", "at": now, "reason": f"Nothing trades as {order['symbol']} any more."}
                 return _try(order, now)
             except Exception:
                 log.warning("Could not check practice order %s", order["id"], exc_info=True)
@@ -667,11 +671,12 @@ def messages(since: str) -> list[dict]:
         _seen = now
     out = []
     for o in orders():
-        waited = o["limit_price"] is not None or o["stop_price"] is not None or o["status"] == "refused"
+        paid = o["reason"] == LEFT
+        waited = o["limit_price"] is not None or o["stop_price"] is not None or o["status"] == "refused" or paid
         if not waited or o["status"] not in ("filled", "refused", "ended") or o["at"][:10] < since:
             continue
         at, symbol = datetime.fromisoformat(o["at"]), o["symbol"]
-        if o["status"] == "filled" and at - datetime.fromisoformat(o["placed"]) < timedelta(minutes=1):
+        if o["status"] == "filled" and at - datetime.fromisoformat(o["placed"]) < timedelta(minutes=1) and not paid:
             continue  # the page has just said so
         when = f"{at:%b} {at.day} at {at:%I:%M %p} New York time".replace(" at 0", " at ")
         what = "bought" if o["side"] == "buy" else "sold"
@@ -679,7 +684,9 @@ def messages(since: str) -> list[dict]:
             f"Practice: {symbol} order not done",
             f"Your practice order to {o['side']} {symbol} ended. {o['reason']}",
         )
-        if o["status"] == "filled":
+        if paid:
+            title, text = f"Practice: {symbol} no longer trades", _news([o], at)[0]
+        elif o["status"] == "filled":
             title = f"Practice: {what} {symbol}"
             size = f"{o['filled']:,.4f}".rstrip("0").rstrip(".")
             by = f"Your {o['reason'] or 'order'} {what} {size} {symbol}"
@@ -690,6 +697,35 @@ def messages(since: str) -> list[dict]:
 
 
 # --- The account ----------------------------------------------------------------------------------
+
+
+def _pay_out(found: dict[str, dict | None], rule: int | None) -> bool:
+    """Turns shares of companies that left the market into cash, as a takeover does. Otherwise they stay forever."""
+    left = [f["row"] for f in found.values() if f and f["row"]["left"] and f["row"]["shares"]]
+    if not left:
+        return False
+    at = _now().astimezone(market.NY).isoformat(timespec="seconds")
+    with LOCK, closing(_connect()) as con, con:
+        for row in left:
+            if [o["reason"] for o in orders("filled", rule) if o["symbol"] == row["symbol"]][-1] == LEFT:
+                continue  # another page did it at the same moment
+            order = {"symbol": row["symbol"], "side": "sell", "shares": row["shares"], "placed": at}
+            sold = _save(con, order, rule)
+            con.execute(
+                f"UPDATE {_table(rule)} SET status='filled', at=?, price=?, filled=?, reason=? WHERE id=?",
+                (at, row["price"], row["shares"], LEFT, sold),
+            )
+    return True
+
+
+def _news(done: list[dict], now: datetime) -> list[str]:
+    """What happened by itself lately."""
+    since = (now - RECENT).isoformat()
+    return [
+        f"{o['symbol']} no longer trades. You were paid ${o['price']:,.2f} a share, the last price MMI knows."
+        for o in done
+        if o["reason"] == LEFT and o["at"] >= since
+    ]
 
 
 def same_money_in_fund(began: dict, now: datetime) -> pd.Series:
@@ -721,8 +757,13 @@ def view(rule: int | None = None) -> dict:
     waiting = [_today(o) for o in everything if o["status"] == "waiting"]
     done = trades(rule)
     found = portfolio.work_out(done, _quote, True)
+    if _pay_out(found, rule):
+        everything, done = orders(rule=rule), trades(rule)
+        waiting = [_today(o) for o in everything if o["status"] == "waiting"]
+        found = portfolio.work_out(done, _quote, True)
     cash = money_left(found, rule)
     out = portfolio.overview(found, max(0.0, cash))
+    out["notes"] = _news(everything, now) + out["notes"]
     complete = out.pop("complete")
     try:
         free = max(0.0, cash - _held_back(waiting))

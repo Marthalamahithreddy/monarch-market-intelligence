@@ -37,7 +37,9 @@ def _believable(sale: dict, history: dict) -> bool:
 def _one(symbol: str, trades: list[dict], today: date) -> tuple[list[dict], str | None]:
     """The sales of one stock, a day's together, and why some of them cannot be followed."""
     try:
-        history = portfolio._history(symbol, date.fromisoformat(trades[0]["day"]))
+        history = portfolio.own_history(symbol, date.fromisoformat(trades[0]["day"]))
+        if history.get("left"):
+            return [], "price"
         quote = watchlist.latest_quote(symbol)
     except Exception:
         log.warning("Could not follow %s after its sale", symbol, exc_info=True)

@@ -13,11 +13,13 @@ import re
 import sqlite3
 from contextlib import closing
 
+import lxml.html
+
 from .config import DATA
 
 log = logging.getLogger(__name__)
 DB = DATA / "filings.db"
-VERSION = 3  # raise this when the rules change, so saved answers are worked out again
+VERSION = 4  # raise this when the rules change, so saved answers are worked out again
 
 ITEMS_8K = {
     "1.01": "Signed a major agreement",
@@ -119,6 +121,42 @@ def page_of(filing) -> str:
         return filing.html() or ""
     finally:
         let_go()
+
+
+ACCOUNTS = re.compile(r"name=[\"']us-gaap:Assets[\"']")
+BODY = re.compile(r"<body\b[^>]*>(.*)</body>", re.I | re.S)
+
+
+def exhibits_in(index: str) -> list[str]:
+    """The files of exhibit 13 in the SEC's list of what was sent with a report."""
+    found = []
+    for row in lxml.html.fromstring(index).iter("tr"):
+        kinds = [" ".join(c.text_content().split()) for c in row.iter("td")]
+        name = next((a.get("href") or "" for a in row.iter("a")), "").rpartition("/")[2]
+        if any(k.startswith("EX-13") for k in kinds) and name.lower().endswith((".htm", ".html")):
+            found.append(name)
+    return found
+
+
+def with_accounts(filing) -> tuple[str, str]:
+    """The main document of a report, and what an annual one leaves to exhibit 13: nothing at most companies.
+
+    IBM and Wells Fargo send their accounts, and what the management says about them, as a file of their own.
+    """
+    page = page_of(filing)
+    if not filing.form.startswith("10-K") or "<ix:" not in page or ACCOUNTS.search(page):
+        return page, ""
+    index = filing_url(filing.cik, filing.accession_no)
+    return page, "\n".join(read_page(f"{index.rsplit('/', 1)[0]}/{name}") for name in exhibits_in(read_page(index)))
+
+
+def joined(page: str, exhibit: str) -> str:
+    """Both as one page. Only one of them explains the marks: the first at IBM, and the second at Wells Fargo."""
+    if not exhibit:
+        return page
+    inside = "\n".join(b[1] for b in BODY.finditer(exhibit)) or exhibit
+    before, end, after = page.rpartition("</body>")
+    return before + inside + end + after if end else page + inside
 
 
 HEADING = re.compile(
@@ -378,7 +416,7 @@ def understand(filing) -> dict | None:
     if row:
         return json.loads(row[0])
     try:
-        text = plain(page_of(filing))
+        text = plain(joined(*with_accounts(filing)))
         if len(text) < 300:
             raise ValueError("the filing is empty")
     except Exception:

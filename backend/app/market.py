@@ -358,6 +358,8 @@ def daily(symbol: str, years: int, adjusted: bool) -> pd.DataFrame:
             return saved
     try:
         df = yf.Ticker(symbol).history(period=f"{years}y", auto_adjust=adjusted)
+        if df.empty:  # it also looks like this when Yahoo was too slow
+            df = yf.Ticker(symbol).history(period=f"{years}y", auto_adjust=adjusted)
         df = df.dropna(subset=["Open", "High", "Low", "Close"]) if not df.empty else df
         if df.empty:
             raise DataUnavailable(f"No price history found for {symbol}.")

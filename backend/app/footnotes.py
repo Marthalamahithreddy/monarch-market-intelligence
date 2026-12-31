@@ -42,6 +42,12 @@ OWN_LINE = {"p", "div", "li", "table", "tr", "h1", "h2", "h3", "h4", "h5", "h6"}
 SKIPPED = {"ix:exclude", "script", "style"}  # page numbers and running headers are marked as not part of a footnote
 FEW_CELLS = 6
 MOSTLY_FIGURES = 0.3
+DISCUSSION = re.compile(r"(?:management['’]?s?|financial) (?:discussion|review)\b.{0,120}$", re.I)
+AFTER_DISCUSSION = re.compile(
+    r"(?:report of (?:management|independent)|management['’]?s? (?:report|responsibilit)"
+    r"|consolidated (?:statements? of |income statement|balance sheets?)|notes to (?:the )?consolidated)\b.{0,120}$",
+    re.I,
+)
 LEFT_OUT = "\0"  # stands where a table was
 
 
@@ -156,6 +162,17 @@ def _customers(report) -> dict | None:
     except Exception:  # the footnotes are still worth reading
         log.warning("The biggest customers could not be read", exc_info=True)
         return None
+
+
+def discussion(exhibit: str) -> str | None:
+    """What the management says about the year in exhibit 13, which has no numbered items to find it by."""
+    parser = lxml.html.HTMLParser(encoding="utf-8", huge_tree=True)
+    paragraphs = (_together([lxml.html.document_fromstring(exhibit.encode(), parser=parser)], {}) or "").split("\n\n")
+    starts = [i for i, p in enumerate(paragraphs) if DISCUSSION.match(p)]
+    ends = [i for i, p in enumerate(paragraphs) if AFTER_DISCUSSION.match(p)]
+    # The contents name both too, so the longest piece between two headings is the text itself.
+    pieces = [paragraphs[a : min((b for b in ends if b > a), default=a)] for a in starts]
+    return "\n\n".join(max(pieces, key=lambda p: sum(map(len, p)), default=[])) or None
 
 
 def read(page: str) -> dict:

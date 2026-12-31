@@ -4,6 +4,7 @@ import { Change, Failed, Loading } from "../components/Bits";
 import { Help } from "../components/Help";
 import { More } from "../components/More";
 import { Search } from "../components/Search";
+import { SavedRivals, SaveRivals } from "../components/Rivals";
 import { type Measure, Standing } from "../components/Standing";
 import { Alike, TogetherPast } from "../components/TogetherPast";
 import { TogetherYears } from "../components/TogetherYears";
@@ -266,6 +267,7 @@ function Ideas({ show }: { show: (list: string[]) => void }) {
               </button>
             </li>
             {own.filter(([, symbols]) => symbols.length > 1).map(idea)}
+            <SavedRivals show={show} />
           </ul>
           {note && (
             <p className="fine" role="status">
@@ -343,6 +345,7 @@ export function Compare() {
         {tickers.length < MAX && <Search label="Add a company" placeholder="Add a company" onPick={add} />}
       </div>
       {tickers.length > 0 && tickers.length < MAX && <Similar to={tickers[0]} taken={tickers} add={add} />}
+      {tickers.length > 1 && !SITE && <SaveRivals tickers={tickers} />}
       {!tickers.length && <Ideas show={show} />}
       {error && <Failed message={error} retry={reload} />}
       {data

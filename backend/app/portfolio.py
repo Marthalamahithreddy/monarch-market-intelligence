@@ -17,7 +17,7 @@ from datetime import date, datetime, timedelta
 
 import pandas as pd
 
-from . import inflation, market, tables, watchlist
+from . import departed, inflation, market, tables, watchlist
 from .config import DATA
 from .financials import split_factor, undo_spin_offs
 from .screener import clean
@@ -419,7 +419,9 @@ def _odd(t: dict, history: dict) -> str | None:
 
 def on_day(trade: dict) -> dict:
     """What the market paid that day, in the shares of that day, and `why` a trade looks wrong. Nothing is saved."""
-    history = _history(trade["symbol"], date.fromisoformat(trade["day"]))
+    history = own_history(trade["symbol"], date.fromisoformat(trade["day"]))
+    if history.get("left"):
+        return {"day": None, "why": f"{_no_prices(trade['symbol'], history)} Check the ticker and the date."}
     day, index = pd.Timestamp(trade["day"]), history["close"].index
     if not len(index) or not index[0] <= day <= index[-1]:
         return {"day": None, "why": None}
@@ -464,7 +466,7 @@ def look(data: bytes, account: int | None = None, sheet: str | None = None) -> d
 
     def known(symbol: str) -> None:
         try:
-            histories[symbol] = _history(
+            histories[symbol] = own_history(
                 symbol, min(date.fromisoformat(t["day"]) for t in trades if t["symbol"] == symbol)
             )
         except market.DataUnavailable:
@@ -484,7 +486,9 @@ def look(data: bytes, account: int | None = None, sheet: str | None = None) -> d
     seen: Counter = Counter()
     for t in trades:
         key = _exact(t)
-        t |= {"kind": "new", "add": True, "why": _odd(t, histories[t["symbol"]])}
+        history = histories[t["symbol"]]
+        why = _no_prices(t["symbol"], history) if history.get("left") else _odd(t, history)
+        t |= {"kind": "new", "add": True, "why": why}
         if left.get(key):
             left[key].pop()
             t |= {"kind": "same", "add": False, "why": None}
@@ -542,6 +546,24 @@ def _history(symbol: str, since: date) -> dict:
     return history(symbol, next(y for y in (5, 10, 20, 50) if y > age + 0.1))
 
 
+def own_history(symbol: str, since: date) -> dict:
+    """The history behind the user's own trades, the first of which was on this day.
+
+    `left` is "gone" for something that no longer trades and has no prices any more, and "other" if the ticker belongs
+    to another company now. Neither has any prices then.
+    """
+    try:
+        found = _history(symbol, since)
+    except market.DataUnavailable:
+        if kind(symbol) != "share" or not departed.gone(symbol):
+            raise
+        return departed.nothing() | {"left": "gone"}
+    close = found.get("close")
+    if kind(symbol) == "share" and close is not None and departed.begins_late(close, since):
+        return departed.nothing() | {"left": "other", "begins": close.index[0].date() if len(close) else None}
+    return found
+
+
 def history(symbol: str, years: int) -> dict:
     frame = market.daily(symbol, years, False)
     none = pd.Series(0.0, index=frame.index)
@@ -582,7 +604,7 @@ def check_sales(symbol: str, trades: list[dict], moved: list[dict] | None = None
     moved = [m for m in moves() if m["symbol"] == symbol] if moved is None else moved
     if trades or moved:
         first = min(x["day"] for x in [*trades, *moved])
-        by_account(symbol, trades, moved, _history(symbol, date.fromisoformat(first))["splits"])
+        by_account(symbol, trades, moved, own_history(symbol, date.fromisoformat(first))["splits"])
 
 
 def by_account(symbol: str, trades: list[dict], moved: list[dict], splits: pd.Series) -> list[dict]:
@@ -657,7 +679,7 @@ def held() -> list[str]:
         if all(t["side"] == "buy" for t in trades):
             return True
         try:
-            splits = _history(symbol, date.fromisoformat(trades[0]["day"]))["splits"]
+            splits = own_history(symbol, date.fromisoformat(trades[0]["day"]))["splits"]
         except Exception:
             log.warning("Splits of %s could not be checked, so it counts as owned", symbol, exc_info=True)
             return True
@@ -748,7 +770,7 @@ def cost_left(symbol: str, grouped: dict[str, list[dict]], until: str = "9999") 
         paid = t["shares"] * t["price"] + t["fee"]
         if t.get("source") in grouped:
             old = [x for x in grouped[t["source"]] if x["day"] < day]
-            theirs = _history(t["source"], date.fromisoformat(old[0]["day"]))["splits"] if old else None
+            theirs = own_history(t["source"], date.fromisoformat(old[0]["day"]))["splits"] if old else None
             paid = cost_left(t["source"], grouped, day) * _share(t, old, theirs) if old else paid
         cost += paid
     return cost
@@ -762,7 +784,7 @@ def average_cost(symbol: str) -> float | None:
     trades = grouped.get(symbol)
     if not trades:
         return None
-    splits = _history(symbol, date.fromisoformat(trades[0]["day"]))["splits"]
+    splits = own_history(symbol, date.fromisoformat(trades[0]["day"]))["splits"]
     shares = running([in_todays_shares(t, splits) for t in trades])[-1]
     return float(cost_left(symbol, grouped) / shares) if shares > 0 else None
 
@@ -775,9 +797,9 @@ def _one(
     grouped: dict[str, list[dict]] | None = None,
 ) -> dict:
     """Everything about one stock: its cash flows, its daily value and where it stands now."""
-    history = _history(symbol, date.fromisoformat(trades[0]["day"]))
+    history = own_history(symbol, date.fromisoformat(trades[0]["day"]))
     trades = [in_todays_shares(t, history["splits"]) for t in trades]
-    quote = quote_of(symbol)
+    history, quote, left = _priced(symbol, trades, history, quote_of)
     close = market.closes_to_now(history["close"], quote["price"], quote["price_time"])
     grouped = grouped or {symbol: trades}
     gave = given_away(symbol, [t for ts in grouped.values() for t in ts])
@@ -823,6 +845,8 @@ def _one(
         if spun_in_cash:
             worth = float(owned * close[close.index < at].iloc[-1] * (1 - 1 / ratio))
             flows.append((day, worth))
+            if day < close.index[-1].date() - timedelta(days=30):
+                continue  # told long enough
             notes.append(
                 f"{symbol} spun off part of its business on {_plain(day)}. You were paid ${worth:,.2f} in cash "
                 "for the shares you would have received."
@@ -832,6 +856,13 @@ def _one(
                 f"{symbol} changed its shares on {_plain(day)} in a way MMI does not know. Check your number of shares "
                 "with your broker."
             )
+    if left and shares:
+        price = f"${quote['price']:,.2f}"
+        notes.append(
+            f"{_no_prices(symbol, history)} Your shares count at {price}, "
+            f"{'the price of your last trade' if left == 'other' or history.get('left') else 'their last price'}. "
+            "If you were paid for them, add that as a sale. If they have a new ticker, enter them under that one."
+        )
     spent = -sum(a for _, a in flows if a < 0)
     value = shares * quote["price"]
     gain = value + sum(a for _, a in flows)
@@ -855,6 +886,7 @@ def _one(
             "price_time": quote["price_time"],
             "price_source": quote["price_source"],
             "old": quote["old"],
+            "left": left,
             "change_pct": clean(change),
             "value": value,
             "dividends": float(paid.sum()),
@@ -869,6 +901,40 @@ def _one(
         "daily": held * close,
         "notes": notes,
     }
+
+
+def _no_prices(symbol: str, history: dict) -> str:
+    if history.get("left") == "other" and history.get("begins"):
+        return f"{symbol} has prices only since {_plain(history['begins'])}, so yours was another company."
+    return f"Nothing trades as {symbol} now."
+
+
+def _priced(
+    symbol: str, trades: list[dict], history: dict, quote_of: Callable[[str], dict]
+) -> tuple[dict, dict, str | None]:
+    """The prices to value a stock with. One that left the market counts at the last price there is."""
+    left = history.get("left")
+    if not left:
+        try:
+            quote = quote_of(symbol)
+        except market.DataUnavailable:
+            quote = None
+        if kind(symbol) != "share" or not departed.is_stale(quote and quote["price_time"]):
+            if quote is None:
+                raise market.DataUnavailable(f"No price is available for {symbol} right now.")
+            return history, quote, None
+        if not departed.gone(symbol):
+            if quote is None:
+                raise market.DataUnavailable(f"No price is available for {symbol} right now.")
+            return history, quote, None
+        left, close, name = "gone", history["close"].dropna(), quote["name"] if quote else symbol
+    else:
+        close, name = departed.from_trades(trades), symbol
+        history = {**history, "close": close}
+    last = close.index[-1] if not history.get("left") else pd.Timestamp(trades[-1]["day"])
+    at = datetime(last.year, last.month, last.day, 16, tzinfo=market.NY).timestamp()
+    quote = {"name": name, "price": float(close.iloc[-1]), "price_time": at, "price_source": None}
+    return history, quote | {"change_pct": None, "old": True}, left
 
 
 def _sector(symbol: str) -> tuple[str, str]:
@@ -906,6 +972,31 @@ def _against_market(
     return out | {"value": value, "yearly": yearly_return(flows, value, today), "daily": series}
 
 
+def _by_owner(symbol: str, trades: list[dict]) -> list[list[dict]]:
+    """The trades in one stock, apart for the company that had the ticker before, if all of its shares were sold."""
+    if kind(symbol) != "share" or len(trades) < 3:
+        return [trades]
+    try:
+        begins = own_history(symbol, date.fromisoformat(trades[0]["day"])).get("begins")
+    except market.DataUnavailable:
+        return [trades]
+    old = [t for t in trades if begins and t["day"] < begins.isoformat()]
+    if not old or len(old) == len(trades) or running(old)[-1] > dust(symbol):
+        return [trades]
+    return [old, trades[len(old) :]]
+
+
+def _together(old: dict, new: dict) -> dict:
+    """Two companies that had the same ticker one after the other, in one row. The first was sold completely."""
+    flows = old["flows"] + new["flows"]
+    spent = -sum(a for _, a in flows if a < 0)
+    gain = old["row"]["gain"] + new["row"]["gain"]
+    more = {"gain": gain, "gain_pct": 100 * gain / spent if spent else None}
+    more["dividends"] = old["row"]["dividends"] + new["row"]["dividends"]
+    daily = old["daily"].add(new["daily"], fill_value=0.0)
+    return new | {"row": new["row"] | more, "flows": flows, "paid": old["paid"] + new["paid"], "daily": daily}
+
+
 def work_out(
     trades: list[dict], quote_of: Callable[[str], dict] | None = None, spun_in_cash: bool = False
 ) -> dict[str, dict | None]:
@@ -916,7 +1007,11 @@ def work_out(
 
     def one(symbol: str) -> dict | None:
         try:
-            return _one(symbol, grouped[symbol], quote_of or watchlist.latest_quote, spun_in_cash, grouped)
+            parts = [
+                _one(symbol, trades, quote_of or watchlist.latest_quote, spun_in_cash, grouped)
+                for trades in _by_owner(symbol, grouped[symbol])
+            ]
+            return parts[0] if len(parts) == 1 else _together(*parts)
         except Exception:
             log.warning("Could not value %s", symbol, exc_info=True)
             return None
@@ -931,13 +1026,14 @@ def overview(found: dict[str, dict | None], cash: float = 0.0) -> dict:
     parts = [f for f in found.values() if f]
     held = [f["row"] for f in parts if f["row"]["shares"] > 0]
     with ThreadPoolExecutor(6) as pool:
-        sectors = dict(zip([r["symbol"] for r in held], pool.map(_sector, [r["symbol"] for r in held]), strict=True))
+        known = [r["symbol"] for r in held if not r.get("left")]  # the ticker may stand for another company now
+        sectors = dict(zip(known, pool.map(_sector, known), strict=True))
     value = sum(r["value"] for r in held) + cash
     by_sector: Counter = Counter()
     for r in held:
         # Without every price the weights are unknown, not just the total.
         r["weight"] = 100 * r["value"] / value if value and not missing else None
-        r["sector"], r["group"] = sectors[r["symbol"]]
+        r["sector"], r["group"] = sectors.get(r["symbol"], ("Unknown", "unknown"))
         by_sector[r["sector"]] += r["weight"] or 0
     if cash > 0 and value:
         by_sector["Cash"] = 100 * cash / value
@@ -1011,7 +1107,7 @@ def last_move(found: dict[str, dict | None], against: str) -> dict | None:
         "pct": 100 * change / base,
         "market": _fund_that_day(against, day),
         "rows": rows,
-        "late": [called(f["row"]["symbol"]) for f in owned if not moved(f, day)],
+        "late": [called(f["row"]["symbol"]) for f in owned if not moved(f, day) and not f["row"].get("left")],
     }
 
 

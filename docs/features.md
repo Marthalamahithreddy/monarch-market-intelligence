@@ -12,7 +12,7 @@ The Market and Compare pages.
 
 ![Steady earners: companies with ten years of profit and little debt](mmi-strong.png)
 
-**Compare.** Put up to five companies next to each other. See what $1,000 in each would have become, who grows the most, who keeps the most profit, what each one costs and how far it fell. The best figure in each row is marked, and MMI says how alike the companies move. A company that reports in other money, such as Enbridge, keeps its own sign, C$, with the amount in US dollars beside it. Start from a ready-made group, what you own, your watchlist or companies in the same business.
+**Compare.** Put up to five companies next to each other. See what $1,000 in each would have become, who grows the most, who keeps the most profit, what each one costs and how far it fell. The best figure in each row is marked, and MMI says how alike the companies move. A company that reports in other money, such as Enbridge, keeps its own sign, C$, with the amount in US dollars beside it. Start from a ready-made group, what you own, your watchlist or companies in the same business, and save the companies you compare often under a name.
 
 ![Coca-Cola, PepsiCo and Microsoft next to each other](mmi-compare.png)
 
@@ -23,6 +23,8 @@ The Market and Compare pages.
 **Just listed.** Companies that joined the US stock market in the last three months, with the price their first shares sold for and the change since. Shell companies, funds and companies that were already traded are left out.
 
 ![Companies that joined the US market, with their first price and the change since](mmi-listed.png)
+
+**Listed soon.** Companies that asked to join a US stock exchange and are not on it yet, with a link to each filing. MMI shows which of them have registered with the exchange, the last step, and gives the exchange, the ticker and the price they expect, where their document says so. Funds, shell companies and companies that were already traded are left out.
 
 ## One company
 
@@ -180,13 +182,13 @@ Under Portfolio, then Trades.
 
 **Backups.** Your trades stay in a file on your computer. MMI copies it every day it runs, and before anything is imported or deleted, so a mistake can be undone. Right after you delete a trade, one press on Undo brings it back.
 
-**Share your set-up.** Save your screens, watchlist groups, report rules and the order of a company's page as one small file, for a friend or your other computer. You choose what goes in, and it never holds anything about your money. Whoever opens it sees what is in it first, and it replaces nothing.
+**Share your set-up.** Save your screens, watchlist groups, saved comparisons, themes, report rules and the order of a company's page as one small file, for a friend or your other computer. You choose what goes in, and it never holds anything about your money. Whoever opens it sees what is in it first, and it replaces nothing.
 
 ## Trying ideas with pretend money
 
 The Practice page.
 
-**Practice.** Start with pretend money and trade US stocks and funds at real prices. Choose dollars or shares, the market price or your own limit. Add a stop loss and a target, and MMI sells when the price gets to one of them and cancels the other. Orders placed at night get the next opening price. Cash earns what US Treasury bills pay. You see what the same money would be worth in an S&P 500 fund. Nothing reaches a broker.
+**Practice.** Start with pretend money and trade US stocks and funds at real prices. Choose dollars or shares, the market price or your own limit. Add a stop loss and a target, and MMI sells when the price gets to one of them and cancels the other. Orders placed at night get the next opening price. If a company you hold leaves the market, you are paid its last price. Cash earns what US Treasury bills pay. You see what the same money would be worth in an S&P 500 fund. Nothing reaches a broker.
 
 ![A practice account next to the same money in an S&P 500 fund, with a purchase, its stop loss and its target ready to place](mmi-practice.png)
 

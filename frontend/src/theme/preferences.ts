@@ -89,4 +89,16 @@ export function onOtherTab(tell: (preferences: Preferences) => void) {
     if (e.key === KEY) tell(load());
   });
 }
+/** What themes from a file would add. `have` marks those the user has under any name, and `kept` those without room. */
+export function lookAtThemes(found: SavedTheme[], own: SavedTheme[]): (SavedTheme & { have: boolean; kept: boolean })[] {
+  const taken = own.map((t) => t.name.toLowerCase());
+  let room = MOST_THEMES - own.length;
+  return clean({ themes: found }).themes.map((t) => {
+    const have = own.some((o) => o.accent === t.accent && o.surface === t.surface && o.rail === t.rail);
+    let name = t.name;
+    for (let n = 2; !have && taken.includes(name.toLowerCase()); n++) name = `${t.name.slice(0, 25)} (${n})`;
+    taken.push(name.toLowerCase());
+    return { ...t, name, have, kept: !have && room-- <= 0 };
+  });
+}
 export const roomForThemes = (p: Preferences) => p.themes.length < MOST_THEMES;

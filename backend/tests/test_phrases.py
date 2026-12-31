@@ -62,6 +62,18 @@ def test_a_report_the_search_lacks_is_not_called_one_without_the_phrase(sec):
     assert marks("the leader in")["2022"] is None
 
 
+def test_reports_of_another_company_under_the_same_number_do_not_count(sec, monkeypatch):
+    old = [hit(y) for y in range(2020, 2025)]
+    for h in old:
+        year = int(h["_source"]["period_ending"][:4])
+        h["_source"]["file_date"] = f"{year + 1}-02-01"
+    sec.answers[phrases.ON_EVERY_COVER] = sec.answers["the leader in"] = old
+    monkeypatch.setattr(phrases, "financials", lambda _: {"annual": [], "own_since": "2024-02-01"})
+    found = phrases.look("ACME", "the leader in")
+    assert [r["period_end"][:4] for r in found["reports"]] == ["2024", "2023"]
+    assert found["own_since"] == "2024-02-01"
+
+
 def test_exhibit_13_counts_and_other_exhibits_and_corrections_do_not(sec):
     sec.answers["the leader in"] = [
         hit(2024, "EX-13.1"),

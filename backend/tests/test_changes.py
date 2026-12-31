@@ -1,6 +1,7 @@
 import json
 from datetime import date
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -181,7 +182,7 @@ class Filing:
 @pytest.fixture
 def reports(monkeypatch):
     """Reports that are at hand. The helper cannot start, so MMI does its work."""
-    monkeypatch.setattr(reading, "page_of", lambda filing: "")
+    monkeypatch.setattr(reading, "with_accounts", lambda filing: ("", ""))
     monkeypatch.setattr(reading, "_notes", lambda filing: filing.notes)
     monkeypatch.setattr(reading.sys, "executable", "/no/such/program")
 
@@ -220,6 +221,12 @@ def test_the_helper_sends_back_what_it_read(monkeypatch):
     monkeypatch.setattr(reading.subprocess, "run", helper)
     (now,), from_note = reading.read([Filing("", [])])
     assert (now[reading.RISKS], from_note) == ("Résumé “text”", False)
+
+
+def test_a_note_with_a_letter_is_found_too(reports):
+    legal = [Note(17, "Commitments & Contingencies", "COMMITMENTS & CONTINGENCIES " * 40)]
+    (now,), from_note = reading.read([Filing("Refer to note Q, Contingencies, on pages 91 to 93.", legal)])  # IBM
+    assert from_note and now[reading.LEGAL].startswith("COMMITMENTS")
 
 
 class Found(list):
@@ -291,6 +298,38 @@ def test_a_fund_is_told_it_has_no_reports_and_missing_figures_do_not_hide_the_te
     with pytest.raises(market.DataUnavailable, match="no two US annual reports"):
         changes.changes("FUND")
     assert changes.changes("CO")["reports"] == [{"now": report, "numbers": None}]
+    changes.changes.clear()
+
+
+def test_reports_of_another_company_under_the_same_number_are_not_compared(monkeypatch):
+    import edgar
+
+    filed = lambda day: SimpleNamespace(filing_date=day)  # noqa: E731
+    lists = {
+        "10-K": [filed("2026-03-19"), filed("2025-05-14")],
+        "10-Q": [filed("2026-10-30"), filed("2026-07-31")],
+    }
+    monkeypatch.setattr(changes, "sec_identity", lambda: "A Name a@b.co")
+    monkeypatch.setattr(edgar, "set_identity", lambda _: None)
+    monkeypatch.setattr(edgar, "Company", lambda symbol: symbol)
+    monkeypatch.setattr(changes, "_latest", lambda company, form: lists[form])
+    monkeypatch.setattr(
+        changes,
+        "_compare",
+        lambda company, form, now, before, extra: {
+            "now": {"form": form, "period_end": "2026-09-30"},
+            "read": [f.filing_date for f in (now, before, *extra) if f],
+        },
+    )
+    figures = {"annual": [], "quarters": [], "own_since": "2026-03-19"}
+    monkeypatch.setattr(changes, "financials", lambda symbol: figures)
+    changes.changes.clear()
+    found = changes.changes("NEW")
+    assert found["own_since"] == "2026-03-19"
+    assert [r["read"] for r in found["reports"]] == [["2026-10-30", "2026-07-31", "2026-03-19"]]
+    figures["own_since"] = None
+    changes.changes.clear()
+    assert len(changes.changes("NEW")["reports"]) == 2
     changes.changes.clear()
 
 

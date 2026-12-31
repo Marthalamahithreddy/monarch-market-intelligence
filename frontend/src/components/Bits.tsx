@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { moment, percent } from "../lib/format";
+import { day, moment, percent } from "../lib/format";
 
 export function Change({ value, digits = 2 }: { value: number | null | undefined; digits?: number }) {
   const side = value == null || Number(value.toFixed(digits)) === 0 ? "flat" : value > 0 ? "up" : "down";
@@ -42,4 +42,10 @@ export function Failed({ message, retry }: { message: string; retry?: () => void
       )}
     </div>
   );
+}
+
+/** Said where a company has a number at the SEC that was another company's before. */
+export function OwnSince({ since }: { since?: string | null }) {
+  if (!since) return null;
+  return <>Reports from before {day(since)} are left out, because another company filed them under the same number at the SEC. </>;
 }

@@ -432,3 +432,34 @@ def test_debt_that_a_later_report_has_under_two_names_is_not_added_up():
     first, later = {"LongTermDebtCurrent": 1003}, {"LongTermDebtCurrent": 1034}
     both = {"ShortTermBorrowings": 1034}
     assert back({("first", 2022): first | both, 2022: later | both})["2022"] == (1034, 50)
+
+
+def renamed(before=30, now=45, tag="NotesPayableCurrent", **more):
+    """A quarterly report repeats the balance of the year's end, here under another official name."""
+    filed = date(2026, 11, 1)
+    old = fact(tag, before, YEAR_END, filed, form="10-Q")
+    return [old, *quarter(**{tag: now}, CashAndCashEquivalentsAtCarryingValue=99, **more)]
+
+
+def test_debt_due_that_got_another_official_name():
+    year = annual(**table(30, 20, 30, 40, 50, later=60), DebtCurrent=30)
+    now = told(year + renamed())["now"]  # Oracle
+    assert (now["due"], now["date"], now["quarterly"], now["newer"]) == (45, "2026-09-30", True, None)
+    # Another amount on the same day is another line, and so is a name that says nothing of loans.
+    for other in (renamed(before=29), renamed(tag="OtherLiabilitiesCurrent"), renamed(tag="LongTermNotesNoncurrent")):
+        now = told(year + other)["now"]
+        assert (now["due"], now["date"], now["newer"]) == (30, "2025-12-31", "2026-09-30")
+
+
+def test_two_lines_that_were_empty_are_only_the_same_if_nothing_else_is_due():
+    year = annual(**table(0, 20, 30, 40, 50, later=60), DebtCurrent=0)
+    assert told(year + renamed(before=0, now=40, tag="SecuredDebtCurrent"))["now"]["due"] == 40  # Biogen
+    more = renamed(before=0, now=40, tag="SecuredDebtCurrent", CommercialPaper=5)
+    assert told(year + more)["now"]["date"] == "2025-12-31"
+    two = renamed(before=0, now=40, tag="SecuredDebtCurrent") + renamed(before=0, now=7, tag="OtherNotesPayableCurrent")
+    assert told(year + two)["now"]["date"] == "2025-12-31"
+
+
+def test_a_figure_under_the_usual_name_comes_first():
+    year = annual(**table(30, 20, 30, 40, 50, later=60), DebtCurrent=30)
+    assert told(year + renamed(DebtCurrent=50))["now"]["due"] == 50

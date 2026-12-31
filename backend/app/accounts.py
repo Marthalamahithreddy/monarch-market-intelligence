@@ -152,7 +152,7 @@ def _all_trades() -> list[dict]:
     for symbol in sorted({m["symbol"] for m in moved}):
         mine = [t for t in trades if t["symbol"] == symbol]
         try:
-            splits = portfolio._history(symbol, date.fromisoformat(mine[0]["day"]))["splits"]
+            splits = portfolio.own_history(symbol, date.fromisoformat(mine[0]["day"]))["splits"]
         except Exception:
             # Without prices the stock has no value either, and the page says so.
             log.warning("Splits of %s could not be checked", symbol, exc_info=True)

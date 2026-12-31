@@ -241,6 +241,8 @@ def _called(row: dict, words) -> str:
         return next((x for x in labels if not SAYS_LITTLE.search(x)), PLAIN.get(official, "Other"))
     if official == "CorporateNonSegment" and (row["now"] or 0) < 0:  # what is taken off again at UnitedHealth
         official = "CorporateReconcilingItemsAndEliminations"
+    if official == "CorporateNonSegment" and any(x.lower() in ("other", "all other") for x in labels):
+        return "Other"  # Cencora has its animal health there, a business and not a head office
     if official == "CorporateNonSegment":  # UPS has its Supply Chain Solutions there, and writes "SCS"
         short = next((x for x in labels if SHORT.search(x) and _in_full(x, words) != x), None)
         if short:
@@ -250,12 +252,16 @@ def _called(row: dict, words) -> str:
     name = ENDING.sub("", spoken(row["member"]))
     if (longer := _head_with_more(row, name)) is not None:
         return longer
-    known = set(name.lower().split()) - OFTEN
+    known = {w.removesuffix("s") for w in name.lower().split() if w not in OFTEN}
     for label in labels:
         said = _letters(label)
         close = said and (said in _letters(name) or _letters(name) in said)
         in_label = set(re.findall(r"[a-z]+", label.lower()))
-        if close or known & in_label or any(len(w) > 5 and w in _letters(name) for w in in_label - OFTEN):
+        if (
+            close
+            or known & {w.removesuffix("s") for w in in_label}
+            or any(len(w) > 5 and w in _letters(name) for w in in_label - OFTEN)
+        ):
             return label
     counted = Counter(_written(name, words()))
     if not counted:
@@ -385,6 +391,8 @@ def _profits(report, contexts: dict, last: date, split: list[dict] | None, words
         context = contexts.get(fact.get("contextref"))
         sold = bool(SALES.search(concept))
         if not (sold or profits.kind_of(concept)) or not context or (value := _amount(fact)) is None:
+            continue
+        if fact.get("scale") == "-2":  # a margin in percent
             continue
         (start, until), about = context["days"], context["about"]
         when = _year((last - until).days)

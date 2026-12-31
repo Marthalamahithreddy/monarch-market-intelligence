@@ -5,6 +5,7 @@ so what is due within a year comes from the newest balance sheet, which can be a
 some of the same years, which shows what was paid back, put off or added since.
 """
 
+import re
 from datetime import date, timedelta
 
 from .filed import filing_url
@@ -85,6 +86,7 @@ GROUPS = (
 )
 WANTED = {"Assets", "Deposits", LATER, *BY_YEAR, *(tag for group in GROUPS for tag in group)}
 
+DUE_NAME = re.compile(r"(?:Debt|Notes|Loans|Borrowings)\w*Current$")  # and not "Noncurrent"
 SAME = 0.03  # two figures this close are the same debt under two names
 EXACT = 0.005
 PLACED = 0.93  # the table gives what must be paid back, and the balance sheet a little less or more
@@ -151,6 +153,38 @@ def _as_first_told(facts, days: dict, cik: int) -> dict[date, dict[str, object]]
         return not b or bool(a) and max(a, b) < 100 * min(a, b)
 
     return {d: day | {t: f for t, f in own.get(d, {}).items() if holds(t, d)} for d, day in days.items()}
+
+
+def _under_new_names(facts, days: dict, year_end: date) -> dict[date, dict[str, object]]:
+    """The debt that is due, in quarterly reports that give it another official name than the annual one did.
+
+    Oracle's was DebtCurrent in May 2026 and NotesPayableCurrent from August on. A quarterly report repeats the balance
+    of the year's end, and there both names have the same amount, to the dollar, so they are one line.
+    """
+    annual = days.get(year_end, {})
+    names = {float(annual[t].numeric_value): t for t in (*ALL_DUE, *LONG_DUE) if t in annual}
+    given: dict[date, dict[str, object]] = {}
+    for f in facts:
+        tag = f.concept.rpartition(":")[2]
+        if (
+            DUE_NAME.search(tag)
+            and tag not in WANTED
+            and (f.form_type or "").startswith("10-Q")
+            and f.period_end
+            and f.period_end >= year_end
+            and not (f.period_start or f.dimensions or f.numeric_value is None)
+        ):
+            given.setdefault(f.period_end, {})[tag] = f
+    same = {tag: names[f.numeric_value] for tag, f in given.pop(year_end, {}).items() if f.numeric_value in names}
+    found = dict(days)
+    for end, lines in given.items():
+        new = {f.numeric_value: (same[tag], f) for tag, f in lines.items() if tag in same and f.numeric_value}
+        day = days.get(end, {})
+        if len(new) == 1 and not any(tag in day for tag in (*ALL_DUE, *LONG_DUE)):
+            (name, fact), nothing = *new.values(), 0.0 in names
+            if not (nothing and _loans(day)):  # two lines that were both empty need not be the same
+                found[end] = day | {name: fact}
+    return found
 
 
 def _first(day: dict, tags: tuple[str, ...]) -> float | None:
@@ -421,7 +455,7 @@ def _newest(days: dict) -> date | None:
 
 def debt_due(facts, cik: int, year_end: date, spare: float | None, sic: str | int | None = None) -> dict | None:
     """What is due within a year next to the cash, and all of it by year. `spare` is the last year's free cash flow."""
-    days = _balances(facts, cik)
+    days = _under_new_names(facts, _balances(facts, cik), year_end)
     if found := _told(days, cik, year_end, spare, sic):
         return found | {"over_years": over_years(_as_first_told(facts, days, cik), cik, year_end, found["lender"])}
     return _convertible(days, cik, spare, sic)

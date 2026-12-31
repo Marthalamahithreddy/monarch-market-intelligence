@@ -8,7 +8,7 @@ from datetime import datetime
 
 import pandas as pd
 
-from . import market
+from . import departed, market
 from .config import DATA
 from .screener import clean
 
@@ -168,7 +168,7 @@ def big_moves(close: pd.Series, day: pd.Timestamp, price: float, change: float |
 def _stock(symbol: str, threshold: float) -> tuple[dict, list[dict]]:
     empty = {"symbol": symbol, "name": symbol, "price": None, "change_pct": None, "month_pct": None, "month": []}
     empty |= {"market_cap": None, "day": None, "big": False, "price_time": None, "price_source": None, "old": False}
-    empty["fund"] = False
+    empty |= {"fund": False, "gone": False}
     try:
         q = latest_quote(symbol)
         day = pd.Timestamp(datetime.fromtimestamp(q["price_time"], market.NY).date())
@@ -187,7 +187,7 @@ def _stock(symbol: str, threshold: float) -> tuple[dict, list[dict]]:
         }
     except Exception:
         log.warning("No quote for %s", symbol, exc_info=True)
-        return empty, []
+        return empty | {"gone": departed.gone(symbol)}, []
     try:
         close = market.daily(symbol, 5, False)["Close"]
     except Exception:
