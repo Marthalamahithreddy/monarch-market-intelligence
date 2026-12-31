@@ -24,6 +24,7 @@ from . import (
     portfolio,
     practice,
     pricealerts,
+    renamed,
     rules,
     signs,
     upcoming,
@@ -305,7 +306,16 @@ def pending() -> list[dict]:
                     "covered": f["id"] in covered,
                 }
             )
-    return out + _results() + _insider_buys(everyone, since) + _prices() + _orders() + _rules() + _month()
+    return (
+        out
+        + _results()
+        + _insider_buys(everyone, since)
+        + _prices()
+        + _orders()
+        + renamed.messages(since)
+        + _rules()
+        + _month()
+    )
 
 
 def _reports() -> list[dict]:

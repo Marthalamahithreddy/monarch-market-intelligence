@@ -77,7 +77,7 @@ def rows() -> dict[str, list[dict]]:
         # practice.db
         "account": [{"id": 1, "cash": 10000, "started": ago(60), "fund_price": 640.25}],
         "orders": [
-            {"id": 1, **order, "dollars": 500, "placed": ago(40), **done},
+            {"id": 1, **order, "dollars": 500, "placed": ago(40), "why": "report", **done},
             {"id": 2, **order, "shares": 3, "limit_price": 55.5, "placed": ago(2), "status": "waiting"},
             {"id": 3, **order, "shares": 900, "placed": ago(30), "status": "refused", "at": ago(29),
              "reason": "There was not enough cash."},
@@ -99,7 +99,7 @@ def rows() -> dict[str, list[dict]]:
              "target": 6, "started": ago(45), "fund_price": 648},
         ],
         "rule_orders": [
-            {"id": 1, "rule": 1, **order, "dollars": 100, "placed": ago(40), **done},
+            {"id": 1, "rule": 1, **order, "dollars": 100, "placed": ago(40), "why": "years", **done},
             {"id": 2, "rule": 2, **order, "shares": 2, "limit_price": 50, "placed": ago(30),
              "status": "refused", "at": ago(29), "reason": "There was not enough cash."},
             {"id": 3, "rule": 2, **order, "shares": 1, "limit_price": 5, "stop_price": 1, "then_stop": 1,

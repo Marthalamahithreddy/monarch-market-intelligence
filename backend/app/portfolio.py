@@ -17,7 +17,8 @@ from datetime import date, datetime, timedelta
 
 import pandas as pd
 
-from . import departed, inflation, market, tables, watchlist
+from . import departed, inflation, market, renamed, tables, watchlist
+from .cache import ttl_cache
 from .config import DATA
 from .financials import split_factor, undo_spin_offs
 from .screener import clean
@@ -421,7 +422,11 @@ def on_day(trade: dict) -> dict:
     """What the market paid that day, in the shares of that day, and `why` a trade looks wrong. Nothing is saved."""
     history = own_history(trade["symbol"], date.fromisoformat(trade["day"]))
     if history.get("left"):
-        return {"day": None, "why": f"{_no_prices(trade['symbol'], history)} Check the ticker and the date."}
+        new = renamed.today_as(trade["symbol"], [trade])
+        if not new:
+            return {"day": None, "why": f"{_no_prices(trade['symbol'], history)} Check the ticker and the date."}
+        why = f"{trade['symbol']} trades as {new} now, so MMI saves it under {new}."
+        return on_day({**trade, "symbol": new}) | {"why": why}
     day, index = pd.Timestamp(trade["day"]), history["close"].index
     if not len(index) or not index[0] <= day <= index[-1]:
         return {"day": None, "why": None}
@@ -478,6 +483,14 @@ def look(data: bytes, account: int | None = None, sheet: str | None = None) -> d
         f"{called(s)}: no prices were found, so its trades are left out." for s, h in sorted(histories.items()) if not h
     ]
     trades = [t for t in trades if histories[t["symbol"]]]
+    for symbol in [s for s, h in histories.items() if h and h.get("left")]:
+        begins = histories[symbol].get("begins")
+        old = [t for t in trades if t["symbol"] == symbol and (not begins or t["day"] < begins.isoformat())]
+        if new := renamed.today_as(symbol, old):
+            histories[new] = own_history(new, min(date.fromisoformat(t["day"]) for t in old))
+            for t in old:
+                t["symbol"] = new
+            problems.append(f"{symbol} trades as {new} now, so its trades are listed under {new}.")
 
     # Exact matches first, so that a near one is only looked for among the trades that are left.
     left: dict[tuple, list[dict]] = {}
@@ -546,16 +559,24 @@ def _history(symbol: str, since: date) -> dict:
     return history(symbol, next(y for y in (5, 10, 20, 50) if y > age + 0.1))
 
 
+@ttl_cache(3600, maxsize=512)
+def _has_no_prices(symbol: str) -> bool:
+    """Asked after Yahoo had none. Kept, because Yahoo takes seconds to say so, for every page that needs them."""
+    return departed.gone(symbol)
+
+
 def own_history(symbol: str, since: date) -> dict:
     """The history behind the user's own trades, the first of which was on this day.
 
     `left` is "gone" for something that no longer trades and has no prices any more, and "other" if the ticker belongs
     to another company now. Neither has any prices then.
     """
+    if _has_no_prices.known(symbol):
+        return departed.nothing() | {"left": "gone"}
     try:
         found = _history(symbol, since)
     except market.DataUnavailable:
-        if kind(symbol) != "share" or not departed.gone(symbol):
+        if kind(symbol) != "share" or not _has_no_prices(symbol):
             raise
         return departed.nothing() | {"left": "gone"}
     close = found.get("close")
@@ -972,6 +993,13 @@ def _against_market(
     return out | {"value": value, "yearly": yearly_return(flows, value, today), "daily": series}
 
 
+def of_another(symbol: str, trades: list[dict]) -> list[dict]:
+    """The trades that are not of the company with this ticker today. Theirs left the market, or gave the ticker up."""
+    history = own_history(symbol, min(date.fromisoformat(t["day"]) for t in trades))
+    begins = history.get("begins")
+    return [t for t in trades if not begins or t["day"] < begins.isoformat()] if history.get("left") else []
+
+
 def _by_owner(symbol: str, trades: list[dict]) -> list[list[dict]]:
     """The trades in one stock, apart for the company that had the ticker before, if all of its shares were sold."""
     if kind(symbol) != "share" or len(trades) < 3:
@@ -1146,6 +1174,7 @@ def view(trades: list[dict] | None = None, against: str = "sp500", real: bool = 
         if worth:
             found = {s: f and after_inflation(f, worth) for s, f in found.items()}
         out |= overview(found)
+    out["notes"] = renamed.told({t["symbol"] for t in trades}) + out["notes"]
     if real and not prices:
         out["notes"].insert(0, inflation.MISSING)
     if not out.pop("complete"):

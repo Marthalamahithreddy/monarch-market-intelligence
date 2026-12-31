@@ -44,6 +44,15 @@ def save(name: str, symbols: list[str]) -> None:
         raise BadRivals("You have already saved companies under that name. Choose another one.") from exc
 
 
+def rename(old: str, new: str) -> None:
+    """For a company that changed its ticker."""
+    with closing(_connect()) as con, con:
+        for i, symbols in con.execute("SELECT id, symbols FROM rivals").fetchall():
+            if old in (now := json.loads(symbols)):
+                moved = list(dict.fromkeys(new if s == old else s for s in now))
+                con.execute("UPDATE rivals SET symbols=? WHERE id=?", (json.dumps(moved), i))
+
+
 def delete(which: int) -> bool:
     with closing(_connect()) as con, con:
         return con.execute("DELETE FROM rivals WHERE id=?", (which,)).rowcount > 0

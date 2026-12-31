@@ -1,24 +1,26 @@
 """Shares the user received because a company they own split off a part of itself.
 
-MMI finds the day in the prices, and knows most of the new companies. Nothing is added until the user agrees, because
-only their broker knows what really arrived. The shares are saved as a purchase, paid for with what the old company
-lost in value that day, so that the two together show neither a gain nor a loss from it.
+MMI finds the day in the prices, and the new company in its own list or in the SEC's files. Nothing is added until the
+user agrees, because only their broker knows what really arrived. The shares are saved as a purchase, paid for with what
+the old company lost in value that day, so that the two together show neither a gain nor a loss from it.
 """
 
 import logging
 import math
+import threading
 from datetime import date, timedelta
 
 import pandas as pd
 
-from . import accounts, backup, portfolio
+from . import accounts, backup, config, market, origins, portfolio, practice, spun
 from .financials import split_factor
 from .portfolio import BadTrade
-from .spun import KNOWN
 
 log = logging.getLogger(__name__)
 LATE = timedelta(days=15)  # within which a new company has a first price, or it has none at all
 MONTH = timedelta(days=45)  # in which someone may have typed the shares in by hand
+EARLY = timedelta(days=30)  # by which a new company can trade before it is handed out. The most among 60 was 21
+_asking = threading.Lock()  # one at a time is enough for the SEC
 
 
 def _worth_each(symbol: str, day: date) -> float | None:
@@ -33,11 +35,61 @@ def _worth_each(symbol: str, day: date) -> float | None:
     return float(close.iloc[0]) * split_factor(history["splits"], day)
 
 
+def _new_price(symbol: str, day: date) -> float | None:
+    """The first price of something that began to trade around that day. Others have nothing to do with it."""
+    try:
+        close = portfolio._history(symbol, day - 2 * EARLY)["close"].dropna()
+    except Exception:
+        return None
+    return _worth_each(symbol, day) if len(close) and close.index[0].date() >= day - EARLY else None
+
+
+def learn(symbol: str, history: dict) -> bool:
+    """Ask the SEC about each day that looks like a spin-off and is not known. Whether something was found.
+
+    A part worth half or a third of the company gives a clean ratio, so what looks like a split of up to 2 to 1 is
+    asked about too. SNX in 2020 was such a one.
+    """
+    if not config.sec_identity():
+        return False
+    news = False
+    for kind_of in ("spun", "splits"):
+        for at, ratio in history[kind_of].items():
+            day, before = at.date(), history["close"][history["close"].index < at].dropna()
+            if not 1 < ratio <= (2 if kind_of == "splits" else math.inf) or before.empty:
+                continue
+            with _asking:
+                if spun.is_answered(symbol, day):
+                    continue
+                price = float(before.iloc[-1]) * split_factor(history["splits"], day - timedelta(days=1))
+                try:
+                    found = origins.find(symbol, day, price * (1 - 1 / ratio), _new_price)
+                except Exception:
+                    log.warning("The SEC could not be asked about %s on %s", symbol, day, exc_info=True)
+                    continue
+                spun.keep(symbol, day, found)
+            news |= bool(found)
+    return news
+
+
+def learn_all() -> None:
+    """Look ahead for everything the user owns or practises with, so that no page has to wait for it."""
+    first: dict[str, str] = {}
+    for t in [*portfolio.saved(), *practice.trades()]:
+        if portfolio.kind(t["symbol"]) == "share":
+            first[t["symbol"]] = min(t["day"], first.get(t["symbol"], t["day"]))
+    for symbol, day in first.items():
+        try:
+            learn(symbol, portfolio._history(symbol, date.fromisoformat(day)))
+        except market.DataUnavailable:
+            continue  # it left the market
+
+
 def _parts(symbol: str, day: date, whole: float, shares: float) -> list[dict]:
     """The new companies MMI knows of: how many shares, and how the lost value divides between them."""
     out = [
         {"symbol": s, "shares": round(shares * each, 6), "price": _worth_each(s, day)}
-        for s, each in KNOWN.get((symbol, day.isoformat()), {}).items()
+        for s, each in spun.parts(symbol, day).items()
     ]
     if all(p["price"] for p in out):
         total = sum(p["shares"] * p["price"] for p in out)
@@ -48,7 +100,10 @@ def _parts(symbol: str, day: date, whole: float, shares: float) -> list[dict]:
 def _of(symbol: str, trades: list[dict]) -> list[dict]:
     """Every spin-off of one company while an account held it. `trades` are the account's own, of every stock."""
     mine = [t for t in trades if t["symbol"] == symbol]
-    history = portfolio._history(symbol, date.fromisoformat(mine[0]["day"]))
+    since = date.fromisoformat(mine[0]["day"])
+    history = portfolio._history(symbol, since)
+    if learn(symbol, history):
+        history = portfolio._history(symbol, since)  # what looked like a split may be a spin-off
     out = []
     for at, ratio in history["spun"].items():
         day = at.date()

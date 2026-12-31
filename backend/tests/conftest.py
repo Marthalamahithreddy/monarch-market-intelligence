@@ -13,12 +13,16 @@ from app import (
     filed,
     inflation,
     insiders,
+    market,
     newer,
+    origins,
     past,
     portfolio,
     practice,
+    renamed,
     screens,
     space,
+    spun,
     strength,
     watchlist,
 )
@@ -36,6 +40,13 @@ def never_the_real_data(tmp_path, monkeypatch):
     monkeypatch.setattr(newer, "FILE", tmp_path / "newer.json")
     monkeypatch.setattr(space, "FOLDER", tmp_path / "sec")
     monkeypatch.setattr(strength, "SAVED", tmp_path / "saved" / "strength.json")
+    monkeypatch.setattr(renamed, "KEPT", tmp_path / "tickers.json")
+    monkeypatch.setattr(renamed, "sec_identity", lambda: None)
+    monkeypatch.setattr(market, "CLOSINGS", tmp_path / "closings.json")
+    monkeypatch.setattr(market, "_shut", None)
+    monkeypatch.setattr(market, "_opened", None)
+    monkeypatch.setattr(spun, "FOUND", tmp_path / "spun.json")
+    monkeypatch.setattr(origins, "_names", lambda symbol: 1 / 0)  # so nothing waits for the SEC
     monkeypatch.setattr(strength, "_kept", (0.0, {}))
     monkeypatch.setattr(strength, "_tried", 0.0)
 
@@ -66,6 +77,12 @@ def no_fed(monkeypatch):
 
     monkeypatch.setattr(fed, "_get", down)
     monkeypatch.setattr(fed, "_kept", {})
+
+
+@pytest.fixture(autouse=True)
+def nothing_known_to_be_gone():
+    """What one test takes off the market still trades in the next."""
+    portfolio._has_no_prices.clear()
 
 
 @pytest.fixture(autouse=True)

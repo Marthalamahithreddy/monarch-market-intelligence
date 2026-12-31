@@ -178,7 +178,9 @@ Under Portfolio, then Trades.
 
 ![Shares compared with a broker's, with the likely reason beside each difference](mmi-match.png)
 
-**Spin-offs.** When a company splits off a part of itself, its share price drops and you receive shares of the new company. If those are missing, it looks as if you lost money. MMI notices, says how many shares you should have received, and adds them when you agree.
+**Spin-offs.** When a company splits off a part of itself, its share price drops and you receive shares of the new company. If those are missing, it looks as if you lost money. MMI notices, finds the new company and the number of shares in the SEC's filings, and adds them when you agree.
+
+**A new ticker.** When a company changes its ticker, as Facebook did from FB to META, your trades, watchlist, alerts and notes move along, and MMI tells you.
 
 **Backups.** Your trades stay in a file on your computer. MMI copies it every day it runs, and before anything is imported or deleted, so a mistake can be undone. Right after you delete a trade, one press on Undo brings it back.
 
@@ -191,6 +193,8 @@ The Practice page.
 **Practice.** Start with pretend money and trade US stocks and funds at real prices. Choose dollars or shares, the market price or your own limit. Add a stop loss and a target, and MMI sells when the price gets to one of them and cancels the other. Orders placed at night get the next opening price. If a company you hold leaves the market, you are paid its last price. Cash earns what US Treasury bills pay. You see what the same money would be worth in an S&P 500 fund. Nothing reaches a broker.
 
 ![A practice account next to the same money in an S&P 500 fund, with a purchase, its stop loss and its target ready to place](mmi-practice.png)
+
+**What your trades teach you.** Say why you buy, if you like. After three purchases, MMI shows each one next to the same money in an S&P 500 fund, how each of your reasons did, and whether you sell what rose too soon. It also says when there are too few purchases to tell skill from luck.
 
 **Test an idea.** On the same page, see how a simple rule would have done over the past years: buying for the same amount every month, or waiting for a fall of a size you choose. Three rules that trade in and out are tested against holding the stock, after fees. The answer comes first, as one sentence, and the tables are under Details, with every single year. One stock can be luck, so a button tries the same rule on 30 companies from every sector, or on what you own or watch. Money outside the market earns what US Treasury bills paid.
 

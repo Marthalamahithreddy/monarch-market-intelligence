@@ -761,6 +761,17 @@ export type ReplayRound = {
   } | null;
 };
 type Scored = { yours: number; held: number; fund: number };
+/** Why someone buys in Practice, chosen with the order. */
+export type Why = "report" | "fell" | "rose" | "news" | "tip" | "years";
+export type Lessons = {
+  /** The newest first. */
+  purchases: { id: number; symbol: string; day: string; why: Why | null; paid: number; gain: number; gain_pct: number; fund_pct: number | null; held: boolean }[];
+  lessons: string[];
+  reasons: { why: Why | null; count: number; gain_pct: number; fund_pct: number | null }[];
+  /** Stocks without prices, which are left out. */
+  missing: string[];
+  few: boolean;
+};
 export type Replayed = {
   round: ReplayRound | null;
   score: (Scored & { played: number; beat_held: number; beat_fund: number; last: (Scored & { symbol: string; start: string })[] }) | null;

@@ -67,7 +67,7 @@ NEWER = {("trades", "account"), ("trades", "source"), ("trades", "part")}
 NEWER |= {("goals", "noted"), ("goals", "began"), ("goals", "first"), ("goals", "fee"), ("goals", "tax")}
 NEWER |= {("goals", "bonds"), ("goals", "rise"), ("goals", "sums")}
 NEWER |= {("price_alerts", "percent"), ("price_alerts", "start"), ("price_alerts", "base")}
-NEWER |= {(table, column) for table in ("orders", "rule_orders") for column in practice.NEWER}
+NEWER |= {(table, column) for table in ("orders", "rule_orders") for column in practice.LATER}
 _lock = threading.RLock()
 
 
@@ -272,11 +272,11 @@ CREATE TABLE notes (symbol, text, written);
 CREATE TABLE conditions (id, symbol, kind, value, met_since, known);
 CREATE TABLE account (id, cash, started, fund_price);
 CREATE TABLE orders (id, symbol, side, shares, dollars, limit_price, placed, status, at, price, filled, reason,
-    stop_price, then_stop, then_target);
+    stop_price, then_stop, then_target, why);
 CREATE TABLE rules (id, symbol, strategy, amount, monthly, fall, setting, stop, target, started, fund_price,
     skipped);
 CREATE TABLE rule_orders (id, rule, symbol, side, shares, dollars, limit_price, placed, status, at, price, filled,
-    reason, stop_price, then_stop, then_target);
+    reason, stop_price, then_stop, then_target, why);
 CREATE TABLE interest (account, day, amount);
 CREATE TABLE replays (id, symbol, start, choices, ended, yours, held, fund);
 CREATE TABLE stocks (symbol);

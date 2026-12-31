@@ -1,7 +1,8 @@
 import io
+import json
 import os
 import time
-from datetime import datetime
+from datetime import date, datetime
 from types import SimpleNamespace
 
 import numpy as np
@@ -537,3 +538,61 @@ def test_a_company_without_a_sector_gets_the_one_yahoo_names(monkeypatch, tmp_pa
     assert (rows[0]["sector"], rows[0]["industry"]) == ("Health Care", "Biotechnology")
     assert [r["sector"] for r in rows[1:]] == ["Other", "Other", "Energy"]
     assert sorted(asked) == ["NEW", "ODD", "OFF", "OFF"]  # only the one that did not answer is asked again
+
+
+# --- Days on which the exchange stays shut without a plan -----------------------------------------
+
+
+@pytest.fixture
+def exchange(monkeypatch):
+    """Prices of two shares that always trade. The days in `shut` have none, and `last` is the newest."""
+    shut = {date(2025, 1, 9), date(2026, 12, 7)}
+    last = {"SPY": None, "KO": None, "BTC-USD": None}
+
+    def daily(symbol, *_):
+        days = pd.bdate_range("2024-12-02", "2026-12-08")
+        return pd.DataFrame(index=[d for d in days if market._planned(d.date()) and d.date() not in shut])
+
+    monkeypatch.setattr(market, "daily", daily)
+    monkeypatch.setattr(market, "live", lambda s: {"price_time": last[s].timestamp()})
+    return shut, last
+
+
+def ny(text):
+    return datetime.fromisoformat(text).replace(tzinfo=market.NY)
+
+
+def test_past_closings_come_from_the_prices(exchange):
+    assert market.is_trading_day(date(2025, 1, 9))
+    market.learn_closings(ny("2026-12-09 08:00"))
+    assert not market.is_trading_day(date(2025, 1, 9)) and market.session(date(2025, 1, 9)) is None
+    assert market.is_trading_day(date(2026, 12, 7))  # too recent: Yahoo can lack one of the last days
+    assert json.loads(market.CLOSINGS.read_text()) == ["2025-01-09"]
+
+
+def test_a_closing_shows_on_the_day_itself(exchange):
+    _, last = exchange
+    last |= {"SPY": ny("2026-12-08 16:00"), "KO": ny("2026-12-08 16:00"), "BTC-USD": ny("2026-12-09 10:20")}
+    market.learn_closings(ny("2026-12-09 09:50"))
+    assert market.is_open(ny("2026-12-09 11:00"))  # a late start says nothing yet
+    market.learn_closings(ny("2026-12-09 10:25"))
+    assert not market.is_open(ny("2026-12-09 11:00"))
+    assert market.next_open(ny("2026-12-09 11:00")) == ny("2026-12-10 09:30")
+
+
+def test_a_source_that_is_down_is_no_closing(exchange):
+    _, last = exchange
+    last |= dict.fromkeys(last, ny("2026-12-08 16:00"))
+    market.learn_closings(ny("2026-12-09 11:00"))
+    assert market.is_open(ny("2026-12-09 11:00"))
+
+
+def test_a_wrong_closing_is_taken_back(exchange):
+    market.CLOSINGS.write_text('["2026-12-08"]')
+    assert not market.is_trading_day(date(2026, 12, 8))
+    market.learn_closings(ny("2026-12-09 08:00"))
+    assert market.is_trading_day(date(2026, 12, 8))
+
+
+def test_the_exchange_opened_on_martin_luther_king_day_until_1997():
+    assert market.is_trading_day(date(1997, 1, 20)) and not market.is_trading_day(date(1998, 1, 19))

@@ -24,7 +24,7 @@ from time import monotonic
 
 import pandas as pd
 
-from . import departed, market, past, portfolio, watchlist
+from . import departed, market, past, portfolio, renamed, watchlist
 from .config import DATA
 from .financials import split_factor, undo_spin_offs
 from .portfolio import BadTrade
@@ -44,7 +44,10 @@ GAPS = ((1e10, 0.0001), (1e9, 0.0005), (0, 0.002))
 FIELDS = ("id", "symbol", "side", "shares", "dollars", "limit_price", "placed", "status", "at", "price", "filled")
 # `stop_price` belongs to a sale, whose `limit_price` is then the target. The other two belong to a purchase.
 NEWER = ("stop_price", "then_stop", "then_target")
-FIELDS += ("reason", *NEWER)
+LATER = dict.fromkeys(NEWER, "REAL") | {"why": "TEXT"}  # columns that were added after the first version
+FIELDS += ("reason", *LATER)
+# Why someone buys, chosen with the order and never afterwards, when the result would colour it.
+WHY = ("report", "fell", "rose", "news", "tip", "years")
 # How a waiting sale with a stop loss is saved. MMI up to v2.1 does not know what a stop loss is, and would sell at once
 # if it were put back and found such an order waiting.
 GUARDING = "guarding"
@@ -97,10 +100,10 @@ def _connect() -> sqlite3.Connection:
     )
     for table in ("orders", "rule_orders"):
         there = {c[1] for c in con.execute(f"PRAGMA table_info({table})")}
-        for name in NEWER:
+        for name, kind in LATER.items():
             if name not in there:
                 try:
-                    con.execute(f"ALTER TABLE {table} ADD COLUMN {name} REAL")
+                    con.execute(f"ALTER TABLE {table} ADD COLUMN {name} {kind}")
                 except sqlite3.OperationalError as exc:
                     if "duplicate column" not in str(exc):  # another part of the app did it at the same moment
                         raise
@@ -121,6 +124,14 @@ def paydays(started: datetime, now: datetime) -> list[datetime]:
         if opens > now:
             return out
         out.append(opens)
+
+
+def symbols() -> set[str]:
+    """Everything in an order or a rule."""
+    with closing(_connect()) as con:
+        return {
+            s for table in ("orders", "rules", "rule_orders") for (s,) in con.execute(f"SELECT symbol FROM {table}")
+        }
 
 
 def account(rule: int | None = None) -> dict | None:
@@ -586,6 +597,7 @@ def place(
     stop: float | None = None,
     then_stop: float | None = None,
     then_target: float | None = None,
+    why: str | None = None,
 ) -> dict:
     """Place an order and return it. While the market is open it is usually filled at once.
 
@@ -630,6 +642,7 @@ def place(
         placed = _now()
         order = {"symbol": symbol, "side": side, "shares": shares, "dollars": dollars, "limit_price": limit}
         order |= {"stop_price": stop, "then_stop": then_stop, "then_target": then_target}
+        order["why"] = why if side == "buy" else None
         with closing(_connect()) as con, con:
             new = _save(con, order | {"placed": placed.isoformat(timespec="seconds")}, rule)
         settle(rule=rule)
@@ -718,6 +731,15 @@ def _pay_out(found: dict[str, dict | None], rule: int | None) -> bool:
     return True
 
 
+def _moved_along() -> bool:
+    """Whether what seems to have left the market only changed its ticker."""
+    try:
+        return bool(renamed.follow())
+    except Exception:
+        log.warning("Changed tickers could not be looked up", exc_info=True)
+        return False
+
+
 def _news(done: list[dict], now: datetime) -> list[str]:
     """What happened by itself lately."""
     since = (now - RECENT).isoformat()
@@ -757,13 +779,17 @@ def view(rule: int | None = None) -> dict:
     waiting = [_today(o) for o in everything if o["status"] == "waiting"]
     done = trades(rule)
     found = portfolio.work_out(done, _quote, True)
+    if any(f and f["row"]["left"] and f["row"]["shares"] for f in found.values()) and _moved_along():
+        everything, done = orders(rule=rule), trades(rule)
+        waiting = [_today(o) for o in everything if o["status"] == "waiting"]
+        found = portfolio.work_out(done, _quote, True)
     if _pay_out(found, rule):
         everything, done = orders(rule=rule), trades(rule)
         waiting = [_today(o) for o in everything if o["status"] == "waiting"]
         found = portfolio.work_out(done, _quote, True)
     cash = money_left(found, rule)
     out = portfolio.overview(found, max(0.0, cash))
-    out["notes"] = _news(everything, now) + out["notes"]
+    out["notes"] = renamed.told({t["symbol"] for t in done}) + _news(everything, now) + out["notes"]
     complete = out.pop("complete")
     try:
         free = max(0.0, cash - _held_back(waiting))

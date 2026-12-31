@@ -30,9 +30,9 @@ Add one entry, or add the word to one that fits, in `frontend/src/guide/content.
 
 **Done when** searching the Guide for the word finds a plain explanation, and `tests/test_guide.py` passes.
 
-### 4. Add a spin-off that is missing
+### 4. Add a spin-off that MMI cannot find
 
-`backend/app/spun.py` lists what shareholders received when a company split off a part of itself. Two are missing: Sylvamo, from International Paper in October 2021, and AdvanSix, from Honeywell in October 2016.
+MMI finds most spin-offs by itself, in the form that the new company files with the SEC (Form 10). Some use another form, and those have to be in the list in `backend/app/spun.py`. One is missing: Millrose Properties, from Lennar in February 2025.
 
 Find the shares received for each share held in the company's announcement or its SEC filing. The top of the file says how to prove it with the prices of that day.
 

@@ -28,8 +28,8 @@ flowchart LR
     EA[earnings.py + upcoming.py + fed.py]
     TR[trend.py + together.py]
     NW[news.py]
-    PF[portfolio.py + regular.py + match.py + spinoffs.py + journal.py]
-    PR[practice.py + rules.py + replay.py]
+    PF[portfolio.py + regular.py + match.py + spinoffs.py + origins.py + renamed.py + journal.py]
+    PR[practice.py + lessons.py + rules.py + replay.py]
     FU[funds.py + costs.py]
     NO[normal.py + dividends.py]
     OU[outlook.py + drivers.py + tryit.py]
@@ -213,11 +213,20 @@ Your portfolio then counts such shares by the prices of your own trades, and Pra
 
 ## What stays up to date by itself
 
-New reports, new figures and new listings need no new version of MMI. Reports are saved under the number the SEC gives each filing, so a new one is read the next time you look. New companies come from the lists of Nasdaq and the SEC. Three things are kept by hand: the large spin-offs of the past, ten well-known investors, and a few nicknames for the search. If the market closes on a day that is not in its calendar, MMI does not know it.
+New reports, new figures and new listings need no new version of MMI. Reports are saved under the number the SEC gives each filing, so a new one is read the next time you look. New companies come from the lists of Nasdaq and the SEC. Three more things look after themselves:
+
+- **Changed tickers.** `renamed.py` keeps the SEC's number of every company you own, follow or practise with, because that number never changes. If the SEC lists another ticker for it, everything you saved moves along, after a backup. An old ticker that you type in is on no list any more. MMI then looks for reports whose files carry that name, such as fb-20191231.htm, and only accepts the company if every price you paid fits its prices of those days. Of 20 old tickers I tried, 18 led to the right company and none to a wrong one.
+- **Unplanned closings.** If neither SPY nor Coca-Cola has a price for a planned trading day, while Yahoo does answer, the market was closed. Run over all days since 1993, this found exactly the 11 closings that were not planned, such as those after September 11, 2001.
+- **Spin-offs,** as the next section explains.
+
+Two things are still kept by hand: ten well-known investors, and a few nicknames for the search.
 
 ## Shares you received in a spin-off
 
-`spun.py` lists 64 large US spin-offs with the shares received for each one held. An entry is only added if the prices of that day or a filing prove its ratio. `spinoffs.py` saves the new shares as bought for what the old company lost in value that day, so the two together show neither a gain nor a loss from it. The day of purchase and a part of the cost go along for the sell check. For a spin-off that is not in the list, you type the ticker and the shares from your broker's statement.
+`spun.py` lists 64 large US spin-offs with the shares received for each one held. An entry is only added if the prices of that day or a filing prove its ratio. `spinoffs.py` saves the new shares as bought for what the old company lost in value that day, so the two together show neither a gain nor a loss from it. The day of purchase and a part of the cost go along for the sell check. 
+`origins.py` finds the others. A company that is split off registers with the SEC on Form 10-12B, and explains there how many of its shares are handed out. MMI searches these forms for the old company, reads that sentence, and checks it: the new shares must be worth about what the old company lost that day, and must have begun to trade then. If anything does not fit, MMI names no company, and you type the ticker and the shares from your broker's statement.
+
+Tried without the list on its 64 spin-offs, it found 57 and no wrong one. Five of the other seven were mergers without this form, and two new companies have no prices any more. It also left 29 ordinary share splits alone.
 
 ## Goals without a promised return
 
@@ -263,6 +272,14 @@ The amount it names lasted from 90% of the starts, not 80% as for a goal, becaus
 - A purchase costs slightly more than the last price and a sale brings slightly less: 0.01% for the largest companies and for funds, up to 0.2% for small companies. These are estimates, because Yahoo's bid and ask prices are not usable.
 - Money for waiting orders is set aside. A purchase that the cash no longer covers at the opening is refused.
 - Orders are worked out from the prices of the time whenever the page opens, so the app need not be running.
+
+## What practice trades have in common
+
+`lessons.py` follows every purchase on its own. A sale takes the shares bought first, and dividends count. The same money goes into an S&P 500 fund on the same day, and comes out on the day of the sale. The gains of all purchases add up to the gain on the page, apart from interest on cash.
+
+- Nothing is said before three purchases, and the page mentions luck until there are 30.
+- Winners sold too soon and losers kept too long are only named from three of each, and if one was held at least one and a half times as long as the other.
+- The reason for a purchase can only be given with the order. Written down later, it would follow the result.
 
 ## Looking inside a fund
 

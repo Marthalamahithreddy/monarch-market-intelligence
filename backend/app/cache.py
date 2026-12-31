@@ -40,7 +40,13 @@ def ttl_cache(seconds: float, maxsize: int = 128) -> Callable:
                         values.pop(min(values, key=lambda k: values[k][0]))
                 return result
 
+        def known(*args):
+            """The answer from before, without asking. None if there is none, or an old one."""
+            hit = values.get(args)
+            return hit[1] if hit and time.monotonic() - hit[0] < seconds else None
+
         wrapper.clear = values.clear
+        wrapper.known = known
         _all.append(values)
         return wrapper
 

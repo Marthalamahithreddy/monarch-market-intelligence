@@ -1,13 +1,29 @@
 """Companies that split off a part of themselves, and what their shareholders got for each share.
 
 Yahoo records a spin-off as a "split" with an odd ratio, which says what the part was worth but not which company it
-became. This list does. Each entry was checked against the prices of the day: what Yahoo took off the old company's
-price must equal the new company's price times the shares received.
+became. This list does, for the large ones of the past. Each entry was checked against the prices of the day: what Yahoo
+took off the old company's price must equal the new company's price times the shares received. `origins.py` finds every
+other one in the SEC's files, and those are kept beside this list.
 """
 
+import json
+import logging
+import threading
+import time
+from datetime import date, timedelta
 from fractions import Fraction
 
 import pandas as pd
+
+from . import feeds
+from .config import DATA
+
+log = logging.getLogger(__name__)
+FOUND = DATA / "spun.json"
+AGAIN = 24 * 3600  # after this long, a new spin-off without an answer is looked for once more
+SETTLED = timedelta(days=60)  # what was not found this long after the day will not be found later either
+_kept: tuple[tuple, dict] = ((), {})
+_lock = threading.Lock()
 
 # The company, the first day without the part, and the shares received for each share held before.
 KNOWN = {
@@ -85,6 +101,45 @@ MERGED = {
 }
 
 
+def _found() -> dict:
+    """{"T 2022-04-11": {"parts": {"WBD": 0.24}, "at": 1767200000}}, with empty parts where nothing fits."""
+    global _kept
+    try:
+        there = FOUND.stat()
+        age = (str(FOUND), there.st_mtime_ns, there.st_size)
+        if _kept[0] != age:
+            _kept = (age, json.loads(FOUND.read_text()))
+        return _kept[1]
+    except FileNotFoundError:
+        return {}
+    except ValueError:
+        log.warning("The spin-offs that were found could not be read, so they are looked for again")
+        return {}
+
+
+def parts(symbol: str, day: date) -> dict[str, float]:
+    """The new companies, and the shares received for each one held. Empty if it is not known to be a spin-off."""
+    listed = KNOWN.get((symbol, day.isoformat()))
+    return listed or _found().get(f"{symbol} {day}", {}).get("parts", {})
+
+
+def is_answered(symbol: str, day: date) -> bool:
+    """Whether there is no use in asking the SEC, now or at all."""
+    if (symbol, day.isoformat()) in KNOWN:
+        return True
+    answer = _found().get(f"{symbol} {day}")
+    if not answer:
+        return False
+    asked = date.fromtimestamp(answer["at"])
+    return bool(answer["parts"]) or asked - day > SETTLED or time.time() - answer["at"] < AGAIN
+
+
+def keep(symbol: str, day: date, found: dict[str, float]) -> None:
+    with _lock:
+        every = _found() | {f"{symbol} {day}": {"parts": found, "at": time.time()}}
+        feeds.keep(FOUND, lambda to: to.write_text(json.dumps(every)))
+
+
 def is_split(ratio: float) -> bool:
     """Whether a ratio is a real split, such as 4:1 or 3:2.
 
@@ -99,9 +154,8 @@ def divide(symbol: str, splits: pd.Series) -> tuple[pd.Series, pd.Series]:
     """Yahoo's splits as the real ones, which change how many shares someone has, and the spin-offs, which do not."""
     real, spun = {}, {}
     for at, ratio in splits[splits > 0].items():
-        key = (symbol, at.date().isoformat())
-        if key in KNOWN:
-            merged = MERGED.get(key, 1.0)
+        if parts(symbol, at.date()):
+            merged = MERGED.get((symbol, at.date().isoformat()), 1.0)
             spun[at] = ratio / merged
             if merged != 1:
                 real[at] = merged

@@ -42,6 +42,7 @@ from . import (
     investors,
     journal,
     lasting,
+    lessons,
     listings,
     many,
     market,
@@ -63,6 +64,7 @@ from . import (
     pricealerts,
     progress,
     regular,
+    renamed,
     replay,
     rivals,
     rules,
@@ -167,6 +169,25 @@ async def keep_reports_ready():
             await asyncio.to_thread(prepare_reports)
         except Exception:
             log.warning("Reports could not be prepared", exc_info=True)
+        for keep_current in (renamed.follow, renamed.settle):
+            try:
+                await asyncio.to_thread(keep_current)
+            except Exception:
+                log.warning("Changed tickers could not be looked up", exc_info=True)
+        try:
+            await asyncio.to_thread(spinoffs.learn_all)
+        except Exception:
+            log.warning("Spin-offs could not be looked up", exc_info=True)
+        await asyncio.sleep(10 * 60)
+
+
+async def know_the_calendar():
+    """Days on which the exchange stays shut without a plan."""
+    while True:
+        try:
+            await asyncio.to_thread(market.learn_closings)
+        except Exception:
+            log.warning("Unplanned closings could not be looked up", exc_info=True)
         await asyncio.sleep(10 * 60)
 
 
@@ -223,7 +244,7 @@ def protect() -> None:
 async def lifespan(_: FastAPI):
     await asyncio.to_thread(protect)
     jobs = (load_names, every_15_minutes, watch_prices, keep_reports_ready, back_up_daily, save_space, look_for_newer)
-    jobs = (*jobs, know_the_strong)
+    jobs = (*jobs, know_the_strong, know_the_calendar)
     tasks = [asyncio.create_task(job()) for job in jobs]
     yield
     for task in tasks:
@@ -572,6 +593,7 @@ class Order(BaseModel):
     stop: float | None = Field(None, allow_inf_nan=False)
     then_stop: float | None = Field(None, allow_inf_nan=False)
     then_target: float | None = Field(None, allow_inf_nan=False)
+    why: Literal[practice.WHY] | None = None
 
 
 class Weeks(BaseModel):
@@ -810,7 +832,9 @@ def delete_portfolio(scope: Scope = "all"):
 
 @app.post("/api/portfolio/trades", status_code=204)
 def add_trade(trade: Trade):
-    portfolio.add([portfolio.tidy(trade.model_dump())], trade.account)
+    new = portfolio.tidy(trade.model_dump())
+    portfolio.add([new], trade.account)
+    renamed.settle({new["symbol"]})
 
 
 @app.post("/api/portfolio/trades/check")
@@ -1103,6 +1127,7 @@ def practice_ticket(symbol: Ticker):
 def place_order(order: Order):
     symbol = order.symbol.upper().replace(".", "-")
     after = {"stop": order.stop, "then_stop": order.then_stop, "then_target": order.then_target}
+    after["why"] = order.why
     return practice.place(symbol, order.side, order.shares, order.dollars, order.limit, **after)
 
 
@@ -1110,6 +1135,11 @@ def place_order(order: Order):
 def cancel_order(order_id: int):
     if not practice.cancel(order_id):
         raise HTTPException(409, "That order is no longer waiting.")
+
+
+@app.get("/api/practice/lessons")
+def practice_lessons():
+    return lessons.view()
 
 
 @app.get("/api/practice/replay")

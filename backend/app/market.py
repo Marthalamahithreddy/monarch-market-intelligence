@@ -18,11 +18,11 @@ import pandas as pd
 import requests
 import yfinance as yf
 from pandas.tseries.holiday import (
+    MO,
     AbstractHolidayCalendar,
     GoodFriday,
     Holiday,
     USLaborDay,
-    USMartinLutherKingJr,
     USMemorialDay,
     USPresidentsDay,
     USThanksgivingDay,
@@ -155,7 +155,7 @@ class _Closed(AbstractHolidayCalendar):
 
     rules = [
         Holiday("New Year", month=1, day=1, observance=sunday_to_monday),
-        USMartinLutherKingJr,
+        Holiday("Martin Luther King", month=1, day=1, offset=pd.DateOffset(weekday=MO(3)), start_date="1998-01-01"),
         USPresidentsDay,
         GoodFriday,
         USMemorialDay,
@@ -172,8 +172,62 @@ def _holidays(year: int) -> set[date]:
     return {d.date() for d in _Closed().holidays(f"{year}-01-01", f"{year}-12-31")}
 
 
-def is_trading_day(day: date) -> bool:
+# Days on which the exchange stayed shut without a plan: storms, days of mourning, September 2001. Nobody lists them,
+# but the prices show them: neither a large fund nor an old company traded.
+CLOSINGS = DATA / "closings.json"
+ALWAYS_TRADED = ("SPY", "KO")
+NEVER_SHUT = "BTC-USD"  # if even this has no new price, the source is down and not the exchange
+LATE_START = timedelta(minutes=45)  # after which a day without a single price is a day off
+SURE = timedelta(days=5)  # Yahoo can lack one of the last days
+_shut: set[date] | None = None
+_opened: date | None = None  # the last day that was seen to trade
+
+
+def _closings() -> set[date]:
+    global _shut
+    if _shut is None:
+        try:
+            _shut = {date.fromisoformat(d) for d in json.loads(CLOSINGS.read_text())}
+        except (FileNotFoundError, ValueError):
+            _shut = set()
+    return _shut
+
+
+def _planned(day: date) -> bool:
     return day.weekday() < 5 and day not in _holidays(day.year)
+
+
+def is_trading_day(day: date) -> bool:
+    return _planned(day) and day not in _closings()
+
+
+def _is_shut(now: datetime) -> bool:
+    """Whether the exchange should be open and is not."""
+    global _opened
+    today = now.date()
+    start = datetime(today.year, today.month, today.day, 9, 30, tzinfo=NY)
+    if not _planned(today) or _opened == today or not start + LATE_START <= now:
+        return False
+    if any(live(s)["price_time"] >= start.timestamp() for s in ALWAYS_TRADED):
+        _opened = today
+        return False
+    return now.timestamp() - live(NEVER_SHUT)["price_time"] < 15 * 60
+
+
+def learn_closings(now: datetime | None = None) -> None:
+    """Find the days on which the exchange stayed shut without a plan, today's included."""
+    global _shut
+    now = (now or datetime.now(NY)).astimezone(NY)
+    traded = [set(daily(s, 50, False).index.date) for s in ALWAYS_TRADED]
+    first = max(min(t) for t in traded)
+    until = now.date() - SURE
+    days = {d.date() for d in pd.bdate_range(first, until) if _planned(d.date())}
+    shut = (days | {d for d in _closings() if d > until}) - set.union(*traded)
+    if _is_shut(now):
+        shut.add(now.date())
+    if shut != _closings():
+        feeds.keep(CLOSINGS, lambda to: to.write_text(json.dumps(sorted(map(str, shut)))))
+        _shut = shut
 
 
 def _early(day: date) -> bool:

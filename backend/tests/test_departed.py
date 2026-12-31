@@ -86,6 +86,7 @@ def test_an_old_sale_is_not_compared_with_the_new_owner(left):
 def test_an_outage_is_not_taken_for_a_company_that_left(left, monkeypatch):
     portfolio.add([trade(), trade("GONE")])
     monkeypatch.setattr(departed, "gone", lambda s: False)
+    portfolio._has_no_prices.clear()
     out = portfolio.view()
     assert out["total"] is None and "No price is available for GONE" in out["notes"][0]
 
@@ -192,3 +193,27 @@ def test_an_order_that_can_never_trade_ends(pretend):
 def test_prices_that_begin_with_the_trade_are_the_same_company():
     close = pd.Series([1.0], index=[pd.Timestamp("2025-01-20")])
     assert not departed.begins_late(close, date(2025, 1, 2)) and departed.begins_late(close, date(2024, 12, 1))
+
+
+def test_that_it_has_no_prices_is_remembered(left, monkeypatch):
+    portfolio.add([trade("GONE", price=50.0)])
+    asked, daily = [], market.daily
+    monkeypatch.setattr(market, "daily", lambda s, *a: asked.append(s) or daily(s, *a))
+    for _ in range(3):
+        assert portfolio.own_history("GONE", date(2025, 2, 3))["left"] == "gone"
+    assert asked.count("GONE") <= 1
+
+
+def test_a_source_that_fails_is_asked_again(left, monkeypatch):
+    monkeypatch.setattr(departed, "gone", lambda s: False)
+    for _ in range(2):
+        with pytest.raises(market.DataUnavailable):
+            portfolio.own_history("GONE", date(2025, 2, 3))
+    monkeypatch.setattr(
+        market,
+        "daily",
+        lambda *a: pd.DataFrame(
+            dict.fromkeys(("Open", "High", "Low", "Close"), 1.0), index=pd.bdate_range("2025-01-02", "2025-06-02")
+        ),
+    )
+    assert "left" not in portfolio.own_history("GONE", date(2025, 2, 3))

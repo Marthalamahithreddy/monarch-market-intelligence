@@ -69,7 +69,7 @@ There is no account to create and no key to buy. Your trades and notes stay on y
 
 ![An example portfolio in the crash of 2000](docs/mmi-falls.png)
 
-**Practise without risk.** Trade at real prices with pretend money, test an idea on the past, or decide week by week about a real stock whose name is hidden.
+**Practise without risk.** Trade at real prices with pretend money and see which of your reasons to buy worked, test an idea on the past, or decide week by week about a real stock whose name is hidden.
 
 ![A practice account next to the same money in an S&P 500 fund, with a purchase, its stop loss and its target ready to place](docs/mmi-practice.png)
 

@@ -84,7 +84,7 @@ def candidates(table: pd.DataFrame, today: date) -> list[dict]:
     return found
 
 
-def _cover(url: str) -> str:
+def start_of(url: str, most: int = COVER) -> str:
     """The start of a document, without downloading the rest."""
     from edgar.httprequests import inspect_response, stream_with_retry
 
@@ -93,7 +93,7 @@ def _cover(url: str) -> str:
         inspect_response(answer)
         for part in answer.iter_bytes(65_536):
             body += part
-            if len(body) >= COVER:
+            if len(body) >= most:
                 break
     return plain(body.decode(errors="replace"))
 
@@ -112,7 +112,7 @@ def _judge(c: dict) -> dict:
         return out | {"kind": "traded"}
     out["first"] = min([str(f.filing_date) for f in listed if f.form in ASKED] + [c["first"]])
     page = next(f.primary_document for f in listed if f.accession_no == c["id"])
-    return out | read(_cover(out["url"].rsplit("/", 1)[0] + "/" + page)) | {"kind": "company"}
+    return out | read(start_of(out["url"].rsplit("/", 1)[0] + "/" + page)) | {"kind": "company"}
 
 
 def _fetch(known: dict) -> dict:

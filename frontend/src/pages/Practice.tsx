@@ -2,12 +2,13 @@ import { type FormEvent, useCallback, useEffect, useId, useMemo, useRef, useStat
 import { Link, useSearchParams } from "react-router-dom";
 import { Change, Failed, Loading } from "../components/Bits";
 import { count, Curve, dollars, Gain, guardWords, Holdings, orderWords, Spread, Trades } from "../components/Owned";
+import { Lessons, WHY } from "../components/Lessons";
 import { PracticeHead } from "../components/PracticeHead";
 import { ReallyOwned } from "../components/ReallyOwned";
 import { Search } from "../components/Search";
 import { Segments } from "../components/Segments";
 import { GhostRows } from "../components/Skeleton";
-import { type Order, type Practice as Data, request, type Ticket, useApi } from "../lib/api";
+import { type Order, type Practice as Data, request, type Ticket, useApi, type Why } from "../lib/api";
 import { day, hour, moment, money, percent } from "../lib/format";
 import { useWhileOpen } from "../lib/open";
 
@@ -210,6 +211,7 @@ function OrderTicket({
   // For a sale at a stop loss, or for after a purchase
   const [stop, setStop] = useState("");
   const [target, setTarget] = useState("");
+  const [why, setWhy] = useState<Why | "">("");
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ text: string; good: boolean } | null>(null);
   const id = useId();
@@ -222,6 +224,7 @@ function OrderTicket({
     setLimit("");
     setStop("");
     setTarget("");
+    setWhy("");
     setKind("market");
     setResult(null);
   }, [symbol]);
@@ -287,11 +290,13 @@ function OrderTicket({
       ...(kind === "stop" && { stop: low, ...(high > 0 && { limit: high }) }),
       ...(buying && low > 0 && { then_stop: low }),
       ...(buying && high > 0 && { then_target: high }),
+      ...(buying && why && { why }),
     };
     try {
       const made = await request<Order>("/practice/orders", { method: "POST", body: JSON.stringify(order) });
       setResult(outcome(made, now));
       setAmount("");
+      setWhy("");
       setStop("");
       setTarget("");
     } catch (error) {
@@ -420,6 +425,19 @@ function OrderTicket({
               </button>
             )}
           </div>
+          {buying && (
+            <label>
+              Why are you buying?
+              <select value={why} onChange={(e) => setWhy(e.target.value as Why | "")}>
+                <option value="">Leave it open</option>
+                {Object.entries(WHY).map(([k, words]) => (
+                  <option key={k} value={k}>
+                    {words}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           {buying && (
             <details className="after">
               <summary>Stop loss and target</summary>
@@ -584,6 +602,7 @@ export function Practice() {
           />
           <ReallyOwned path="/practice/inside" holdings={account.holdings} />
           <Spread data={account} />
+          <Lessons trades={account.trades.length} />
           <Holdings rows={account.sold} sold />
           {account.trades.length > 0 && (
             <>
