@@ -190,5 +190,6 @@ def test_nothing_is_asked_for_until_the_user_wants_it(now, monkeypatch):  # noqa
     client.get("/api/portfolio/year")
     assert not asked
     client.get("/api/portfolio?real=true")
+    once = len(asked)  # one request for every ten years since 2017
     client.get("/api/portfolio/year?real=true")
-    assert len(asked) == 1
+    assert once and len(asked) == once

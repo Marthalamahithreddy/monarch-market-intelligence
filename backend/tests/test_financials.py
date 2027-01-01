@@ -54,6 +54,16 @@ def test_revenue_survives_a_change_of_tag():
     assert [r["revenue"] for r in fin.annual_from_facts(facts, 1, NO_SPLITS)] == [50, 60]
 
 
+def test_profit_is_found_under_its_third_name():
+    # Booking Holdings uses no other. Where there is a profit before dividends on preferred shares, that one counts.
+    facts = [
+        year("NetIncomeLossAvailableToCommonStockholdersBasic", 90, 2020),
+        year("NetIncomeLoss", 100, 2021),
+        year("NetIncomeLossAvailableToCommonStockholdersBasic", 95, 2021),
+    ]
+    assert [r["net_income"] for r in fin.annual_from_facts(facts, 1, NO_SPLITS)] == [90, 100]
+
+
 def test_quarters_segments_and_other_forms_are_ignored():
     facts = [
         year("NetIncomeLoss", 100, 2020),

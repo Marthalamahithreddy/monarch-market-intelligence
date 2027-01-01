@@ -55,7 +55,8 @@ CONCEPTS = {
     "cost_of_revenue": ["CostOfRevenue", "CostOfGoodsAndServicesSold", "CostOfGoodsSold"],
     "gross_profit": ["GrossProfit"],
     "operating_income": ["OperatingIncomeLoss"],
-    "net_income": ["NetIncomeLoss", "ProfitLoss"],
+    # The last one is after dividends on preferred shares. Booking Holdings gives its profit under no other name.
+    "net_income": ["NetIncomeLoss", "ProfitLoss", "NetIncomeLossAvailableToCommonStockholdersBasic"],
     "eps": ["EarningsPerShareDiluted", "EarningsPerShareBasicAndDiluted"],
     "shares": [
         "WeightedAverageNumberOfDilutedSharesOutstanding",

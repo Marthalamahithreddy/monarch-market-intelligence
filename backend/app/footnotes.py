@@ -7,6 +7,7 @@ and each of them names the next. So nothing has to be guessed from titles, and n
 import logging
 import re
 from functools import cache
+from itertools import pairwise
 
 import lxml.html
 
@@ -92,7 +93,7 @@ def _paragraphs(text: str) -> list[str]:
     found = [p for block in re.split(r"\n\s*\n", text) if (p := " ".join(block.split()))]
     return [
         p
-        for p, after in zip(found, [*found[1:], ""], strict=True)
+        for p, after in pairwise([*found, ""])
         if any(c.isalnum() for c in p) and not (after == LEFT_OUT and p.endswith(":") and ". " not in p)
     ]
 

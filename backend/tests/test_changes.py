@@ -420,6 +420,12 @@ def test_the_number_of_the_note_a_section_points_to(said, number):
     assert (found and found[1]) == number
 
 
+def test_an_empty_footnote_does_not_hide_the_others():
+    # Citigroup marks a place without any text, and all of its footnotes were missing.
+    assert footnotes._paragraphs(" \n\n ") == []
+    assert footnotes._paragraphs("One loan.\n\nAnother.") == ["One loan.", "Another."]
+
+
 def test_a_footnote_that_points_to_itself_ends():
     part = f'<ix:continuation id="p2" continuedAt="p2"><p>{BONDS}</p></ix:continuation>'
     assert debt_in(page(note(MAIN, f"<p>{LOAN}</p>", ' continuedAt="p2"'), part)) == f"{LOAN}\n\n{BONDS}"

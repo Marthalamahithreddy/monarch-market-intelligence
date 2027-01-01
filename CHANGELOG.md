@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **Fixed: no profit at Booking Holdings.** Its reports give it under a name that MMI did not know, so all ten years were empty. Some older years of Target and Thermo Fisher were missing for the same reason.
+- **Fixed: Citigroup without its footnotes.** One of them has no text, and MMI then left out all of them: what is new about its debt, its accounting policies and how long things are used.
+
 ## v2.7.0
 
 This version lets you make MMI your own: put a company's page in your order, plan goals that change over the years, save comparisons, and share your set-up as a file. It shows what your practice trades teach you and which companies may join the market soon. Pages open much faster, prices are newer, and many wrong or missing figures are corrected. If you have v2.0.0 or newer, press **Update** in MMI. If you have v1.9 or older, download MMI.zip once more and start the new copy. It finds your trades and notes by itself.
