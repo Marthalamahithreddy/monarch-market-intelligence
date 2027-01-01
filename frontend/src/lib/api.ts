@@ -323,6 +323,16 @@ export type DebtDue = {
   currency: string;
   /** What is due are convertible notes, and nothing says when the rest is. */
   notes?: boolean;
+  /** What each part owes, at a company that gives its debt only by part, such as Ford. The figures above are their sums. */
+  parts?: {
+    name: string;
+    /** It lends money to customers, so they pay back much of its debt */
+    lends: boolean;
+    due: number;
+    /** For the same years as above. Null if not every part has such a table */
+    years: (number | null)[] | null;
+    later: number | null;
+  }[];
   /** Up to ten annual reports, newest first. Null if fewer than three say what was due. */
   over_years?: {
     reports: { date: string; url?: string; due: number | null; cash?: number | null }[];

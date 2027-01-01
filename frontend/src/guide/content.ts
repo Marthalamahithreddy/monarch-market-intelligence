@@ -427,7 +427,7 @@ export const CHAPTERS: Chapter[] = [
           "More debt than cash is common, and power companies nearly always have it. Look for a large bar soon at a company with little cash and a loss.",
           "No year given: some reports leave out a year, or all that is due after five years. MMI works out how much is missing from all of the long-term debt.",
           "Not given: some companies do not say how much is due soon in a form that MMI can read. Then you see their debt in one figure, or everything they owe. For a bank, broker or insurer, look at how much of its own money stands behind it.",
-          "Companies that lend to their customers, such as Caterpillar, owe much of their debt for those loans, and get paid back too.",
+          "Companies that lend to their customers, such as Caterpillar, owe much of their debt for those loans, and get paid back too. Some, such as Ford and GM, give their debt only for each part: the cars, and the lender. MMI reads both from the reports, adds them up and shows what each part owes. For them it does not look back at earlier reports.",
         ],
         kind: "real",
         words: ["debt", "maturity", "maturities", "due", "loans", "bonds", "repay", "refinance", "borrow again", "liquidity", "cash", "moved", "year before", "redeemed", "footnote", "covenant", "borrowing", "lenders", "history", "ten years", "credit line"],

@@ -10,6 +10,7 @@ from types import SimpleNamespace
 
 import lxml.html
 
+from . import bypart
 from .breakdown import _amount
 from .ownloans import own_loans
 
@@ -51,13 +52,17 @@ def _exact(fact) -> float:
         return float("-inf")
 
 
-def facts_of(report) -> list[dict]:
-    """Every marked figure about the whole company. One given several times is taken where it is most exact."""
-    units, times = _units(report), _times(report)
+def facts_of(report, times: dict | None = None) -> list[dict]:
+    """Every marked figure about the whole company. One given several times is taken where it is most exact.
+
+    With `times`, only the figures with these marks, also those under the company's own names.
+    """
+    units, names = _units(report), NAMES if times is None else ("",)
+    times = _times(report) if times is None else times
     best: dict[tuple, tuple[float, float]] = {}
     for fact in report.iter("ix:nonfraction"):
         name, when = fact.get("name") or "", times.get(fact.get("contextref"))
-        if not when or not name.startswith(NAMES) or (value := _value(fact)) is None:
+        if not when or not name.startswith(names) or (value := _value(fact)) is None:
             continue
         key = (name, units.get(fact.get("unitref"), ""), *when)
         if key not in best or _exact(fact) > best[key][0]:
@@ -69,10 +74,17 @@ def facts_of(report) -> list[dict]:
 
 
 def read(page: str) -> dict:
-    """The figures in a report's page, and the loans that its balance sheet names in the company's own way."""
+    """The figures in a report's page, the loans that its balance sheet names in the company's own way, and its parts.
+
+    Parts are only there if the balance sheet splits what is due within a year between them.
+    """
     parser = lxml.html.HTMLParser(encoding="utf-8", huge_tree=True)
     report = lxml.html.document_fromstring(page.encode(), parser=parser)
-    return {"facts": facts_of(report), "own_loans": own_loans(report)}
+    parts = [
+        {"part": p["part"], "name": p["name"], "facts": bypart.officially(facts_of(report, p["times"]))}
+        for p in bypart.parts_of(report)
+    ]
+    return {"facts": facts_of(report), "own_loans": own_loans(report), "parts": parts}
 
 
 def as_facts(found: list[dict], form: str, filed: date, accession: str) -> list[SimpleNamespace]:

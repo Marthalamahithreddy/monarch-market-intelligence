@@ -29,6 +29,7 @@ import { remember } from "../lib/recent";
 import { useTheme } from "../theme/theme";
 import { called, isShare, isThing } from "../lib/assets";
 import { compact, day, money, number, percent, sign } from "../lib/format";
+import { lender } from "../lib/moved";
 import { Help } from "../components/Help";
 
 /** How far each range goes back: trading days for the first two, which come in minutes, then months. */
@@ -251,12 +252,13 @@ function DebtFact({ of }: { of: ReturnType<typeof useApi<Financials>> }) {
   const known = of.data?.debt_known;
   const all = known && compact(known.debt ?? known.owed!, sign(known.currency));
   const instead = known && (known.lender && known.own_pct != null ? `Its own money: ${percent(known.own_pct, 1)} of all it has` : known.debt ? `${known.kind === "later" ? "Long-term debt" : "Debt in all"}: ${all}` : `Owes ${all} in all`);
+  const lends = debt && lender(debt);
   const paid = { cash: "Its cash covers it", year: "Cash flow covers it", neither: "Not covered by cash" };
   return (
     <div>
       <dt>Debt due in a year <Help id="debt-due" /></dt>
       <dd>{now ? <Link to="#debt">{now.due ? compact(now.due, sign(debt!.currency)) : "None"}</Link> : of.loading ? <Ghost>$10.0B</Ghost> : of.data?.source === "sec" ? <Link to="#debt">Not given</Link> : "-"}</dd>
-      <dd className="aside">{now ? (now.perhaps ? `Perhaps ${compact(now.perhaps, sign(debt!.currency))} more` : now.due > 0 && now.covered && paid[now.covered]) : instead}</dd>
+      <dd className="aside">{now ? (now.perhaps ? `Perhaps ${compact(now.perhaps, sign(debt!.currency))} more` : lends ? `${lends.name} owes ${compact(lends.due, sign(debt!.currency))} of it` : now.due > 0 && now.covered && paid[now.covered]) : instead}</dd>
     </div>
   );
 }

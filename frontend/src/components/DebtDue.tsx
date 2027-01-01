@@ -2,7 +2,7 @@ import { type ReactNode, useEffect, useRef } from "react";
 import { useLocation } from "react-router-dom";
 import type { ChangedSection, Changes, DebtDue as Data, DebtKnown } from "../lib/api";
 import { compact, day, moneyName, percent, sign } from "../lib/format";
-import { COVERED, ONLY_A_LIMIT } from "../lib/moved";
+import { COVERED, lender as lenderIn, ONLY_A_LIMIT } from "../lib/moved";
 import { wasHere, whileLoading } from "../lib/scroll";
 import { Failed, Loading } from "./Bits";
 import { Help } from "./Help";
@@ -110,6 +110,33 @@ function ByYear({ of, amount, said }: { of: Table; amount: (v: number) => string
       </p>
       <Moved of={of} amount={amount} said={said} />
     </>
+  );
+}
+
+/** The years of each part, at a company that gives its debt only by part. The bars of a part are on a scale of their own. */
+function EachPart({ parts, of, amount }: { parts: NonNullable<Data["parts"]>; of: Table; amount: (v: number) => string }) {
+  return (
+    <details className="debt-note">
+      <summary>Show each part by year</summary>
+      {parts.map(({ name, years, later }) => {
+        const rows: [string, number | null][] = [...of.years.map((y, i): [string, number | null] => [yearTo(y.until), years?.[i] ?? null]), ["Later", later]];
+        const most = Math.max(...rows.map(([, v]) => v ?? 0));
+        return (
+          <div key={name}>
+            <h4>{name}</h4>
+            <ul className="shares due">
+              {rows.map(([when, v]) => (
+                <li key={when}>
+                  <span>{when}</span>
+                  <span aria-hidden="true">{v ? <i style={{ width: `${(100 * v) / most}%` }} /> : null}</span>
+                  <span>{v == null ? "not given" : v ? amount(v) : "nothing"}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        );
+      })}
+    </details>
   );
 }
 
@@ -333,6 +360,7 @@ type OwnLoans = { name: string; amount: number; date: string }[];
 function Due({ of, said, own = [], ownBefore = [] }: { of: Data; said?: Said | null; own?: OwnLoans; ownBefore?: OwnLoans }) {
   const { now, by_year: table, spare, lender } = of;
   const amount = (v: number) => compact(v, sign(of.currency));
+  const lends = lenderIn(of);
   return (
     <>
       {now && (
@@ -342,9 +370,16 @@ function Due({ of, said, own = [], ownBefore = [] }: { of: Data; said?: Said | n
             {lender
               ? "Much of the cash of a bank or an insurer is there for its customers, so it is not compared here."
               : now.due > 0 && now.covered && (!own.length || now.covered === "neither") && COVERED[now.covered]}
+            {lends && `${lends.name} lends money to customers, and what they pay back pays much of its debt. So the sum is not compared with the cash here.`}
           </p>
           {!lender && (
             <dl className="facts">
+              {of.parts?.map((p) => (
+                <div key={p.name}>
+                  <dt>{p.name}</dt>
+                  <dd>{p.due ? `${amount(p.due)} of it` : "nothing"}</dd>
+                </div>
+              ))}
               {now.cash != null && (
                 <div>
                   <dt>Cash and short-term investments</dt>
@@ -378,6 +413,7 @@ function Due({ of, said, own = [], ownBefore = [] }: { of: Data; said?: Said | n
         </>
       )}
       {table ? <ByYear of={table} amount={amount} said={said} /> : !of.notes && <p className="fine">The annual report does not give the later years in a form that MMI can read.</p>}
+      {table && of.parts?.every((p) => p.years) && <EachPart parts={of.parts} of={table} amount={amount} />}
       {of.over_years && <OverYears of={of.over_years} amount={amount} lacks={ownBefore} />}
     </>
   );

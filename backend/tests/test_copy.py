@@ -75,5 +75,9 @@ def test_the_debt_by_year_with_what_moved_and_why():
     assert "- Year to 2027-12-31: CAD 90, before CAD 50" in text
     assert "found no sentence that says why" in text and "https://sec.gov/debt" in text
     assert "Amounts are in CAD." in text
+    assert "Ford Credit" not in text
+    parts = [{"name": "Cars", "lends": False, "due": 0}, {"name": "Ford Credit", "lends": True, "due": 90}]
+    by_part = copied(changes, {"debt_due": {**due, "now": {**now, "covered": None}, "parts": parts}})
+    assert "CAD 90 was due within a year.\n- Cars: nothing\n- Ford Credit: CAD 90\n" in by_part
     said = {"report": {"debt": [{"until": "2027-12-31", "said": ["The credit lines were extended."]}]}}
     assert 'The report says: "The credit lines were extended."' in copied(changes, {"debt_due": due}, said)

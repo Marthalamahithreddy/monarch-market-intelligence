@@ -8,6 +8,9 @@ export const COVERED = {
     "Its cash and a year of free cash flow together did not cover that, so it probably has to borrow again to pay it back. Many companies do, power companies above all.",
 };
 
+/** The part of a company that lends money to its customers, such as Ford Credit, if it owes any of what is due soon. */
+export const lender = (of: DebtDue) => of.parts?.find((p) => p.lends && p.due > 0);
+
 /** Below a sentence about a credit line. Its size says nothing about how much of the change it explains. */
 export const ONLY_A_LIMIT = "This does not say how much of the credit line was borrowed, so how much of the change it explains stays open.";
 
@@ -24,6 +27,7 @@ function debt(of: DebtDue, said: NonNullable<SalesParts["report"]>["debt"], say:
   if (now) {
     const why = of.lender || !now.due || !now.covered ? "" : ` ${COVERED[now.covered]}`;
     out.push(`On ${say.day(now.date)}, ${now.due ? amount(now.due) : "no debt"} was due within a year.${why}`);
+    for (const p of of.parts ?? []) out.push(`- ${p.name}: ${amount(p.due)}`);
   }
   if (table) {
     const earlier = table.before;

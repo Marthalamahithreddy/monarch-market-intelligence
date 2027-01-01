@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Fixed: no due dates for the debt of Ford and GM.** Both give it only for each part: the cars, and the lender that they own. MMI now reads both parts from their reports, adds them up and shows what each owes, also by year. Of the $53.3 billion that Ford had due within a year on September 30, 2026, $49.2 billion was at Ford Credit. This works for every company that splits its balance sheet in this way.
 - **Fixed: no profit at Booking Holdings.** Its reports give it under a name that MMI did not know, so all ten years were empty. Some older years of Target and Thermo Fisher were missing for the same reason.
 - **Fixed: Citigroup without its footnotes.** One of them has no text, and MMI then left out all of them: what is new about its debt, its accounting policies and how long things are used.
 

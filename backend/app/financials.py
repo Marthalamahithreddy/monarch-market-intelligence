@@ -823,7 +823,9 @@ def _sec(symbol: str) -> dict:
     last = rows[-1]
     known = None not in (last["operating_cash_flow"], last["capex"])
     spare = last["operating_cash_flow"] - last["capex"] if known else None
-    due = debt_due(facts, company.cik, date.fromisoformat(last["period_end"]), spare, company.sic)
+    year_end = date.fromisoformat(last["period_end"])
+    due = debt_due(facts, company.cik, year_end, spare, company.sic)
+    due = due or newest.debt_by_part(company, facts, year_end, spare)
     return {
         "currency": reports_in(facts),
         "annual": rows,

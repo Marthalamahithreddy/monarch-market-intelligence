@@ -13,6 +13,7 @@ import { SalesParts } from "../components/SalesParts";
 import { Sign } from "../components/WarningSigns";
 import type { Changes, Financials, SalesParts as Parts, Signs } from "../lib/api";
 import { compact, day, money, percent } from "../lib/format";
+import { lender } from "../lib/moved";
 import { readPlain } from "../lib/plain";
 import type { Listed } from "../lib/site";
 
@@ -35,6 +36,7 @@ function question(c: Company) {
 /** The question's answer: what the newest report says is due soon, then the next two years and what comes after all of them. */
 function Answer({ of: { of, saved } }: { of: Company }) {
   const { now, by_year: table } = saved.financials.debt_due ?? {};
+  const lends = saved.financials.debt_due && lender(saved.financials.debt_due);
   const amount = (v: number) => (v ? compact(v, "$") : "nothing");
   const when = (until: string) => yearTo(until).replace("Year", "the year");
   // The annual report can be older, and what it gave for these twelve months may have been paid back since.
@@ -51,7 +53,7 @@ function Answer({ of: { of, saved } }: { of: Company }) {
     <p>
       {now && (
         <strong>
-          On {day(now.date)}, {of.name} had {now.due ? `${amount(now.due)} of debt` : "no debt"} due within a year.{" "}
+          On {day(now.date)}, {of.name} had {now.due ? `${amount(now.due)} of debt` : "no debt"} due within a year{lends && `, ${amount(lends.due)} of it at ${lends.name}, which lends money to customers`}.{" "}
         </strong>
       )}
       {parts.length > 0 &&
@@ -65,6 +67,8 @@ function inShort(c: Company) {
   const now = due(c);
   const rest = `Its sales by part, profit over the years and what changed in its reports, with a link to each SEC filing.`;
   if (!now) return `${c.of.name} sold ${compact(c.of.sales, "$")} in the year to ${day(c.of.year, "month")} and ${c.of.profit < 0 ? "lost" : "earned"} ${compact(Math.abs(c.of.profit), "$")}. ${rest}`;
+  const lends = lender(c.saved.financials.debt_due!);
+  if (lends) return `${c.of.name} had ${compact(now.due, "$")} due within a year on ${day(now.date)}, ${compact(lends.due, "$")} of it at ${lends.name}, which lends money to customers. ${rest}`;
   const cash = now.cash != null && !c.saved.financials.debt_due!.lender ? `, and ${compact(now.cash, "$")} in cash and short-term investments` : "";
   return `${c.of.name} had ${now.due ? compact(now.due, "$") : "nothing"} due within a year on ${day(now.date)}${cash}. ${rest}`;
 }

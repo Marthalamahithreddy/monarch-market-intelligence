@@ -1,16 +1,16 @@
-"""The figures of the newest reports, read from their pages: what the SEC's data lacks, and loans under own names."""
+"""The newest reports, read from their pages: what the SEC's data lacks, loans under own names, and debt by part."""
 
 import json
 import logging
 from datetime import date
 
-from . import feeds, reading
+from . import bypart, feeds, reading
 from .config import DATA
 from .pagefacts import as_facts
 
 log = logging.getLogger(__name__)
 SAVED = DATA / "changes"  # beside what else is read from reports
-VERSION = 5  # raise this when the reading changes, so saved results are worked out again
+VERSION = 6  # raise this when the reading changes, so saved results are worked out again
 MOST = 4  # reports read for one company. More are never missing in a row
 FORMS = ("10-K", "10-Q")
 
@@ -46,6 +46,26 @@ def missing(company, facts: list) -> list:
     except Exception:  # what the data has is still worth showing, and gives its date
         log.warning("The newest reports of %s could not be read", company.cik, exc_info=True)
     return found
+
+
+def debt_by_part(company, facts: list, year_end: date, spare: float | None) -> dict | None:
+    """The debt of a company that gives it only for its parts, as Ford and GM do. None for every other company."""
+    try:
+        if not bypart.likely(facts, company.cik, year_end, company.sic):
+            return None
+        pages = []
+        for filing in _reports(company):  # the newest first. Most have no parts, and then one report is enough
+            if filing.form == "10-K" or not pages:
+                parts = read(filing).get("parts")
+                if not parts:
+                    return None
+                told = (filing.form, date.fromisoformat(str(filing.filing_date)), filing.accession_no)
+                pages.insert(0, [p | {"facts": as_facts(p["facts"], *told)} for p in parts])
+            if filing.form == "10-K":
+                return bypart.together(pages, facts, company.cik, year_end, spare)
+    except Exception:  # its debt in one figure is still worth showing
+        log.warning("The debt of the parts of %s could not be read", company.cik, exc_info=True)
+    return None
 
 
 def own_loans(company, day: str) -> list[dict] | None:
