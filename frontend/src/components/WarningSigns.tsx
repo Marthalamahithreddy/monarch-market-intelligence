@@ -4,7 +4,7 @@ import { day } from "../lib/format";
 import { Failed, Loading } from "./Bits";
 import { Help } from "./Help";
 
-function Sign({ sign }: { sign: Signs["signs"][number] }) {
+export function Sign({ sign }: { sign: Signs["signs"][number] }) {
   return (
     <li className={sign.good || sign.settled ? "settled" : undefined}>
       <time dateTime={sign.filed}>{day(sign.filed)}</time>

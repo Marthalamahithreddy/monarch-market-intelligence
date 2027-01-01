@@ -811,6 +811,45 @@ a.button {
   font-weight: var(--medium);
   text-decoration: none;
 }
+/* The pages for search engines. They have no script, so a button would do nothing. */
+.still > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2) var(--s5);
+  padding: var(--s3) var(--pad);
+  background: var(--band);
+}
+.still > header a {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+}
+.still > header svg {
+  width: 1.75rem;
+}
+.still > header nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s4);
+}
+.still button {
+  display: none;
+}
+.still main > * {
+  max-width: 60rem;
+}
+.still .facts + h3 {
+  margin-top: var(--s5);
+}
+.still .others {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2) var(--s4);
+  padding: 0;
+  list-style: none;
+}
 /* Sales and profit side by side for each year. */
 .twin {
   margin: var(--s4) 0 0;

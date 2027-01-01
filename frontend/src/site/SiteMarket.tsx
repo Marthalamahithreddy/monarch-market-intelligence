@@ -115,7 +115,9 @@ export function SiteMarket() {
       </header>
       <MarketMap plan={ACCOUNTS} rows={data} matches={null} sector={sector} onSector={setSector} />
       <Table rows={sector ? data.filter((c) => c.sector === sector) : data} />
-      <p className="fine">Sales are called revenue in a company's accounts, and profit is its net income.</p>
+      <p className="fine">
+        Sales are called revenue in a company's accounts, and profit is its net income. <a href="company/">See when each one's debt is due</a>
+      </p>
     </>
   );
 }

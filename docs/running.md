@@ -58,7 +58,9 @@ The terminal command works from the code as well, without setting it up: `cd bac
 
 The app's prices come from Yahoo, which may not be republished, so the [website](https://marthalamahithreddy.github.io/monarch-market-intelligence/) shows none. Its map, charts and tables are drawn from SEC filings saved in `frontend/site-data`, made by the same Python code as the app's. Nothing on it loads from another service, and it has no cookies and no visitor counting. Its Privacy and Terms pages are linked at the bottom of every page.
 
+Each company also has a page without scripts, such as `company/f/`, so that search engines can read it. `build:site` makes these pages and the sitemap from the saved data, with the app's own sections (`frontend/src/site/still.tsx`). To add a company, put it in the list in `backend/make_site.py` and run it with `--new`.
+
 ```sh
-cd backend && uv run python make_site.py     # rebuild the data. Add --companies, --changes, --insiders or --signs for one part
+cd backend && uv run python make_site.py     # rebuild the data. Add --companies, --changes, --insiders or --signs for one part, or --new for new companies only
 cd frontend && bun run build:site            # writes the website to dist-site/
 ```

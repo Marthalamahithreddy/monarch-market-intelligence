@@ -1,15 +1,16 @@
 """Builds the data for the public website. Run: uv run python make_site.py
 
 With --changes, --insiders or --signs, only that part is rebuilt, and with --companies only the accounts.
+With --new, only companies that are in the list below and have no saved data yet are read.
+It reads one company at a time, because several at once make a laptop hot. It can be stopped and goes on with --new.
 
 Everything here comes from SEC filings, which are public. It holds no prices: Yahoo's may not be republished, so
 the website draws its map and charts from company accounts.
 """
 
 import json
-import shutil
 import sys
-from concurrent.futures import ThreadPoolExecutor
+import time
 from datetime import datetime
 
 import pandas as pd
@@ -19,18 +20,30 @@ from app import changes, config, dividends, financials, insiders, parts, signs, 
 OUT = config.ROOT / "frontend" / "site-data" / "site"
 COMPANIES = {
     "Technology": "AAPL Apple|MSFT Microsoft|NVDA Nvidia|AVGO Broadcom|AMD AMD|CSCO Cisco|ORCL Oracle|CRM Salesforce"
-    "|TXN Texas Instruments|ADBE Adobe",
-    "Communication": "GOOGL Alphabet|META Meta Platforms|NFLX Netflix|DIS Walt Disney|T AT&T|VZ Verizon",
+    "|TXN Texas Instruments|ADBE Adobe|INTC Intel|IBM IBM|QCOM Qualcomm|MU Micron|PLTR Palantir|UBER Uber|PYPL PayPal",
+    "Communication": "GOOGL Alphabet|META Meta Platforms|NFLX Netflix|DIS Walt Disney|T AT&T|VZ Verizon"
+    "|CMCSA Comcast|WBD Warner Bros. Discovery|TMUS T-Mobile US|CHTR Charter Communications",
     "Consumer": "AMZN Amazon|TSLA Tesla|HD Home Depot|MCD McDonald's|NKE Nike|WMT Walmart|COST Costco"
-    "|PG Procter & Gamble|KO Coca-Cola|PEP PepsiCo|SBUX Starbucks",
-    "Health care": "LLY Eli Lilly|JNJ Johnson & Johnson|UNH UnitedHealth|ABBV AbbVie|MRK Merck|PFE Pfizer|AMGN Amgen",
-    "Financials": "JPM JPMorgan Chase|BAC Bank of America|GS Goldman Sachs|MS Morgan Stanley",
-    "Industrials": "CAT Caterpillar|GE GE Aerospace|HON Honeywell|UPS UPS|DAL Delta Air Lines",
-    "Energy and utilities": "XOM ExxonMobil|CVX Chevron|COP ConocoPhillips|NEE NextEra Energy|DUK Duke Energy",
+    "|PG Procter & Gamble|KO Coca-Cola|PEP PepsiCo|SBUX Starbucks|F Ford|GM General Motors|TGT Target|LOW Lowe's"
+    "|TJX TJX|BKNG Booking Holdings|CCL Carnival|RCL Royal Caribbean|KHC Kraft Heinz|MDLZ Mondelez|PM Philip Morris"
+    "|MO Altria|KR Kroger",
+    "Health care": "LLY Eli Lilly|JNJ Johnson & Johnson|UNH UnitedHealth|ABBV AbbVie|MRK Merck|PFE Pfizer|AMGN Amgen"
+    "|ABT Abbott|TMO Thermo Fisher|GILD Gilead|BMY Bristol Myers Squibb|CVS CVS Health|HCA HCA Healthcare",
+    "Financials and real estate": "JPM JPMorgan Chase|BAC Bank of America|GS Goldman Sachs|MS Morgan Stanley"
+    "|BRK-B Berkshire Hathaway|V Visa|MA Mastercard|AXP American Express|WFC Wells Fargo|C Citigroup"
+    "|AMT American Tower|O Realty Income",
+    "Industrials": "CAT Caterpillar|GE GE Aerospace|HON Honeywell|UPS UPS|DAL Delta Air Lines"
+    "|BA Boeing|RTX RTX|LMT Lockheed Martin|DE Deere|UNP Union Pacific|FDX FedEx|UAL United Airlines|MMM 3M",
+    "Energy and utilities": "XOM ExxonMobil|CVX Chevron|COP ConocoPhillips|NEE NextEra Energy|DUK Duke Energy"
+    "|OXY Occidental Petroleum|KMI Kinder Morgan|SO Southern Company|D Dominion Energy",
 }
 NASDAQ = set(
-    "AAPL MSFT NVDA AVGO AMD CSCO TXN ADBE GOOGL META NFLX AMZN TSLA WMT COST PEP SBUX AMGN HON".split()
+    "AAPL MSFT NVDA AVGO AMD CSCO TXN ADBE GOOGL META NFLX AMZN TSLA WMT COST PEP SBUX AMGN HON "
+    "INTC QCOM MU PLTR PYPL CMCSA WBD TMUS CHTR BKNG KHC MDLZ GILD UAL".split()
 )  # the others are on the NYSE
+
+
+REAL_ESTATE = {"AMT", "O"}  # their profit says little about what they can pay out
 
 
 def company_list() -> pd.DataFrame:
@@ -140,71 +153,47 @@ def latest(annual: list[dict]) -> dict:
     }
 
 
-def build_companies() -> None:
-    companies = company_list()
-    with ThreadPoolExecutor(3) as pool:
-        found = dict(zip(companies["symbol"], pool.map(accounts, companies["symbol"]), strict=True))
-        paid = dict(zip(companies["symbol"], pool.map(yearly_dividends, companies["symbol"]), strict=True))
-    shutil.rmtree(OUT / "company", ignore_errors=True)
-    everyone = []
-    for c in companies.itertuples():
+def build_companies(symbols: list[str]) -> None:
+    def one(c) -> None:
         profile = {
             "symbol": c.symbol,
             "name": c.name,
             "exchange": "Nasdaq" if c.symbol in NASDAQ else "NYSE",
             "sector": c.sector,
         }
-        data = found[c.symbol]
-        everyone.append(profile | latest(data["annual"]))
+        data = accounts(c.symbol)
+        kind = "Real Estate" if c.symbol in REAL_ESTATE else c.sector.split(" and ")[0]  # as in the app
         about = {
             "financials": data,
-            "dividends": dividend_part(paid[c.symbol], data["annual"], c.sector),
+            "dividends": dividend_part(yearly_dividends(c.symbol), data["annual"], kind),
             "parts": parts.parts(c.symbol),
         }
         write(f"company/{c.symbol}", {"profile": profile, **about})
-    write("companies", everyone)
-    print(f"{len(everyone)} companies")
+
+    everyone = company_list()
+    for company in everyone[everyone["symbol"].isin(symbols)].itertuples():
+        one(company)
+    saved = [json.loads((OUT / "company" / f"{s}.json").read_text()) for s in everyone["symbol"]]
+    write("companies", [d["profile"] | latest(d["financials"]["annual"]) for d in saved])
 
 
-def build_changes() -> None:
-    folder = OUT / "changes"
-    shutil.rmtree(folder, ignore_errors=True)
-    folder.mkdir(parents=True)
-
-    def one(symbol: str) -> None:
+def build_changes(symbols: list[str]) -> None:
+    for symbol in symbols:
         found = changes.changes(symbol)
         numbers = [r["numbers"] for r in found["reports"] if r["numbers"]]
         if any(not any(line["url"] for line in n["lines"]) for n in numbers):
             raise RuntimeError(f"{symbol}'s numbers fell back to Yahoo, which must not be published.")
-        (folder / f"{symbol}.json").write_text(json.dumps(rounded(found), separators=(",", ":")))
-
-    symbols = company_list()["symbol"]
-    with ThreadPoolExecutor(4) as pool:
-        list(pool.map(one, symbols))
-    size = sum(p.stat().st_size for p in folder.iterdir()) / 1e6
-    print(f"{len(symbols)} report comparisons, {size:.1f} MB")
+        write(f"changes/{symbol}", found)
 
 
-def build_insiders() -> None:
-    symbols = company_list()["symbol"]
-    with ThreadPoolExecutor(2) as pool:
-        found = dict(zip(symbols, pool.map(insiders.insiders, symbols), strict=True))
-    shutil.rmtree(OUT / "insiders", ignore_errors=True)
-    for symbol, data in found.items():
-        write(f"insiders/{symbol}", data)
-    print(f"{sum(len(d['buys']) for d in found.values())} insider purchases at {len(found)} companies")
+def build_insiders(symbols: list[str]) -> None:
+    for symbol in symbols:
+        write(f"insiders/{symbol}", insiders.insiders(symbol))
 
 
-def build_signs() -> None:
-    symbols = company_list()["symbol"]
-    with ThreadPoolExecutor(2) as pool:
-        found = dict(zip(symbols, pool.map(signs.signs, symbols), strict=True))
-    folder = OUT / "signs"
-    shutil.rmtree(folder, ignore_errors=True)
-    folder.mkdir(parents=True)
-    for symbol, data in found.items():
-        (folder / f"{symbol}.json").write_text(json.dumps(data, separators=(",", ":")))
-    print(f"{sum(len(d['signs']) for d in found.values())} warning signs at {len(found)} companies")
+def build_signs(symbols: list[str]) -> None:
+    for symbol in symbols:
+        write(f"signs/{symbol}", signs.signs(symbol))
 
 
 PARTS = {
@@ -217,5 +206,13 @@ PARTS = {
 if __name__ == "__main__":
     if not config.sec_identity():
         sys.exit("Add your SEC contact first, in the app's Settings or in .env: everything here comes from the SEC.")
-    for part in [PARTS[a] for a in sys.argv[1:]] or PARTS.values():
-        part()
+    everyone, asked = list(company_list()["symbol"]), sys.argv[1:]
+    for name in [a for a in asked if a != "--new"] or PARTS:
+        folder = OUT / name.removeprefix("--").replace("companies", "company")
+        for left in [p for p in folder.glob("*.json") if p.stem not in everyone]:
+            left.unlink()  # no longer in the list
+        symbols = [s for s in everyone if "--new" not in asked or not (folder / f"{s}.json").exists()]
+        started = time.monotonic()
+        PARTS[name](symbols)
+        size = sum(p.stat().st_size for p in folder.iterdir()) / 1e6
+        print(f"{name}: {len(symbols)} read in {time.monotonic() - started:.0f} s, {size:.1f} MB in all", flush=True)

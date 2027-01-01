@@ -1,5 +1,5 @@
 import react from "@vitejs/plugin-react";
-import { defineConfig, type Plugin } from "vite";
+import { createServer, defineConfig, type Plugin } from "vite";
 import { DEFAULT_LOOK, themeCss } from "./src/theme/engine";
 
 /** Where the public website is. Search engines and shared links need whole addresses. */
@@ -27,6 +27,38 @@ const forTheWeb: Plugin = {
   },
 };
 
+/** Needs a browser, and would do nothing on a page without a script. */
+const ONLY_LIVE: Plugin = {
+  name: "only-live",
+  enforce: "pre",
+  load: (id) => id.match(/\/components\/(Help|Segments)\.tsx$/) && `export const ${id.match(/(\w+)\.tsx$/)![1]} = () => null;`,
+};
+
+/** A page for each company that search engines can read. They are made from the saved data, so they are not kept in the project. */
+const companyPages: Plugin = {
+  name: "company-pages",
+  enforce: "post",
+  async generateBundle(_, bundle) {
+    const index = bundle["index.html"];
+    if (index?.type !== "asset") return;
+    const server = await createServer({
+      configFile: false,
+      mode: "site",
+      appType: "custom",
+      logLevel: "error",
+      plugins: [ONLY_LIVE],
+      server: { middlewareMode: true, ws: false, watch: null },
+      optimizeDeps: { noDiscovery: true },
+    });
+    try {
+      const { files } = await server.ssrLoadModule("/src/site/still.tsx");
+      for (const [fileName, source] of Object.entries<string>(files(String(index.source), ADDRESS))) this.emitFile({ type: "asset", fileName, source });
+    } finally {
+      await server.close();
+    }
+  },
+};
+
 /** Writes the default colours into the page, so that they are defined only once, in the theme engine. */
 const defaultLook: Plugin = {
   name: "default-look",
@@ -38,7 +70,7 @@ const defaultLook: Plugin = {
 
 // `--mode site` builds the public website from saved data. Relative paths let it live at any address.
 export default defineConfig(({ mode }) => ({
-  plugins: [react(), defaultLook, ...(mode === "site" ? [forTheWeb] : [])],
+  plugins: [react(), defaultLook, ...(mode === "site" ? [forTheWeb, companyPages] : [])],
   server: { proxy: mode === "site" ? undefined : { "/api": "http://127.0.0.1:8000" } },
   ...(mode === "site" && { base: "./", publicDir: "site-data", build: { outDir: "dist-site" } }),
 }));

@@ -36,6 +36,7 @@ jobs:
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
       - run: bun run build
+      - run: bun run build:site
       - run: ./.github/make-download.sh
         working-directory: .
       - uses: actions/upload-artifact@v7

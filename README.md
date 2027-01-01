@@ -6,7 +6,7 @@ See when a company's debt is due and whether it has the cash, what it changed in
 
 ![Market map of the largest US-listed companies, coloured by today's change](docs/mmi-market.png)
 
-**Look around first:** the [website](https://marthalamahithreddy.github.io/monarch-market-intelligence/) needs no download and works on phones. It shows 48 large companies from their SEC filings: their accounts, where their sales come from, when their debt is due, what changed in their reports, warning signs and Compare. Live prices, your portfolio and Practice are only in the app.
+**Look around first:** the [website](https://marthalamahithreddy.github.io/monarch-market-intelligence/) needs no download and works on phones. It shows 98 large companies from their SEC filings: their accounts, where their sales come from, when their debt is due, what changed in their reports, warning signs and Compare. Live prices, your portfolio and Practice are only in the app.
 
 ## Get the live app
 
