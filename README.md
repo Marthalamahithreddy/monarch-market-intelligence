@@ -4,7 +4,9 @@ A stock research app for everyday investors, with live US prices. It runs on you
 
 See when a company's debt is due and whether it has the cash, what it changed in its latest SEC reports, what moves its stock, what the stock could return and why that estimate may be wrong, what your own shares would have lost in the last four big falls, and whether you are on track for what you are saving for.
 
-![Market map of the largest US-listed companies, coloured by today's change](docs/mmi-market.png)
+[![A one-minute film of MMI: the market map, when Ford's debt is due, what a new report from Meta changed, an example portfolio through 2008, and the other pages](docs/mmi-film.webp)](https://marthalamahithreddy.github.io/monarch-market-intelligence/mmi-film.mp4)
+
+Press the film to see it [large and sharp](https://marthalamahithreddy.github.io/monarch-market-intelligence/mmi-film.mp4). One minute, no sound. The company figures are real, from reports filed by the end of 2026. The portfolio is invented.
 
 **Look around first:** the [website](https://marthalamahithreddy.github.io/monarch-market-intelligence/) needs no download and works on phones. It shows 98 large companies from their SEC filings: their accounts, where their sales come from, when their debt is due, what changed in their reports, warning signs and Compare. Live prices, your portfolio and Practice are only in the app.
 
@@ -48,6 +50,8 @@ There is no account to create and no key to buy. Your trades and notes stay on y
 ## What it does
 
 **Look at the market.** About 4,000 US-listed companies in one table and on a map. Filter them by size, price, trend, sales growth, profit and debt, or start from a ready-made list.
+
+![Market map of the largest US-listed companies, coloured by today's change](docs/mmi-market.png)
 
 **Understand one company.** Up to 20 years of its accounts, each number linked to its SEC filing. How much it sells with each product and in each region, over three years, and what each part of the business earns. Whether today's price is high for it, how often waiting paid off, what insiders bought, and five serious warning signs. Put the sections of the page in your own order, and put away those you never read.
 
