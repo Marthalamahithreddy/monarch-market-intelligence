@@ -4,9 +4,15 @@ A stock research app for everyday investors, with live US prices. It runs on you
 
 See when a company's debt is due and whether it has the cash, what it changed in its latest SEC reports, what moves its stock, what the stock could return and why that estimate may be wrong, what your own shares would have lost in the last four big falls, and whether you are on track for what you are saving for.
 
-[![A one-minute film of MMI: the market map, when Ford's debt is due, what a new report from Meta changed, an example portfolio through 2008, and the other pages](docs/mmi-film.webp)](https://marthalamahithreddy.github.io/monarch-market-intelligence/mmi-film.mp4)
+<a href="https://marthalamahithreddy.github.io/monarch-market-intelligence/mmi-film.mp4">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/mmi-film-still.webp">
+    <source type="image/avif" srcset="docs/mmi-film.avif">
+    <img src="docs/mmi-film-still.webp" alt="A two-minute film of MMI: the market map, everything on Apple's page, when Ford's debt is due, what new reports from Meta and Caterpillar changed, Compare, an example portfolio through 2008, a goal, practice with pretend money, a hidden stock to guess, and the other pages">
+  </picture>
+</a>
 
-Press the film to see it [large and sharp](https://marthalamahithreddy.github.io/monarch-market-intelligence/mmi-film.mp4). One minute, no sound. The company figures are real, from reports filed by the end of 2026. The portfolio is invented.
+Press the film to see it [large and sharp](https://marthalamahithreddy.github.io/monarch-market-intelligence/mmi-film.mp4). About two minutes, no sound. The company figures and prices are real, as of the end of 2026. The portfolio, the goal and the practice account are invented.
 
 **Look around first:** the [website](https://marthalamahithreddy.github.io/monarch-market-intelligence/) needs no download and works on phones. It shows 98 large companies from their SEC filings: their accounts, where their sales come from, when their debt is due, what changed in their reports, warning signs and Compare. Live prices, your portfolio and Practice are only in the app.
 
